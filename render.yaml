@@ -1,0 +1,22 @@
+services:
+  - type: web
+    name: dalah-san
+    runtime: python
+    plan: free
+    rootDir: submissions/dalah_san/src
+    buildCommand: pip install -r requirements.txt
+    startCommand: gunicorn app:app --bind 0.0.0.0:$PORT --workers 1 --threads 4 --timeout 300
+    healthCheckPath: /
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.12.8"
+      # Secrets: values are entered in the Render dashboard, never committed.
+      - key: GEOSETTA_API_KEY
+        sync: false
+      - key: GOOGLE_FEEDBACK_SHEET_ID
+        sync: false
+      # Upload feedback_credentials.json as a Render Secret File.
+      - key: GOOGLE_FEEDBACK_CREDENTIALS
+        value: /etc/secrets/feedback_credentials.json
+      - key: GOOGLE_FEEDBACK_SCRIPT_URL
+        sync: false
