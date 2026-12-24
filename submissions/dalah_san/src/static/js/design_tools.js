@@ -298,7 +298,7 @@
 
     /* ------------------------------------------------------------------ knowledge base */
     function entryHtml(e) {
-        return `<article class="dt-entry"><h5>${esc(e.title)} <span>${esc(e.title_zh)}</span></h5><p>${esc(e.summary)}</p><p>${esc(e.summary_zh)}</p>
+        return `<article class="dt-entry"><h5>${esc(e.title)}</h5><p>${esc(e.summary)}</p>
             ${e.formulas.length ? `<ul class="dt-formulas">${e.formulas.map((f) => `<li>${esc(f)}</li>`).join('')}</ul>` : ''}
             ${e.limits.length ? `<p class="dt-label">Limits</p>${listHtml(e.limits)}` : ''}<p class="dt-source">Source: ${esc(e.sources.join('; '))}</p></article>`;
     }
@@ -313,8 +313,8 @@
     async function loadKb() {
         if (kbEntries) return;
         const page = byId('knowledge-base-page');
-        page.innerHTML = `<div class="header"><h2>Knowledge Base</h2></div><p class="dt-note">Methods, formulas and limits used by the design tools. 設計工具所用的方法、公式與限制。</p>
-            <div class="card dt-card dt-units"><input type="search" id="kb-search" placeholder="Search 搜尋" aria-label="Search"><select id="kb-topic" aria-label="Topic"><option value="">All topics</option></select></div>
+        page.innerHTML = `<div class="header"><h2>Knowledge Base</h2></div><p class="dt-note">Methods, formulas and limits used by the design tools.</p>
+            <div class="card dt-card dt-units"><input type="search" id="kb-search" placeholder="Search" aria-label="Search"><select id="kb-topic" aria-label="Topic"><option value="">All topics</option></select></div>
             <div id="kb-list"><p class="dt-hint">Loading…</p></div>`;
         try {
             const data = await (await fetch('/api/kb')).json();

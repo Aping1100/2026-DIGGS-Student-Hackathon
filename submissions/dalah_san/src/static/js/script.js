@@ -7834,7 +7834,6 @@ async function fetchGeosettaBoreholes(opts = {}) {
 function initDiggsMap(force = false) {
     //  Leaflet 
     if (typeof L === 'undefined') {
-        console.log('Leaflet ， DIGGS ');
         //  Leaflet 
         setTimeout(() => {
             if (typeof L !== 'undefined') {
@@ -7861,7 +7860,6 @@ function initDiggsMap(force = false) {
         // 
         const rect = container.getBoundingClientRect();
         if (rect.width === 0 || rect.height === 0) {
-            console.log('DIGGS ，');
             return;
         }
     } else {
@@ -8590,7 +8588,6 @@ async function fetchDiggsBoreholesForShallow(opts) {
 function initMap(force = false) {
     //  Leaflet 
     if (typeof L === 'undefined') {
-        console.log('Leaflet ，');
         //  Leaflet 
         setTimeout(() => {
             if (typeof L !== 'undefined') {
@@ -8614,7 +8611,6 @@ function initMap(force = false) {
             const hiddenByComputed = containerParent && (window.getComputedStyle(containerParent).display === 'none');
             if (hiddenByStyle || hiddenByComputed) {
                 // ， UI；
-                console.log('，');
                 return;
             }
         } catch (_) {
@@ -8624,7 +8620,6 @@ function initMap(force = false) {
         // 
         const rect = mapContainer.getBoundingClientRect();
         if (rect.width === 0 || rect.height === 0) {
-            console.log('，');
             return;
         }
     } else {
@@ -8636,7 +8631,6 @@ function initMap(force = false) {
     
     // ，
     if (map) {
-        console.log('，');
         // 
         if (mapContainer.offsetHeight === 0) {
             mapContainer.style.height = '300px';
