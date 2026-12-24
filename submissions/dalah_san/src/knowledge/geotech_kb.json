@@ -34,6 +34,7 @@
       "tools": ["retaining-wall"],
       "summary": "Walls must be safe against overturning, sliding, too much foundation pressure and water uplift. The normal ASCE 7 load combinations are not used for sliding and overturning.",
       "formulas": ["FS(sliding), FS(overturning) ≥ 1.5", "With earthquake: FS ≥ 1.1, using 0.7·E + 1.0·(other loads)"],
+      "tex": ["FS_{\\text{sliding}},\\; FS_{\\text{overturning}} \\ge 1.5", "\\text{With earthquake: } FS \\ge 1.1, \\text{ using } 0.7\\,E + 1.0\\,(\\text{other loads})"],
       "limits": ["Also check with the variable loads set to zero.", "Seismic Design Category D, E, F: seismic earth pressure is required when the wall holds more than 6 ft (1.83 m) of backfill.", "The IBC gives no FS for bearing; 3 is common practice (UFC: 2.5 to 3)."],
       "sources": [["IBC24", "§1807.2.1-1807.2.3, §1803.5.12, §1610.1"], ["UFC20", "§4-5.1.4, §B-7.2"], ["USACE2502", "via School of PE Table 16.1"]]
     },
@@ -54,6 +55,7 @@
       "tools": ["shallow-foundation"],
       "summary": "The footing tool multiplies the entered loads by these factors and checks every case with the same bearing FS. Enter nominal loads, not factored ones.",
       "formulas": ["D;  D + L", "D ± 0.6W;  D + 0.75L ± 0.75(0.6W);  0.6D ± 0.6W", "D ± 0.7E;  D + 0.75L ± 0.75(0.7E);  0.6D ± 0.7E"],
+      "tex": ["D; \\qquad D + L", "D \\pm 0.6W; \\qquad D + 0.75L \\pm 0.75(0.6W); \\qquad 0.6D \\pm 0.6W", "D \\pm 0.7E; \\qquad D + 0.75L \\pm 0.75(0.7E); \\qquad 0.6D \\pm 0.7E"],
       "limits": ["Only D, L, W and E are included. Add roof live, snow, rain, fluid and soil loads by hand where they matter.", "Overstrength combinations are not included."],
       "sources": [["ASCE722", "§2.4.1, §2.4.5"], ["IBC24", "§1605.1"]]
     },
@@ -64,6 +66,7 @@
       "tools": ["pile-foundation"],
       "summary": "The code sets minimum safety factors, sizes and when group effects must be counted. A geotechnical investigation is required for deep foundations.",
       "formulas": ["Compression: ultimate ≥ 2 × working load; from load tests, allowable ≤ 1/2 ultimate", "Uplift FS: 3 by analysis, 2 by load test; wind or earthquake 2 and 1.5", "Group uplift (spacing < 3D): smaller of the sum of single piles and 2/3·(block weight + block shear)", "Lateral: capacity ≥ 2 × load, and load ≤ 1/2 of the load that moves the pile 1 in (25 mm)"],
+      "tex": ["Compression: ultimate \\(\\ge 2 \\times\\) working load; from load tests, allowable \\(\\le \\dfrac{\\text{ultimate}}{2}\\)", null, "Group uplift (spacing \\(< 3D\\)): smaller of the sum of single piles and \\(\\dfrac{2}{3}\\,(\\text{block weight} + \\text{block shear})\\)", "Lateral: capacity \\(\\ge 2 \\times\\) load, and load \\(\\le \\dfrac{1}{2}\\) of the load that moves the pile 1 in (25 mm)"],
       "limits": ["Group effects: axial when spacing < 3D, lateral when spacing < 8D.", "Uncased cast-in-place: diameter ≥ 12 in, length ≤ 30D unless supervised by a registered design professional. Cased, precast and steel pipe: ≥ 8 in.", "A driving formula alone is limited to 40 tons per pile.", "Without load tests UFC recommends FS 3 for driven piles and 3.5 for drilled shafts."],
       "sources": [["IBC24", "§1810.2.5, §1810.3.3.1-1810.3.3.2, §1810.3.5, §1803.5.5"], ["UFC20", "Tables 6-12 and 6-29"]]
     },
@@ -74,6 +77,7 @@
       "tools": ["cantilever-excavation", "supported-wall"],
       "summary": "The IBC gives no number for embedded walls. US practice reduces only the passive side; active earth pressure and water pressure stay as they are.",
       "formulas": ["Sand: passive pressure / FS", "Clay: Su on the passive side / FS", "Passive FS ≥ 1.5", "Basal heave FS ≥ 1.5 temporary, 2.5 permanent", "Piping FS 1.5 to 2"],
+      "tex": ["\\text{Sand: } \\dfrac{\\text{passive pressure}}{FS}", "\\text{Clay: } \\dfrac{S_u}{FS} \\text{ on the passive side}", "\\text{Passive } FS \\ge 1.5", "\\text{Basal heave } FS \\ge 1.5 \\text{ temporary, } 2.5 \\text{ permanent}", "\\text{Piping } FS = 1.5 \\text{ to } 2"],
       "limits": ["UFC suggests 2 to 3 for passive force in sand and 1.5 to 2 in clay: use the higher values when soil data are poor.", "Sheet piles in soft to medium clay: UFC suggests a heave FS above 2.", "Overall stability around the wall: FS ≥ 1.3 (GEC-4). Not calculated by the tools."],
       "sources": [["GEC4", "§5.5.2, §5.8.2, §5.8.3"], ["UFC20", "pp. 231-232, Table 2-5, Fig. 2-7"], ["UFC10", "§6-5.2.2"]]
     },
@@ -104,6 +108,7 @@
       "tools": ["retaining-wall", "cantilever-excavation", "supported-wall", "pile-foundation"],
       "summary": "Soil strength in drained layers is controlled by effective stress: total overburden minus pore water pressure.",
       "formulas": ["σ'v = Σ γ·h − u", "u = γw·hw", "γw = 9.81 kN/m³ = 62.4 pcf"],
+      "tex": ["\\sigma'_v = \\sum \\gamma\\,h - u", "u = \\gamma_w\\,h_w", "\\gamma_w = 9.81\\ \\text{kN/m}^3 = 62.4\\ \\text{pcf}"],
       "limits": ["Use total stress with Su for short-term (undrained) clay."],
       "sources": [["NCEES", "§3.1"]]
     },
@@ -124,6 +129,7 @@
       "tools": ["retaining-wall", "cantilever-excavation", "supported-wall"],
       "summary": "Smooth vertical plane. With sloping backfill the thrust acts parallel to the slope.",
       "formulas": ["Ka = tan²(45° − φ/2)", "Kp = tan²(45° + φ/2)", "σa = Ka·σ'v − 2c√Ka (not less than 0)", "σp = Kp·σ'v + 2c√Kp", "Sloping: Ka = cosα·(cosα − √(cos²α − cos²φ)) / (cosα + √(cos²α − cos²φ))"],
+      "tex": ["K_a = \\tan^2\\!\\left(45^\\circ - \\dfrac{\\phi}{2}\\right)", "K_p = \\tan^2\\!\\left(45^\\circ + \\dfrac{\\phi}{2}\\right)", "\\sigma_a = K_a\\,\\sigma'_v - 2c\\sqrt{K_a} \\quad (\\text{not less than } 0)", "\\sigma_p = K_p\\,\\sigma'_v + 2c\\sqrt{K_p}", "\\text{Sloping: } K_a = \\cos\\alpha\\;\\dfrac{\\cos\\alpha - \\sqrt{\\cos^2\\alpha - \\cos^2\\phi}}{\\cos\\alpha + \\sqrt{\\cos^2\\alpha - \\cos^2\\phi}}"],
       "limits": ["Backfill slope α must not exceed φ.", "Tension in the soil is ignored."],
       "sources": [["NCEES", "§3.1, pp. 71-75"], ["DAS_FE", "Ch. 12"]]
     },
@@ -134,6 +140,7 @@
       "tools": ["retaining-wall", "cantilever-excavation", "supported-wall"],
       "summary": "Plane wedge with wall friction δ. Good for active pressure; overestimates passive resistance when δ is large.",
       "formulas": ["Ka = cos²φ / {cosδ·[1 + √(sin(φ+δ)·sinφ / cosδ)]²}", "Kp = cos²φ / {cosδ·[1 − √(sin(φ+δ)·sinφ / cosδ)]²}", "Horizontal part = K·cosδ"],
+      "tex": ["K_a = \\dfrac{\\cos^2\\phi}{\\cos\\delta\\left[1 + \\sqrt{\\dfrac{\\sin(\\phi+\\delta)\\,\\sin\\phi}{\\cos\\delta}}\\,\\right]^2}", "K_p = \\dfrac{\\cos^2\\phi}{\\cos\\delta\\left[1 - \\sqrt{\\dfrac{\\sin(\\phi+\\delta)\\,\\sin\\phi}{\\cos\\delta}}\\,\\right]^2}", "\\text{Horizontal part} = K\\cos\\delta"],
       "limits": ["Do not use for passive pressure when δ/φ is above 0.4: the result is too high. Use the log spiral."],
       "sources": [["UFC20", "p. 190"], ["NCEES", "§3.1, p. 75"], ["DAS_FE", "§12.6, §12.12-12.13, p. 641"]]
     },
@@ -144,6 +151,7 @@
       "tools": ["retaining-wall", "cantilever-excavation", "supported-wall"],
       "summary": "Curved failure surface with wall friction. This is the recommended method for passive pressure. Passive Kp uses the formula in UFC 3-220-20 (2025); active Ka is found by a numerical search for the worst log spiral.",
       "formulas": ["ln Kp = ln[(1 + sinφ)/(1 − sinφ)]·[1.443·(δ/φ)·sinφ + 1]", "Ka: largest thrust of all log spirals through the wall base (moment balance)"],
+      "tex": ["\\ln K_p = \\ln\\!\\left(\\dfrac{1+\\sin\\phi}{1-\\sin\\phi}\\right)\\left[1.443\\,\\dfrac{\\delta}{\\phi}\\,\\sin\\phi + 1\\right]", null],
       "limits": ["Vertical wall, level ground.", "The older charts with reduction factors R are no longer used: UFC 3-220-20 (2025) reports that they are inaccurate."],
       "sources": [["UFC20", "Eq. 4-12, p. 191; Table 4-2"], ["DAS_FE", "§12.14"]]
     },
@@ -154,6 +162,7 @@
       "tools": ["retaining-wall", "supported-wall"],
       "summary": "Pressure on a wall that cannot move, for example a basement wall held at the top. It is higher than active pressure.",
       "formulas": ["K0 = (1 − sinφ')·OCR^sinφ'", "σh = K0·σ'v (+ water pressure)"],
+      "tex": ["K_0 = (1 - \\sin\\phi')\\;OCR^{\\,\\sin\\phi'}", "\\sigma_h = K_0\\,\\sigma'_v \\quad (+\\text{ water pressure})"],
       "limits": ["For level ground.", "Clay has no simple value here: the wall tool asks for K0 and never goes below the active pressure."],
       "sources": [["UFC20", "Eq. 4-2"], ["IBC24", "§1610.1"]]
     },
@@ -164,6 +173,7 @@
       "tools": ["supported-wall"],
       "summary": "Measured strut loads do not follow a triangle, so struts and anchors are sized with an envelope over the excavation height. Braced walls use Terzaghi-Peck; anchored walls use the FHWA shapes; soft clay above N = 5.14 uses Henkel.",
       "formulas": ["Sand: p = 0.65·Ka·σ'v(H)", "Stiff clay (N = γH/Su ≤ 4): p = 0.4·γ·H (upper value)", "Soft clay (N > 4): p = (1 − 4m/N)·γ·H, not less than 0.3·γ·H", "FHWA sand: same total load as 0.65·Ka·γ·H², trapezoid shape", "Sand and clay layers: total load = 1.3 × active load"],
+      "tex": ["\\text{Sand: } p = 0.65\\,K_a\\,\\sigma'_v(H)", "\\text{Stiff clay } \\left(N = \\dfrac{\\gamma H}{S_u} \\le 4\\right)\\text{: } p = 0.4\\,\\gamma H \\text{ (upper value)}", "Soft clay \\((N > 4)\\text{: } p = \\left(1 - \\dfrac{4m}{N}\\right)\\gamma H\\), not less than \\(0.3\\,\\gamma H\\)", "FHWA sand: same total load as \\(0.65\\,K_a\\,\\gamma H^2\\), trapezoid shape", null],
       "limits": ["Soil only: add water and surcharge.", "Not for the wall depth below the excavation."],
       "sources": [["UFC20", "§4-8.3, Figs. 4-51 to 4-53"], ["GEC4", "§5.2.4 to §5.2.7"]]
     },
@@ -174,6 +184,7 @@
       "tools": ["retaining-wall"],
       "summary": "Without a geotechnical report, walls below grade are designed for the lateral loads of IBC Table 1610.1: an active and an at-rest value for each soil class. The tool checks the chosen method against this table.",
       "formulas": ["Pressure at depth z = table value × z"],
+      "tex": ["\\text{Pressure at depth } z = \\text{table value} \\times z"],
       "limits": ["Walls held at the top use the at-rest value.", "MH, CH, OL and OH are not suitable as backfill.", "The table is for moist soil, not for soil under water."],
       "sources": [["IBC24", "§1610.1, Table 1610.1"]]
     },
@@ -184,6 +195,7 @@
       "tools": ["retaining-wall"],
       "summary": "Pseudo-static wedge. The static part acts at H/3 and the seismic increment at about 0.6H above the base.",
       "formulas": ["ψ = atan[kh / (1 − kv)]", "Pae = ½·Kae·γ·H²·(1 − kv)", "ΔPae = Pae − Pa"],
+      "tex": ["\\psi = \\tan^{-1}\\!\\left(\\dfrac{k_h}{1-k_v}\\right)", "P_{ae} = \\dfrac{1}{2}\\,K_{ae}\\,\\gamma\\,H^2\\,(1-k_v)", "\\Delta P_{ae} = P_{ae} - P_a"],
       "limits": ["Needs φ − α ≥ ψ.", "Seismic safety factors of about 75% of the static ones are commonly accepted; confirm with your code."],
       "sources": [["NCEES", "§3.1, pp. 79-81"], ["SOPE2", "§16.3.1.4, Example 16.7"]]
     },
@@ -194,6 +206,7 @@
       "tools": ["retaining-wall", "cantilever-excavation", "supported-wall"],
       "summary": "A uniform surcharge adds a constant lateral pressure. A strip load uses the elastic solution doubled for a wall that hardly moves.",
       "formulas": ["Uniform: σh = K·q", "Strip: σh = (2q/π)·(β − sinβ·cos2α)"],
+      "tex": ["\\text{Uniform: } \\sigma_h = K\\,q", "\\text{Strip: } \\sigma_h = \\dfrac{2q}{\\pi}\\left(\\beta - \\sin\\beta\\,\\cos 2\\alpha\\right)"],
       "limits": ["Live surcharge is not counted as a stabilising weight."],
       "sources": [["NCEES", "§3.1, p. 78"]]
     },
@@ -204,6 +217,7 @@
       "tools": ["retaining-wall"],
       "summary": "Take the wall, footing and the soil above the heel as one block. Moments are taken about the toe; earth pressure acts on the vertical plane through the heel.",
       "formulas": ["FS(overturning) = ΣMR / ΣMO", "FS(sliding) = (ΣV·tanδb + ca·B + Pp) / Ph", "e = B/2 − (ΣMR − ΣMO)/ΣV", "q(toe, heel) = ΣV/B·(1 ± 6e/B)"],
+      "tex": ["FS_{\\text{overturning}} = \\dfrac{\\sum M_R}{\\sum M_O}", "FS_{\\text{sliding}} = \\dfrac{\\sum V\\,\\tan\\delta_b + c_a B + P_p}{P_h}", "e = \\dfrac{B}{2} - \\dfrac{\\sum M_R - \\sum M_O}{\\sum V}", "q_{\\text{toe, heel}} = \\dfrac{\\sum V}{B}\\left(1 \\pm \\dfrac{6e}{B}\\right)"],
       "limits": ["IBC 2024 minimum: overturning and sliding 1.5, or 1.1 with earthquake. Many engineers use 2.0 for overturning. Bearing 3 is common.", "e ≤ B/6 on soil, B/4 on rock.", "δb = k1·φ, ca = k2·c with k between 1/2 and 2/3.", "Count passive resistance only if the soil in front will stay in place."],
       "sources": [["NCEES", "§3.1, p. 76"], ["DAS_FE", "§13.4-13.7, pp. 652-671"], ["IBC24", "§1807.2.3"]]
     },
@@ -214,6 +228,7 @@
       "tools": ["retaining-wall"],
       "summary": "Strip footing with effective width B' = B − 2e and depth and inclination factors.",
       "formulas": ["qu = c·Nc·Fcd·Fci + q·Nq·Fqd·Fqi + ½·γ·B'·Nγ·Fγd·Fγi", "Fqd = 1 + 2·tanφ·(1 − sinφ)²·D/B'", "Fci = Fqi = (1 − ψ/90°)²,  Fγi = (1 − ψ/φ)²", "Nγ = 2(Nq + 1)·tanφ"],
+      "tex": ["q_u = c\\,N_c F_{cd} F_{ci} + q\\,N_q F_{qd} F_{qi} + \\dfrac{1}{2}\\,\\gamma B' N_\\gamma F_{\\gamma d} F_{\\gamma i}", "F_{qd} = 1 + 2\\tan\\phi\\,(1-\\sin\\phi)^2\\,\\dfrac{D}{B'}", "F_{ci} = F_{qi} = \\left(1 - \\dfrac{\\psi}{90^\\circ}\\right)^2, \\qquad F_{\\gamma i} = \\left(1 - \\dfrac{\\psi}{\\phi}\\right)^2", "N_\\gamma = 2\\,(N_q + 1)\\tan\\phi"],
       "limits": ["FS = qu / q(max) ≥ 3 is typical."],
       "sources": [["DAS_FE", "§13.7, p. 665"]]
     },
@@ -224,6 +239,7 @@
       "tools": ["cantilever-excavation"],
       "summary": "The wall rotates about a point near its toe. Below that point the pressures swap sides. Force and moment equilibrium give the embedment and the pivot.",
       "formulas": ["ΣH = 0 and ΣM = 0 on the net pressure diagram", "FS on the passive side: passive pressure / FS in sand, Su / FS in clay", "Mmax where the shear force is zero"],
+      "tex": ["\\(\\sum H = 0\\) and \\(\\sum M = 0\\) on the net pressure diagram", "\\text{Passive side: } \\dfrac{\\text{passive pressure}}{FS} \\text{ in sand,} \\quad \\dfrac{S_u}{FS} \\text{ in clay}", "M_{\\max} \\text{ where the shear force is zero}"],
       "limits": ["Cantilever walls are normally kept below about 6 m (20 ft).", "Alternative to a factor on the passive side: lengthen the theoretical embedment by 20-30% in sand, 40-60% in clay.", "In clay the wall cannot stand if 4c ≤ total overburden at excavation level."],
       "sources": [["DAS_FE", "§14.4-14.9, Examples 14.1-14.6"], ["SOPE2", "§16.4.2, Example 16.16"], ["NCEES", "§3.18"], ["UFC20", "pp. 231-232, 241-244"]]
     },
@@ -234,6 +250,7 @@
       "tools": ["cantilever-excavation", "supported-wall"],
       "summary": "Without seepage each side is hydrostatic from its own water level. With seepage the head loss is spread evenly along the path around the toe, so both sides meet at the same pressure there.",
       "formulas": ["i = Δh / (dr + dp)", "u(retained) = γw·zr·(1 − i)", "u(excavated) = γw·zp·(1 + i)"],
+      "tex": ["i = \\dfrac{\\Delta h}{d_r + d_p}", "u_{\\text{retained}} = \\gamma_w\\,z_r\\,(1 - i)", "u_{\\text{excavated}} = \\gamma_w\\,z_p\\,(1 + i)"],
       "limits": ["Linear head loss assumes uniform permeable ground."],
       "sources": [["DAS_FE", "§15.8, pp. 802-803"], ["SOPE2", "§16.4.1.4"]]
     },
@@ -244,6 +261,7 @@
       "tools": ["cantilever-excavation", "supported-wall"],
       "summary": "Upward seepage must not lift the soil. The average gradient on the excavation side is compared with the critical gradient.",
       "formulas": ["icr = γ'/γw", "FS = icr / i"],
+      "tex": ["i_{cr} = \\dfrac{\\gamma'}{\\gamma_w}", "FS = \\dfrac{i_{cr}}{i}"],
       "limits": ["FS 1.5 to 2; the tools need 1.5 or more.", "Checked only when the ground below the excavation contains drained (sandy) soil."],
       "sources": [["DAS_FE", "§15.8, p. 802"], ["SOPE2", "§16.4.1.4, p. 16-68"], ["UFC10", "§6-5.2.2"]]
     },
@@ -254,6 +272,7 @@
       "tools": ["supported-wall"],
       "summary": "Below the lowest support the wall can only be held by the soil in front of the toe. Moments of pressures below that support are balanced about it.",
       "formulas": ["FS = (ΣPp·Lp + Ms) / (ΣPa·La + ΣPw·Lw)", "FS: divide the passive pressure (sand) or passive-side Su (clay) until both moments are equal"],
+      "tex": ["FS = \\dfrac{\\sum P_p L_p + M_s}{\\sum P_a L_a + \\sum P_w L_w}", null],
       "limits": ["Load above the lowest support is taken by the struts and does not enter this check.", "FS ≥ 1.5 on the passive side."],
       "sources": [["GEC4", "§5.5.2"], ["SOPE2", "§16.4.3"]]
     },
@@ -264,6 +283,7 @@
       "tools": ["cantilever-excavation", "supported-wall"],
       "summary": "The soil beside the cut acts like a footing on the clay below. A flexible wall moves with the soil, so its embedment is ignored. A very stiff wall forces the clay to flow under its toe, so its embedment counts.",
       "formulas": ["B1 = min(0.7·B, clay thickness)", "Flexible: FS = (5.7·Su,b·B1 + Su,h·H) / (γ·H·B1 + q·B1)", "Very stiff: add (1 + α)·Su,d·D to the resistance, with B1 measured below the wall toe"],
+      "tex": ["B_1 = \\min(0.7\\,B,\\ \\text{clay thickness})", "\\text{Flexible: } FS = \\dfrac{5.7\\,S_{u,b}\\,B_1 + S_{u,h}\\,H}{\\gamma H B_1 + q B_1}", "Very stiff: add \\((1+\\alpha)\\,S_{u,d}\\,D\\) to the resistance, with \\(B_1\\) measured below the wall toe"],
       "limits": ["FS ≥ 1.5 temporary, 2.5 permanent.", "Walls of medium stiffness lie between the two results.", "Su/σ'v ratios use the stress before excavation (short term)."],
       "sources": [["UFC20", "Fig. 2-7, p. 75"], ["GEC4", "§5.8.2, Eq. 34-37"], ["DAS_FE", "§15.7"]]
     },
@@ -274,6 +294,7 @@
       "tools": ["pile-foundation"],
       "summary": "Clay uses Nc = 9. Sand uses the Meyerhof factor with an upper limit.",
       "formulas": ["Clay: Qp = 9·Su·Ap", "Sand: Qp = q'·Nq*·Ap ≤ 0.5·pa·Nq*·tanφ·Ap", "pa = 100 kPa"],
+      "tex": ["\\text{Clay: } Q_p = 9\\,S_u A_p", "\\text{Sand: } Q_p = q' N_q^* A_p \\le 0.5\\,p_a N_q^* \\tan\\phi\\,A_p", "p_a = 100\\ \\text{kPa}"],
       "limits": ["Tip area is the gross area: a plugged pipe or the H-pile block.", "Assumes enough embedment in the bearing layer (about 10-15 diameters in sand).", "Bored piles in sand: one third of the driven-pile tip value is used (Meyerhof 1976)."],
       "sources": [["DAS_FE", "§9.8, Table 9.5, pp. 414-417"], ["SOPE2", "§18.2-18.3"]]
     },
@@ -284,6 +305,7 @@
       "tools": ["pile-foundation"],
       "summary": "Friction grows with effective stress down to a critical depth and stays constant below it.",
       "formulas": ["f = K·σ'v·tanδ", "Critical depth L' ≈ 15·D", "Ko = 1 − sinφ"],
+      "tex": ["f = K\\,\\sigma'_v\\tan\\delta", "\\text{Critical depth } L' \\approx 15\\,D", "K_o = 1 - \\sin\\phi"],
       "limits": ["K: bored ≈ Ko; low displacement Ko to 1.4Ko; high displacement Ko to 1.8Ko.", "δ is about 0.5φ to 0.8φ.", "For uplift use about 2/3 of the compression value."],
       "sources": [["DAS_FE", "§9.12, pp. 426-428"], ["SOPE2", "§18.4, §18.10.2"]]
     },
@@ -294,6 +316,7 @@
       "tools": ["pile-foundation"],
       "summary": "α links friction to undrained strength, β to effective stress, λ to both.",
       "formulas": ["α: f = α·Su (α falls from 1.0 to 0.34 as Su/pa rises from 0.1 to 2.8)", "β: f = (1 − sinφR)·tanφR·√OCR·σ'v", "λ: f = λ·(σ'v,avg + 2·Su,avg)"],
+      "tex": ["\\(\\alpha\\text{: } f = \\alpha\\,S_u\\) (\\(\\alpha\\) falls from 1.0 to 0.34 as \\(\\dfrac{S_u}{p_a}\\) rises from 0.1 to 2.8)", "\\beta\\text{: } f = (1-\\sin\\phi_R)\\tan\\phi_R\\,\\sqrt{OCR}\\;\\sigma'_v", "\\lambda\\text{: } f = \\lambda\\left(\\sigma'_{v,avg} + 2\\,S_{u,avg}\\right)"],
       "limits": ["Ignore the seasonally dry zone near the surface (often 1.5 m / 5 ft) in uplift."],
       "sources": [["DAS_FE", "§9.13, Tables 9.9-9.10, pp. 433-438"], ["SOPE2", "§18.3"]]
     },
@@ -304,6 +327,7 @@
       "tools": ["pile-foundation"],
       "summary": "Divide the ultimate load by the safety factor. In uplift only the shaft works, plus the pile's own weight.",
       "formulas": ["Qall = (Qp + Qs)/FS", "Tall = (Qs,uplift + W'pile)/FS"],
+      "tex": ["Q_{all} = \\dfrac{Q_p + Q_s}{FS}", "T_{all} = \\dfrac{Q_{s,\\text{uplift}} + W'_{\\text{pile}}}{FS}"],
       "limits": ["Compression FS 2 to 3.5: see 'Deep foundations in the IBC'.", "Use buoyant weight below the water table."],
       "sources": [["SOPE2", "§18.2, §18.10"], ["DAS_FE", "§9.5"], ["IBC24", "§1810.3.3.1"]]
     },
@@ -314,6 +338,7 @@
       "tools": ["pile-foundation"],
       "summary": "The group carries the smaller of the sum of single piles and the block that encloses them.",
       "formulas": ["Lg = (n1 − 1)·d + D,  Bg = (n2 − 1)·d + D", "Block (clay) = Lg·Bg·Su·Nc* + Σ 2(Lg + Bg)·Su·ΔL", "Nc* = 5·(1 + 0.2·Bg/Lg)·(1 + 0.2·L/Bg) ≤ 9"],
+      "tex": ["L_g = (n_1 - 1)\\,d + D, \\qquad B_g = (n_2 - 1)\\,d + D", "\\text{Block (clay)} = L_g B_g S_u N_c^* + \\sum 2\\,(L_g + B_g)\\,S_u\\,\\Delta L", "N_c^* = 5\\left(1 + 0.2\\,\\dfrac{B_g}{L_g}\\right)\\left(1 + 0.2\\,\\dfrac{L}{B_g}\\right) \\le 9"],
       "limits": ["Spacing of 2.5 to 3.5 diameters is usual.", "Driven piles in loose to medium sand: efficiency of 1 is normally used; the block is only a cross-check."],
       "sources": [["DAS_FE", "§9.23-9.24, pp. 485-491"], ["SOPE2", "§18.7"]]
     },
@@ -324,6 +349,7 @@
       "tools": ["pile-foundation"],
       "summary": "Shaft shortening, plus settlement from tip load, plus settlement from shaft load. Groups settle more than single piles.",
       "formulas": ["s1 = (Qwp + ξ·Qws)·L/(Ap·Ep)", "s2 = (Qwp/Ap)·D/Es·(1 − μ²)·0.85", "s3 = Qws/(p·L)·D/Es·(1 − μ²)·(2 + 0.35√(L/D))", "Group: s = s(single)·√(Bg/D)"],
+      "tex": ["s_1 = \\dfrac{(Q_{wp} + \\xi\\,Q_{ws})\\,L}{A_p E_p}", "s_2 = \\dfrac{Q_{wp}}{A_p}\\cdot\\dfrac{D}{E_s}\\,(1-\\mu^2)\\,(0.85)", "s_3 = \\dfrac{Q_{ws}}{p\\,L}\\cdot\\dfrac{D}{E_s}\\,(1-\\mu^2)\\left(2 + 0.35\\sqrt{\\dfrac{L}{D}}\\,\\right)", "\\text{Group: } s = s_{\\text{single}}\\,\\sqrt{\\dfrac{B_g}{D}}"],
       "limits": ["Consolidation settlement of clay below the group is not included."],
       "sources": [["DAS_FE", "§9.17, §9.25, pp. 453-455, 491-493"]]
     },
@@ -334,6 +360,7 @@
       "tools": ["pile-foundation"],
       "summary": "Soil that settles more than the pile pulls it down above the neutral plane.",
       "formulas": ["fn = Ko·σ'v·tanδ", "Qn = p·Σ fn·ΔL down to the neutral plane"],
+      "tex": ["f_n = K_o\\,\\sigma'_v\\tan\\delta", "Q_n = p\\sum f_n\\,\\Delta L \\text{ down to the neutral plane}"],
       "limits": ["End-bearing piles: the neutral plane is close to the tip.", "Shaft friction above the neutral plane must not be counted as support."],
       "sources": [["DAS_FE", "§9.22, pp. 481-485"], ["SOPE2", "§18.5, Example 18.6"]]
     },
@@ -344,6 +371,7 @@
       "tools": ["pile-foundation"],
       "summary": "Short piles fail when the soil yields along the whole length; long piles fail when the pile itself yields. The smaller value governs.",
       "formulas": ["Sand, short, free: Hu = ½·γ'·D·L³·Kp/(e + L)", "Sand, short, fixed: Hu = 1.5·γ'·D·L²·Kp", "Sand, long, free: My = Hu·(e + ⅔f), f = 0.82√(Hu/(γ'·D·Kp))", "Clay: soil reaction 9·Su·D below 1.5D", "Clay, long, free: My = Hu·(e + 1.5D + ½f), f = Hu/(9·Su·D)", "Fixed head, long: replace My by 2My"],
+      "tex": ["\\text{Sand, short, free: } H_u = \\dfrac{\\gamma' D L^3 K_p}{2\\,(e + L)}", "\\text{Sand, short, fixed: } H_u = 1.5\\,\\gamma' D L^2 K_p", "\\text{Sand, long, free: } M_y = H_u\\left(e + \\dfrac{2}{3}f\\right), \\quad f = 0.82\\sqrt{\\dfrac{H_u}{\\gamma' D K_p}}", "\\text{Clay: soil reaction } 9\\,S_u D \\text{ below } 1.5D", "\\text{Clay, long, free: } M_y = H_u\\left(e + 1.5D + \\dfrac{1}{2}f\\right), \\quad f = \\dfrac{H_u}{9\\,S_u D}", "\\text{Fixed head, long: replace } M_y \\text{ by } 2M_y"],
       "limits": ["One uniform soil over the upper part of the pile.", "Gives strength, not movement: check deflection separately."],
       "sources": [["DAS_FE", "§9.18, pp. 456-470"], ["SOPE2", "§18.6.1, Example 18.7"]]
     }

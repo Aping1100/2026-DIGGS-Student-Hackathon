@@ -5,6 +5,7 @@ Expected numbers are the answers printed in the cited books. Only inputs and ans
 """
 import io
 import math
+import re
 import sys
 import unittest
 from unittest import mock
@@ -342,6 +343,17 @@ class Api(Base):
         r = self.http.post("/api/design/cantilever-excavation/calculate", json=dict(CASES["cantilever-excavation"], dl=2))
         self.assertEqual(r.status_code, 400)
         self.assertIn("excavation depth", r.get_json()["message"])
+
+    def test_typeset_formulas_match_the_plain_ones(self):
+        entries = self.http.get("/api/kb").get_json()["entries"]
+        self.assertTrue(any(e.get("tex") for e in entries))
+        for e in entries:
+            for plain, tex in zip(e["formulas"], e.get("tex") or [None] * len(e["formulas"]), strict=True):
+                if tex:
+                    with self.subTest(plain):
+                        self.assertEqual(tex.count("{"), tex.count("}"))
+                        self.assertNotIn("/", tex.replace("kN/m", "").replace("\\text{", ""))  # fractions are stacked
+                        self.assertEqual(re.findall(r"\d+\.\d+", plain), re.findall(r"\d+\.\d+", tex))
 
     def test_website_text_is_english(self):
         src = Path(__file__).resolve().parents[1] / "src"

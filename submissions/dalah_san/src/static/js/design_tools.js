@@ -65,6 +65,7 @@
         const close = () => { box.style.display = 'none'; };
         box.addEventListener('click', (e) => { if (e.target === box) close(); });
         box.querySelector('.dt-close').addEventListener('click', close);
+        box.addEventListener('toggle', (e) => { if (e.target.open) typeset(e.target); }, true);
         document.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); });
         return box;
     }
@@ -299,16 +300,34 @@
     /* ------------------------------------------------------------------ knowledge base */
     function entryHtml(e) {
         return `<article class="dt-entry"><h5>${esc(e.title)}</h5><p>${esc(e.summary)}</p>
-            ${e.formulas.length ? `<ul class="dt-formulas">${e.formulas.map((f) => `<li>${esc(f)}</li>`).join('')}</ul>` : ''}
+            ${e.formulas.length ? `<ul class="dt-formulas">${e.formulas.map((f, i) => `<li${e.tex && e.tex[i] ? ` data-tex="${esc(e.tex[i])}"` : ''}>${esc(f)}</li>`).join('')}</ul>` : ''}
             ${e.limits.length ? `<p class="dt-label">Limits</p>${listHtml(e.limits)}` : ''}<p class="dt-source">Source: ${esc(e.sources.join('; '))}</p></article>`;
+    }
+
+    // Turns the one-line formulas inside `box` into textbook layout. They stay as plain text if MathJax cannot load.
+    function typeset(box, tries = 40) {
+        const items = [...box.querySelectorAll('li[data-tex]')];
+        if (!items.length || !box.isConnected) return;
+        const mj = window.MathJax;
+        if (!mj || !mj.typesetPromise) {
+            if (tries) setTimeout(() => typeset(box, tries - 1), 250);
+            return;
+        }
+        items.forEach((li) => {
+            const t = li.dataset.tex;
+            li.textContent = t.includes('\\(') ? t : `\\[${t}\\]`;  // a sentence marks its own math
+            li.removeAttribute('data-tex');
+        });
+        mj.startup.promise.then(() => mj.typesetPromise(items)).catch((err) => console.error('Formula layout failed:', err));
     }
 
     let kbEntries = null;
     function showKb() {
         const words = byId('kb-search').value.trim().toLowerCase().split(/\s+/).filter(Boolean);
         const topic = byId('kb-topic').value;
-        const hits = kbEntries.filter((e) => (!topic || e.topic === topic) && words.every((w) => JSON.stringify(e).toLowerCase().includes(w)));
+        const hits = kbEntries.filter((e) => (!topic || e.topic === topic) && words.every((w) => JSON.stringify({ ...e, tex: null }).toLowerCase().includes(w)));
         byId('kb-list').innerHTML = hits.length ? hits.map(entryHtml).join('') : '<p class="dt-hint">Nothing found. Try another word.</p>';
+        typeset(byId('kb-list'));
     }
     async function loadKb() {
         if (kbEntries) return;
