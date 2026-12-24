@@ -355,9 +355,33 @@ class Api(Base):
                         self.assertNotIn("/", tex.replace("kN/m", "").replace("\\text{", ""))  # fractions are stacked
                         self.assertEqual(re.findall(r"\d+\.\d+", plain), re.findall(r"\d+\.\d+", tex))
 
+    def test_both_themes_are_readable(self):
+        """Text colours need a contrast of at least 4.5:1 on their page colours (WCAG AA)."""
+        src = Path(__file__).resolve().parents[1] / "src"
+        base = (src / "static/css/style.css").read_text(encoding="utf-8").split("}")[0]
+        dark_css, light_css = (src / "static/css/theme.css").read_text(encoding="utf-8").split("}")[:2]
+
+        def colours(css):
+            return dict(re.findall(r"--([\w-]+):\s*(#[0-9a-fA-F]{6})", css))
+
+        def luminance(c):
+            v = [int(c[i:i + 2], 16) / 255 for i in (1, 3, 5)]
+            v = [x / 12.92 if x <= 0.03928 else ((x + 0.055) / 1.055) ** 2.4 for x in v]
+            return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2]
+
+        names = ["text-heading", "text-body", "text-primary", "text-secondary", "primary-color",
+                 "c-info", "c-warn", "c-violet", "c-good", "c-danger", "c-tab", "c-placeholder"]
+        for theme, css, pages in [("dark", {**colours(base), **colours(dark_css)}, ["#1a1f2c", "#3d2b1f"]),
+                                  ("light", colours(light_css), ["#ffffff", "#f1f4f9"])]:
+            for name in names:
+                for page in pages:
+                    with self.subTest(theme=theme, colour=name, page=page):
+                        hi, lo = sorted([luminance(css[name]), luminance(page)], reverse=True)
+                        self.assertGreaterEqual((hi + 0.05) / (lo + 0.05), 4.5)
+
     def test_website_text_is_english(self):
         src = Path(__file__).resolve().parents[1] / "src"
-        self.assertIn('<html lang="en">', (src / "templates/index.html").read_text(encoding="utf-8"))
+        self.assertIn('<html lang="en"', (src / "templates/index.html").read_text(encoding="utf-8"))
         files = [src / "templates/index.html", *(src / "static/js").glob("*.js"), *(src / "knowledge").glob("*.json"), *src.glob("*.py"), *(src / "routes").glob("*.py")]
         for f in files:
             with self.subTest(f.name):

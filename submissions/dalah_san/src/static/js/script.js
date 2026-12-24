@@ -1734,7 +1734,7 @@ async function runLiquefactionAnalysis() {
 
             // Backward compatibility: keep a single CPT payload (use current active tab if possible)
             const activeTab = document.querySelector('.cpt-borehole-tab[style*="background-color: rgb(74, 144, 226)"]') || 
-                              document.querySelector('.cpt-borehole-tab[style*="#4a90e2"]') ||
+                              document.querySelector('.cpt-borehole-tab[style*="#2a5f9e"]') ||
                               document.querySelector('.cpt-borehole-tab');
             const currentCptId = activeTab ? activeTab.id.replace('cpt-tab-', '') : parsedSoundings[0].id;
             const primary = parsedSoundings.find(s => s.id === currentCptId) || parsedSoundings[0];
@@ -2031,7 +2031,7 @@ function showAnalysisSummaryModal(results, metadata) {
         const statusCell = (minFs) => {
             if (minFs === null || minFs === undefined || Number.isNaN(minFs)) return '<span style="color:#64748b;">—</span>';
             const ok = Number(minFs) >= 1.0;
-            const c = ok ? '#059669' : '#dc2626';
+            const c = ok ? '#047857' : '#dc2626';
             return `<strong style="color:${c};">${ok ? 'OK' : 'NG'}</strong>`;
         };
 
@@ -2074,7 +2074,7 @@ function showAnalysisSummaryModal(results, metadata) {
                         worst = (worst === null) ? minFs : Math.min(worst, minFs);
                     }
                     bodyRows += `<td style="padding: 10px; border: 1px solid #e2e8f0; text-align: center;">
-                        <strong style="color:${minFs !== null && minFs < 1.0 ? '#dc2626' : (minFs !== null && minFs < 1.5 ? '#d97706' : '#059669')};">${minFs === null ? '—' : fmt(minFs, 2)}</strong>
+                        <strong style="color:${minFs !== null && minFs < 1.0 ? '#dc2626' : (minFs !== null && minFs < 1.5 ? '#b45309' : '#047857')};">${minFs === null ? '—' : fmt(minFs, 2)}</strong>
                     </td>`;
                 }
                 bodyRows += `<td style="padding: 10px; border: 1px solid #e2e8f0; text-align: center;">${statusCell(worst)}</td>`;
@@ -2083,7 +2083,7 @@ function showAnalysisSummaryModal(results, metadata) {
                 let minFs = parseFsValue(bh && bh.min_fs);
                 if (minFs === null) minFs = minFsFromRows(Array.isArray(bh?.results) ? bh.results : []);
                 bodyRows += `<td style="padding: 10px; border: 1px solid #e2e8f0; text-align: center;">
-                    <strong style="color:${minFs !== null && minFs < 1.0 ? '#dc2626' : (minFs !== null && minFs < 1.5 ? '#d97706' : '#059669')};">${minFs === null ? '—' : fmt(minFs, 2)}</strong>
+                    <strong style="color:${minFs !== null && minFs < 1.0 ? '#dc2626' : (minFs !== null && minFs < 1.5 ? '#b45309' : '#047857')};">${minFs === null ? '—' : fmt(minFs, 2)}</strong>
                 </td>`;
                 if (testType === 'CPT') {
                     const sett = (bh && bh.metadata && bh.metadata.total_settlement_m !== undefined) ? bh.metadata.total_settlement_m : '';
@@ -2152,7 +2152,7 @@ function showAnalysisSummaryModal(results, metadata) {
                                     const liq = r?.Liquefy ?? '';
                                     const fsNum = (fsVal === null || fsVal === undefined) ? null : Number(fsVal);
                                     const ok = fsNum !== null && !Number.isNaN(fsNum);
-                                    const c = !ok ? '#64748b' : (fsNum < 1.0 ? '#dc2626' : (fsNum < 1.5 ? '#d97706' : '#059669'));
+                                    const c = !ok ? '#64748b' : (fsNum < 1.0 ? '#dc2626' : (fsNum < 1.5 ? '#b45309' : '#047857'));
                                     return `<tr>
                                         <td style="padding:6px; border:1px solid #e2e8f0; text-align:right;">${escapeHtml(String(d))}</td>
                                         <td style="padding:6px; border:1px solid #e2e8f0; text-align:right;"><strong style="color:${c};">${!ok ? '—' : fmt(fsNum, 2)}</strong></td>
@@ -2183,7 +2183,7 @@ function showAnalysisSummaryModal(results, metadata) {
                                 const fsVal = r?.FS ?? r?.['FS'];
                                 const fsNum = (fsVal === null || fsVal === undefined) ? null : Number(fsVal);
                                 const ok = fsNum !== null && !Number.isNaN(fsNum);
-                                const c = !ok ? '#64748b' : (fsNum < 1.0 ? '#dc2626' : (fsNum < 1.5 ? '#d97706' : '#059669'));
+                                const c = !ok ? '#64748b' : (fsNum < 1.0 ? '#dc2626' : (fsNum < 1.5 ? '#b45309' : '#047857'));
                                 return `<tr>
                                     <td style="padding:6px; border:1px solid #e2e8f0; text-align:right;">${escapeHtml(String(d))}</td>
                                     <td style="padding:6px; border:1px solid #e2e8f0; text-align:right;">${escapeHtml(String(csr))}</td>
@@ -2246,7 +2246,7 @@ function showAnalysisSummaryModal(results, metadata) {
             const fsVals = methodResults.map(getFS).filter(v => v !== null);
             const minFS = fsVals.length > 0 ? Math.min(...fsVals) : null;
             const status = minFS === null ? '—' : (minFS >= 1.0 ? 'OK' : 'NG');
-            const statusColor = minFS === null ? '#64748b' : (minFS >= 1.0 ? '#059669' : '#dc2626');
+            const statusColor = minFS === null ? '#64748b' : (minFS >= 1.0 ? '#047857' : '#dc2626');
             
             // 
             const methodDisplayName = methodCode === 'IB2014' ? 'Idriss & Boulanger (2014)' : 
@@ -2289,7 +2289,7 @@ function showAnalysisSummaryModal(results, metadata) {
         summaryHTML = `
         <table style="width: 100%; border-collapse: collapse; font-size: 13px;">
                 <thead>
-                <tr style="background: #f8fafc; color: white;">
+                <tr style="background: #f8fafc; color: #334155;">
                     <th style="padding: 10px; border: 1px solid #e2e8f0; text-align: center;">Hole No.</th>
                     <th style="padding: 10px; border: 1px solid #e2e8f0; text-align: center;">Code</th>
                     <th style="padding: 10px; border: 1px solid #e2e8f0; text-align: center;">Design Earthquake<br>(PGA = ${metadata.pga}g)</th>
@@ -2300,10 +2300,10 @@ function showAnalysisSummaryModal(results, metadata) {
                     <td style="padding: 10px; border: 1px solid #e2e8f0; text-align: center; font-weight: bold;" rowspan="2">${currentBH}</td>
                         <td style="padding: 10px; border: 1px solid #e2e8f0; text-align: center;">${methodDisplayName}</td>
                     <td style="padding: 10px; border: 1px solid #e2e8f0; text-align: center;">
-                        <strong style="color: ${minFS != null && minFS < 1.0 ? '#dc2626' : minFS != null && minFS < 1.5 ? '#d97706' : '#059669'};">
+                        <strong style="color: ${minFS != null && minFS < 1.0 ? '#dc2626' : minFS != null && minFS < 1.5 ? '#b45309' : '#047857'};">
                             ${minFS != null ? Number(minFS).toFixed(2) : '—'}
                         </strong>
-                        ${minFS != null ? (minFS < 1.0 ? '<span style="color: #dc2626;">~&lt;1.0</span>' : minFS < 1.5 ? '<span style="color: #d97706;">~&lt;1.5</span>' : '<span style="color: #059669;">~&gt;1.5</span>') : ''}
+                        ${minFS != null ? (minFS < 1.0 ? '<span style="color: #dc2626;">~&lt;1.0</span>' : minFS < 1.5 ? '<span style="color: #b45309;">~&lt;1.5</span>' : '<span style="color: #047857;">~&gt;1.5</span>') : ''}
                     </td>
                 </tr>
                 <tr>
@@ -3217,7 +3217,7 @@ function updateDiggsSelectionDisplay() {
         
         if (selectedBoreholeEl) {
             selectedBoreholeEl.textContent = boreholeName;
-            selectedBoreholeEl.style.color = '#333';
+            selectedBoreholeEl.style.color = 'var(--text-primary)';
             selectedBoreholeEl.style.fontStyle = 'normal';
         }
         
@@ -3240,7 +3240,7 @@ function updateDiggsSelectionDisplay() {
     } else {
         if (selectedBoreholeEl) {
             selectedBoreholeEl.textContent = 'None selected';
-            selectedBoreholeEl.style.color = '#666';
+            selectedBoreholeEl.style.color = 'var(--text-secondary)';
             selectedBoreholeEl.style.fontStyle = 'italic';
         }
         if (testTypeSelect) {
@@ -3443,7 +3443,7 @@ function findOrCreateBoreholeTab(boreholeId, boreholeName, testType) {
     closeBtn.textContent = '×';
     closeBtn.style.cssText = `
         background: transparent; border: none; color: inherit; cursor: pointer;
-        font-size: 16px; line-height: 1; padding: 0 2px; opacity: 0.85;
+        font-size: 16px; line-height: 1; padding: 0 2px;
     `;
     closeBtn.addEventListener('click', (e) => {
         e.preventDefault();
@@ -4638,7 +4638,7 @@ function generateCPTTables() {
                         </div>
                     </div>
                 </div>
-                <small style="color: #666; font-size: 11px; display: block; margin-top: 5px;">
+                <small style="color: var(--text-secondary); font-size: 11px; display: block; margin-top: 5px;">
                     <i class="material-icons" style="font-size: 12px; vertical-align: middle;">info</i>
                     Tip: Select cells in Excel and paste (Ctrl+V / Cmd+V) directly into the table. The table will automatically add rows as needed.
                 </small>
@@ -4722,7 +4722,7 @@ function switchCPTTab(cptId) {
     const currentGwtInput = document.getElementById('cpt-gwt');
     const currentGwtDesignInput = document.getElementById('cpt-gwt-design');
     const currentActiveTab = document.querySelector('.cpt-borehole-tab[style*="background-color: rgb(74, 144, 226)"]') || 
-                              document.querySelector('.cpt-borehole-tab[style*="#4a90e2"]');
+                              document.querySelector('.cpt-borehole-tab[style*="#2a5f9e"]');
     if (currentActiveTab) {
         const currentCptId = currentActiveTab.id.replace('cpt-tab-', '');
         if (currentCptId && currentCptId !== cptId) {
@@ -4768,7 +4768,7 @@ function switchCPTTab(cptId) {
     //  tab
     const selectedTab = document.getElementById(`cpt-tab-${cptId}`);
     if (selectedTab) {
-        selectedTab.style.backgroundColor = '#4a90e2';
+        selectedTab.style.backgroundColor = '#2a5f9e';
         selectedTab.style.color = 'white';
         selectedTab.style.fontWeight = 'bold';
     }
@@ -5101,7 +5101,7 @@ function handleCPTFileUpload(event) {
     const fileNameSpan = document.getElementById('cpt-file-name');
     if (fileNameSpan) {
         fileNameSpan.textContent = file.name;
-        fileNameSpan.style.color = '#388e3c';
+        fileNameSpan.style.color = 'var(--c-good)';
     }
     
     const reader = new FileReader();
@@ -5376,7 +5376,7 @@ function generateBoreholeTables() {
         closeBtn.textContent = '×';
         closeBtn.style.cssText = `
             background: transparent; border: none; color: inherit; cursor: pointer;
-            font-size: 16px; line-height: 1; padding: 0 2px; opacity: 0.85;
+            font-size: 16px; line-height: 1; padding: 0 2px;
         `;
         closeBtn.addEventListener('click', (e) => {
             e.preventDefault();
@@ -5506,7 +5506,7 @@ function generateBoreholeTables() {
                 </table>
                 </div>
                     </div>
-                <small style="color: #666; font-size: 11px; display: block; margin-top: 5px;">
+                <small style="color: var(--text-secondary); font-size: 11px; display: block; margin-top: 5px;">
                     <i class="material-icons" style="font-size: 12px; vertical-align: middle;">info</i>
                     Tip: Select cells in Excel and paste (Ctrl+V / Cmd+V) directly into the table. The table will automatically add rows as needed.
                 </small>
@@ -5626,7 +5626,7 @@ function switchBoreholeTab(bhId) {
     const currentGwtDesignInput = document.getElementById('spt-gwt-design');
     if (currentGwtInput) {
         const currentActiveTab = document.querySelector('.borehole-tab[style*="background-color: rgb(74, 144, 226)"]') || 
-                                  document.querySelector('.borehole-tab[style*="#4a90e2"]');
+                                  document.querySelector('.borehole-tab[style*="#2a5f9e"]');
         if (currentActiveTab) {
             const currentBhId = currentActiveTab.id.replace('tab-', '');
             if (currentBhId && currentBhId !== bhId) {
@@ -5661,7 +5661,7 @@ function switchBoreholeTab(bhId) {
     //  tab
     const selectedTab = document.getElementById(`tab-${bhId}`);
     if (selectedTab) {
-        selectedTab.style.backgroundColor = '#4a90e2';
+        selectedTab.style.backgroundColor = '#2a5f9e';
         selectedTab.style.color = 'white';
         selectedTab.style.fontWeight = 'bold';
     }
@@ -5900,7 +5900,7 @@ function setGeosettaStatus(message, type = 'info') {
     el.style.borderWidth = '1px';
     el.style.borderColor = type === 'error' ? 'rgba(244,67,54,0.45)' : isClusterMsg ? 'rgba(255, 193, 7, 0.5)' : type === 'success' ? 'rgba(255, 193, 7, 0.35)' : 'rgba(0,217,255,0.25)';
     el.style.background = type === 'error' ? 'rgba(244,67,54,0.10)' : isClusterMsg ? 'rgba(255, 193, 7, 0.18)' : type === 'success' ? 'rgba(255, 193, 7, 0.10)' : 'rgba(0,217,255,0.06)';
-    el.style.color = isClusterMsg ? '#b38600' : 'var(--text-secondary)';
+    el.style.color = isClusterMsg ? 'var(--c-warn)' : 'var(--text-secondary)';
 }
 
 function updateDiggsStatistics(summary) {
@@ -6069,10 +6069,10 @@ function updateDiggsTestListForMapBar(summary) {
             const isSelected = diggsSelectedTests.some(t => t.key === testKey);
             
             const testDiv = document.createElement('div');
-            testDiv.style.cssText = 'display: flex; align-items: center; gap: 8px; padding: 6px 10px; background: rgba(255,255,255,0.5); border-radius: 4px; border: 1px solid rgba(255,193,7,0.3);';
+            testDiv.style.cssText = 'display: flex; align-items: center; gap: 8px; padding: 6px 10px; background: var(--field-bg); border-radius: 4px; border: 1px solid rgba(255,193,7,0.3);';
             testDiv.innerHTML = `
                 <input type="checkbox" id="test-${testKey}" ${isSelected ? 'checked' : ''} onchange="toggleDiggsTest('${escapeHtml(testKey)}', '${escapeHtml(String(summary.id))}', '${escapeHtml(summary.title)}', '${escapeHtml(testType)}', '${escapeHtml(String(testId))}', '${escapeHtml(String(testName))}')" style="cursor: pointer;">
-                <label for="test-${testKey}" style="flex: 1; cursor: pointer; font-size: 12px; color: #333; margin: 0;">${escapeHtml(String(testName))}</label>
+                <label for="test-${testKey}" style="flex: 1; cursor: pointer; font-size: 12px; color: var(--text-primary); margin: 0;">${escapeHtml(String(testName))}</label>
             `;
             testListContainer.appendChild(testDiv);
         });
@@ -6479,8 +6479,8 @@ function setDiggsStatus(message, type = 'info') {
     }
     el.style.display = 'block';
     el.textContent = message;
-    if (type === 'error') el.style.color = '#ff6b6b';
-    else if (type === 'success') el.style.color = '#4caf50';
+    if (type === 'error') el.style.color = 'var(--c-danger)';
+    else if (type === 'success') el.style.color = 'var(--c-good)';
     else el.style.color = 'var(--text-secondary)';
 }
 
@@ -6919,7 +6919,7 @@ function updateSelectedBoreholesDisplay() {
         badge.style.cssText = 'display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; background: rgba(255, 193, 7, 0.2); border: 1px solid rgba(255, 193, 7, 0.5); border-radius: 16px; font-size: 12px; color: var(--text-primary); font-weight: 500;';
         badge.innerHTML = `
             <span>${escapeHtml(bh.title || bh.id || 'Unknown')}</span>
-            <button type="button" onclick="removeSelectedBorehole('${escapeHtml(bh._key)}')" style="background: rgba(255, 0, 0, 0.3); border: none; border-radius: 50%; width: 18px; height: 18px; cursor: pointer; color: white; font-size: 12px; line-height: 1; padding: 0; display: flex; align-items: center; justify-content: center;">×</button>
+            <button type="button" onclick="removeSelectedBorehole('${escapeHtml(bh._key)}')" style="background: rgba(255, 0, 0, 0.3); border: none; border-radius: 50%; width: 18px; height: 18px; cursor: pointer; color: var(--text-primary); font-size: 12px; line-height: 1; padding: 0; display: flex; align-items: center; justify-content: center;">×</button>
         `;
         list.appendChild(badge);
     });
@@ -7965,6 +7965,11 @@ function clearDiggsLayerExcavation(keepMap) {
     }
 }
 
+// The map starts late, so the user may already have moved on to another tab
+function anotherExcavationTabIsOpen(tab) {
+    return [...document.querySelectorAll('.excavation-tab-content')].some((t) => t !== tab && t.offsetHeight > 0);
+}
+
 function initDiggsMapExcavation(force) {
     if (typeof L === 'undefined') {
         setTimeout(function() { initDiggsMapExcavation(force); }, 150);
@@ -7979,7 +7984,7 @@ function initDiggsMapExcavation(force) {
         var rect = container.getBoundingClientRect();
         if (rect.width === 0 || rect.height === 0) return;
     }
-    if (tab) {
+    if (tab && !anotherExcavationTabIsOpen(tab)) {
         tab.style.display = 'block';
     }
     container.style.height = '450px';
@@ -8178,7 +8183,7 @@ function initDiggsMapDiaphragm(force) {
         const rect = container.getBoundingClientRect();
         if (rect.width === 0 || rect.height === 0) return;
     }
-    if (tab) tab.style.display = 'block';
+    if (tab && !anotherExcavationTabIsOpen(tab)) tab.style.display = 'block';
     container.style.height = '450px';
     container.style.minHeight = '450px';
     container.style.width = '100%';
@@ -8940,7 +8945,7 @@ async function searchAddress() {
     if (resultDiv) {
         resultDiv.style.display = 'block';
         resultDiv.textContent = 'Searching...';
-        resultDiv.style.color = '#666';
+        resultDiv.style.color = 'var(--text-secondary)';
     }
     
     try {
@@ -8983,7 +8988,7 @@ async function searchAddress() {
             // 
             if (resultDiv) {
                 resultDiv.textContent = `Found: ${display_name}`;
-                resultDiv.style.color = '#4caf50';
+                resultDiv.style.color = 'var(--c-good)';
             }
         } else {
             // 
@@ -8991,7 +8996,7 @@ async function searchAddress() {
             alert(errorMsg);
             if (resultDiv) {
                 resultDiv.textContent = errorMsg;
-                resultDiv.style.color = '#d32f2f';
+                resultDiv.style.color = 'var(--c-danger)';
             }
         }
     } catch (error) {
@@ -8999,7 +9004,7 @@ async function searchAddress() {
         alert('Address search failed. Please check your network connection or try again later.');
         if (resultDiv) {
             resultDiv.textContent = 'Search failed';
-            resultDiv.style.color = '#d32f2f';
+            resultDiv.style.color = 'var(--c-danger)';
         }
     } finally {
         // 
@@ -9925,8 +9930,8 @@ function updateStratigraphicTable(customLayers) {
             <td style="padding: 8px;">
                 <input type="number" class="strata-gamma" value="${displayGamma.toFixed(2)}" step="0.01" style="width: 100%; padding: 5px; border: 1px solid #e2e8f0; border-radius: 4px;" onchange="updateExcavationProfilePlot();">
             </td>
-            <td style="padding: 8px; text-align: center; background-color: #f5f5f5; color: #666; font-size: 12px;" class="illustrate-uplift" readonly>-</td>
-            <td style="padding: 8px; text-align: center; background-color: #f5f5f5; color: #666; font-size: 12px;" class="illustrate-sand-boil" readonly>-</td>
+            <td style="padding: 8px; text-align: center; background-color: #f5f5f5; color: #555; font-size: 12px;" class="illustrate-uplift" readonly>-</td>
+            <td style="padding: 8px; text-align: center; background-color: #f5f5f5; color: #555; font-size: 12px;" class="illustrate-sand-boil" readonly>-</td>
         `;
         
         tbody.appendChild(row);
@@ -9987,11 +9992,11 @@ function updateStratigraphicIllustrate() {
                 upliftCell.style.color = '#333';
             } else {
                 upliftCell.textContent = '-';
-                upliftCell.style.color = '#999';
+                upliftCell.style.color = '#555';
             }
         } else {
             upliftCell.textContent = '-';
-            upliftCell.style.color = '#999';
+            upliftCell.style.color = '#555';
         }
         
         //  Sand Boil （：D ，U ）
@@ -10555,7 +10560,7 @@ function displayExcavationResults(data) {
                     const status = stage.Status || 'OK';
                     
                     const resultColor = (status === 'NG' || String(status).includes('NG') || String(result).includes('NG')) ? '#dc2626' : 
-                                       (String(result).toLowerCase().includes('no check')) ? '#64748b' : '#059669';
+                                       (String(result).toLowerCase().includes('no check')) ? '#64748b' : '#047857';
                     
                     html += '<tr>';
                     html += `<td>${escapeHtml(String(stageName || ''))}</td>`;
@@ -10589,7 +10594,7 @@ function displayExcavationResults(data) {
             const checkResult = result.Result || result.Note || result.Status || result.status || '';
             
             const resultColor = (checkResult === 'NG' || String(checkResult).includes('NG')) ? '#dc2626' : 
-                               (String(checkResult).toLowerCase().includes('no check')) ? '#64748b' : '#059669';
+                               (String(checkResult).toLowerCase().includes('no check')) ? '#64748b' : '#047857';
             
             html += '<tr>';
             html += `<td>${escapeHtml(String(stageName || ''))}</td>`;
@@ -11242,7 +11247,7 @@ function switchExcavationTab(tabName) {
     const tabButtons = document.querySelectorAll('.excavation-tab-btn');
     tabButtons.forEach(btn => {
         btn.style.backgroundColor = 'transparent';
-        btn.style.color = '#666';
+        btn.style.color = 'var(--text-secondary)';
         btn.style.borderBottom = '3px solid transparent';
     });
     
@@ -11280,8 +11285,8 @@ function switchExcavationTab(tabName) {
     if (tabIndex >= 0 && tabButtons[tabIndex]) {
         if (tabIndex > 0) drawWallProfile(tabIndex === 1 ? 'diaphragm' : 'cantilever');
         const btn = tabButtons[tabIndex];
-        btn.style.color = '#FF6B9D';
-        btn.style.borderBottom = '3px solid #FF6B9D';
+        btn.style.color = 'var(--c-tab)';
+        btn.style.borderBottom = '3px solid var(--c-tab)';
     }
 }
 

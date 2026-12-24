@@ -1,0 +1,137 @@
+/* Light and dark colours. Loaded last.
+   Text colours come from the variables below, so both themes stay readable (contrast 4.5:1 or more).
+   Windows and boxes that are always white ("paper") use the light text colours in both themes. */
+
+:root {
+    color-scheme: dark;
+    --primary-color: #cdc1dc;
+    --c-info: #8ae6f7;
+    --c-warn: #ffd166;
+    --c-violet: #dccbf7;
+    --c-good: #7ee0a8;
+    --c-danger: #ff9d9d;
+    --c-tab: #ffcbdb;
+    --c-placeholder: #c0cbda;
+    --field-bg: rgba(255, 255, 255, 0.05);
+    --field-border: rgba(203, 213, 225, 0.35);
+    --option-bg: #232a39;
+    --btn-bg: linear-gradient(135deg, #6a5a86 0%, #4a5d70 100%);
+    --btn-bg-hover: linear-gradient(135deg, #7a6a97 0%, #56697d 100%);
+}
+
+html[data-theme="light"],
+.paper,
+.modal-content > .panel-body,
+.nshm-model-modal-content,
+.spt-diggs-notice-modal-content,
+.dt-window,
+.dt-entry,
+.sf-schematic-block,
+.leaflet-container {
+    --text-heading: #172033;
+    --text-body: #334155;
+    --text-primary: #172033;
+    --text-secondary: #475569;
+    --primary-color: #5d4a7e;
+    --secondary-color: #475f75;
+    --accent-color: #5c4a3c;
+    --accent-blue-violet: #6a5a86;
+    --accent-cornflower: #4a5d70;
+    --card-bg: #ffffff;
+    --glow-color: transparent;
+    --c-info: #00667a;
+    --c-warn: #7a5200;
+    --c-violet: #4a148c;
+    --c-good: #04724d;
+    --c-danger: #b42318;
+    --c-tab: #b0205a;
+    --c-placeholder: #5b6b80;
+    --field-bg: #ffffff;
+    --field-border: #8494a8;
+    --option-bg: #ffffff;
+    color-scheme: light;
+}
+.paper, .modal-content > .panel-body, .leaflet-popup-content { color: var(--text-primary); }
+.paper :is(h3, h4, h5), .modal-content > .panel-body :is(h3, h4, h5), .dt-window *, .dt-entry * { text-shadow: none; }
+
+/* ---------- Switch ---------- */
+.theme-switch { display: flex; margin-top: 14px; border: 1px solid var(--field-border); border-radius: 8px; overflow: hidden; }
+.theme-switch button { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 7px 0; border: 0; background: transparent; color: var(--text-body); font: 600 13px/1 'Segoe UI', sans-serif; cursor: pointer; }
+.theme-switch button .material-icons { font-size: 17px; }
+.theme-switch button[aria-pressed="true"] { background: #6a5a86; color: #fff; }
+.theme-switch button:focus-visible { outline: 2px solid var(--c-info); outline-offset: -3px; }
+.logo-area { flex-shrink: 0; }
+.sidebar-sponsor-logos { flex-wrap: nowrap; }
+.sidebar-sponsor-logo { flex-shrink: 1; min-width: 0; }
+.sidebar-sponsor-logo img { max-width: 100%; }
+/* The transparent layer that handles menu clicks starts below the switch */
+#sidebar-click-layer { top: 162px; height: calc(100% - 362px); }
+@media (max-height: 780px) { .logo-area { padding: 14px 25px; } .theme-switch { margin-top: 10px; } .sidebar-sponsor { padding: 6px 20px; } #sidebar-click-layer { top: 130px; height: calc(100% - 330px); } .menu-list { margin: 10px 0; } .menu-item { padding-top: 10px; padding-bottom: 10px; } }
+
+/* ---------- Both themes: fields, buttons and labels ---------- */
+input, select, textarea, #feedback-form input, #feedback-form textarea, .data-table input, .data-table select { border-color: var(--field-border); }
+::placeholder { color: var(--c-placeholder) !important; opacity: 1; }
+select option, select optgroup { background: var(--option-bg) !important; color: var(--text-primary) !important; }
+
+.btn-run { background: var(--btn-bg) !important; }
+.btn-run:hover { background: var(--btn-bg-hover) !important; }
+.btn-run, .btn-run * { color: #fff !important; text-shadow: none; }
+.info-btn, .info-btn:hover { background: #6a5a86; color: #fff; }
+.btn-clear-table { background: linear-gradient(135deg, #c62828 0%, #a81f1f 100%); }
+.panel-header .close-btn { background: #b93226; color: #fff !important; }
+.nshm-model-modal-close { color: #475569; }
+.paper-title { background: #5d4a7e !important; color: #fff !important; }
+.paper-title h3, .paper-title span { color: #fff !important; text-shadow: none; }
+.diggs-stat-total .diggs-stat-label { color: var(--c-warn); }
+.diggs-stat-cpt .diggs-stat-label { color: var(--c-tab); }
+.diggs-stat-spt .diggs-stat-label { color: var(--c-info); }
+.dt-status { color: #283548; }
+
+/* ---------- Light page ---------- */
+html[data-theme="light"], html[data-theme="light"] body { background: #f1f4f9; }
+html[data-theme="light"] :is(body, #sidebar, #main-content) :not(#feedback-thankyou-text) { text-shadow: none !important; }
+html[data-theme="light"] :is(.starfield-layer, #particle-container, .welcome-nebula-background, .welcome-stars-container, .feedback-modal-stars) { display: none !important; }
+html[data-theme="light"] body::before,
+html[data-theme="light"] body::after,
+html[data-theme="light"]::after { display: none; }
+
+html[data-theme="light"] #sidebar,
+html[data-theme="light"] #sidebar.feedback-gradient-bg { background: #ffffff; border-right-color: #d5dce6; box-shadow: 2px 0 12px rgba(23, 32, 51, 0.08); backdrop-filter: none; -webkit-backdrop-filter: none; }
+html[data-theme="light"] .logo-area { background: transparent; border-bottom-color: #d5dce6; }
+html[data-theme="light"] .logo-sub { opacity: 1; }
+html[data-theme="light"] .menu-item :is(.module-star-icon, i, svg),
+html[data-theme="light"] .menu-item:is(:hover, .active) .module-star-icon,
+html[data-theme="light"] .feature-star-icon { color: #6a5a86 !important; }
+
+html[data-theme="light"] :is(.card, .card:hover, .feedback-modal-card) { background: #ffffff; border-color: #d5dce6; box-shadow: 0 2px 12px rgba(23, 32, 51, 0.08); }
+html[data-theme="light"] :is(.card, .visual-area, .borehole-section, .feedback-modal-card)::before { display: none; }
+html[data-theme="light"] :is(.visual-area, .borehole-section) { background: #f8fafc; border-color: #d5dce6; }
+html[data-theme="light"] .section-header::after { background: #d5dce6; }
+html[data-theme="light"] :is(input, select, textarea):not([type="radio"]):not([type="checkbox"]) { background-color: var(--field-bg) !important; border-color: var(--field-border) !important; }
+html[data-theme="light"] :is(input, select, textarea):is([readonly], :disabled) { background-color: #eef1f6 !important; }
+
+html[data-theme="light"] #main-content :is(th, td) { border-color: #c3ccd9 !important; }
+html[data-theme="light"] #main-content :is(.data-table, .cpt-data-table, table[id]) thead th { background: #e9e5f1 !important; }
+
+html[data-theme="light"] :is(.floating-panel, .return-period-modal-content) { background: #ffffff; border-color: #c3ccd9; box-shadow: 0 8px 32px rgba(23, 32, 51, 0.2); }
+html[data-theme="light"] .floating-panel .panel-header { border-bottom-color: #d5dce6; }
+html[data-theme="light"] .return-period-modal-content :is(th, td) { border-color: #d5dce6; }
+html[data-theme="light"] :is(.diggs-stat-pill, .source-tab, .geosetta-result-item) { background: #ffffff; border-color: #c3ccd9; }
+html[data-theme="light"] .source-tab[aria-selected="true"] { background: #e2f5f9; border-color: #3aa5b9; }
+html[data-theme="light"] #welcome-page button { background: #ffffff !important; border-color: var(--field-border) !important; }
+html[data-theme="light"] :is(.btn-run, .btn-run:hover, .info-btn) { animation: none; box-shadow: 0 2px 8px rgba(23, 32, 51, 0.2); }
+html[data-theme="light"] #welcome-page .feature-card { border: 1px solid #cfd7e3 !important; box-shadow: 0 2px 12px rgba(23, 32, 51, 0.08) !important; }
+
+/* Feedback form on a light page; the thank-you picture keeps its night sky */
+html[data-theme="light"] #feedback-modal:not(.feedback-show-art) { background: #e6ebf3 !important; }
+html[data-theme="light"] .feedback-modal-header { border-bottom-color: #d5dce6; }
+html[data-theme="light"] #feedback-status.feedback-success { color: var(--c-good); }
+html[data-theme="light"] #feedback-submit-btn { background: var(--btn-bg); color: #fff; }
+
+html[data-theme="light"] ::-webkit-scrollbar-track { background: #e6ebf3; }
+
+/* The logos have dark letters, so they sit on a light plate on the dark page */
+html[data-theme="dark"] .sidebar-sponsor-logos { padding: 8px 10px; border-radius: 10px; background: #eef1f6; }
+/* An empty result box is not shown */
+#excavation-result-area:empty, #liquefaction-result-area:empty { display: none !important; }
+html[data-theme="dark"] .feedback-modal-card { background: rgba(19, 25, 41, 0.94); }
