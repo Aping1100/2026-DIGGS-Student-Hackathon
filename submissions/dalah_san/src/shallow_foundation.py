@@ -362,20 +362,23 @@ def _parse_loads(data: Dict[str, Any], unit_system: str) -> Dict[str, Dict[str, 
     return loads
 
 
-def _default_load_combinations() -> List[Dict[str, Any]]:
-    return [
-        {"id": "LC1", "description": "1.0D + 1.0L", "factors": {"D": 1.0, "L": 1.0, "W": 0.0, "E": 0.0}},
-        {"id": "LC2", "description": "1.0D + 1.0L + 1.0W", "factors": {"D": 1.0, "L": 1.0, "W": 1.0, "E": 0.0}},
-        {"id": "LC3", "description": "1.0D + 1.0L - 1.0W", "factors": {"D": 1.0, "L": 1.0, "W": -1.0, "E": 0.0}},
-        {"id": "LC4", "description": "1.0D + 1.0L + 1.0E", "factors": {"D": 1.0, "L": 1.0, "W": 0.0, "E": 1.0}},
-        {"id": "LC5", "description": "1.0D + 1.0L - 1.0E", "factors": {"D": 1.0, "L": 1.0, "W": 0.0, "E": -1.0}},
-    ]
+def _default_load_combinations(loads: Optional[Dict[str, Dict[str, float]]] = None) -> List[Dict[str, Any]]:
+    """ASCE 7-22 §2.4.1 allowable stress combinations for the loads this tool has (D, L, W, E)."""
+    out = [("D", 1, 0, 0, 0), ("D + L", 1, 1, 0, 0)]
+    active = lambda key: loads is None or any(abs(v) > 0 for v in loads[key].values())
+    if active("W"):
+        for s, t in ((1, "+"), (-1, "-")):
+            out += [(f"D {t} 0.6W", 1, 0, s * 0.6, 0), (f"D + 0.75L {t} 0.75(0.6W)", 1, 0.75, s * 0.45, 0), (f"0.6D {t} 0.6W", 0.6, 0, s * 0.6, 0)]
+    if active("E"):
+        for s, t in ((1, "+"), (-1, "-")):
+            out += [(f"D {t} 0.7E", 1, 0, 0, s * 0.7), (f"D + 0.75L {t} 0.75(0.7E)", 1, 0.75, 0, s * 0.525), (f"0.6D {t} 0.7E", 0.6, 0, 0, s * 0.7)]
+    return [{"id": f"LC{i}", "description": d, "factors": {"D": float(a), "L": float(b), "W": float(w), "E": float(e)}} for i, (d, a, b, w, e) in enumerate(out, 1)]
 
 
-def _normalize_combinations(data: Dict[str, Any]) -> List[Dict[str, Any]]:
+def _normalize_combinations(data: Dict[str, Any], loads: Optional[Dict[str, Dict[str, float]]] = None) -> List[Dict[str, Any]]:
     combos = data.get("load_combinations")
     if not isinstance(combos, list) or not combos:
-        return _default_load_combinations()
+        return _default_load_combinations(loads)
 
     out: List[Dict[str, Any]] = []
     for i, c in enumerate(combos, start=1):
@@ -395,7 +398,7 @@ def _normalize_combinations(data: Dict[str, Any]) -> List[Dict[str, Any]]:
             }
         )
 
-    return out or _default_load_combinations()
+    return out or _default_load_combinations(loads)
 
 
 def _convert_result_to_output_units(result_metric: Dict[str, Any], unit_system: str) -> Dict[str, Any]:
@@ -593,7 +596,7 @@ def run_shallow_foundation_analysis(data: Dict[str, Any]) -> Dict[str, Any]:
 
     layers = _parse_layers(data, unit_system)
     loads = _parse_loads(data, unit_system)
-    combos = _normalize_combinations(data)
+    combos = _normalize_combinations(data, loads)
 
     # Geometry definition
     L = max(lx, ly)
@@ -739,6 +742,8 @@ def run_shallow_foundation_analysis(data: Dict[str, Any]) -> Dict[str, Any]:
                 "Pa1": round(pa1, 6),
                 "Pa2": round(pa2, 6),
                 "Pa3": round(pa3, 6),
+                "usage": round(psz / pa1, 4),
+                "bearing_ok": bool(psz <= pa1 * (1 + 1e-9)),
             }
         )
         bearing_rows.append(row)
@@ -953,7 +958,7 @@ def foundation_figure(result: Dict[str, Any]) -> Optional[bytes]:
     b.set_xlabel(f"x ({lu})")
     b.set_ylabel(f"y ({lu})")
     b.set_title(f"Plan, {gov['load_case']} (governing for FSb1)", fontsize=10.5, loc="left", fontweight="bold")
-    fig.suptitle(f"{gov['load_case']}: P = {gov['Psz']:.1f} {fu}, Pa1 = {gov['Pa1']:.1f} {fu}, qa1 = {gov['qa1']:.4g} {pu}", fontsize=11, color=gc.INK)
+    fig.suptitle(f"{gov['load_case']}: P = {gov['Psz']:.1f} {fu}, Pa1 = {gov['Pa1']:.1f} {fu}, qa1 = {gov['qa1']:.4g} {pu}, P / Pa1 = {float(gov['Psz']) / float(gov['Pa1']):.2f}", fontsize=11, color=gc.INK)
     fig.tight_layout()
     return gc.figure_png(fig)
 
@@ -1017,9 +1022,9 @@ def generate_shallow_foundation_excel(result: Dict[str, Any]) -> io.BytesIO:
         (length_u, "Center y"),
         (length_u, "Geometric eccentricity in x"),
         (length_u, "Geometric eccentricity in y"),
-        ("-", "Long-term load bearing safety factor"),
-        ("-", "Short-term load bearing safety factor"),
-        ("-", "Ultimate limit state bearing safety factor"),
+        ("-", "Bearing FS, usual loads (required for every IBC / ASCE 7-22 ASD combination)"),
+        ("-", "Bearing FS, short-term loads (USACE; only if the geotechnical report allows)"),
+        ("-", "Bearing FS, extreme loads (USACE; for comparison only)"),
         (length_u, "Groundwater depth below ground surface"),
         (weight_u, "Water unit weight (Fixed by specification)"),
     ]

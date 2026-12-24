@@ -67,7 +67,7 @@ def _convert_inputs_to_metric(data, unit_system):
             'stages': stages,
             'analyze_uplift': data.get('analyze_uplift', True),
             'analyze_sand_boil': data.get('analyze_sand_boil', True),
-            'fs_u_required': float(data.get('fs_u_required', 1.2)),
+            'fs_u_required': float(data.get('fs_u_required', 1.5)),
             'fs_p1_required': float(data.get('fs_p1_required', 1.5)),
             'fs_p2_required': float(data.get('fs_p2_required', 2.0)),
         }
@@ -100,7 +100,7 @@ def _convert_inputs_to_metric(data, unit_system):
         'stages': stages,
         'analyze_uplift': data.get('analyze_uplift', True),
         'analyze_sand_boil': data.get('analyze_sand_boil', True),
-        'fs_u_required': float(data.get('fs_u_required', 1.2)),
+        'fs_u_required': float(data.get('fs_u_required', 1.5)),
         'fs_p1_required': float(data.get('fs_p1_required', 1.5)),
         'fs_p2_required': float(data.get('fs_p2_required', 2.0)),
     }
@@ -209,7 +209,7 @@ def run_excavation_analysis(data):
         stages = calc_data.get('stages', [])
         analyze_uplift = calc_data.get('analyze_uplift', True)
         analyze_sand_boil = calc_data.get('analyze_sand_boil', True)
-        fs_u_required = float(calc_data.get('fs_u_required', 1.2))
+        fs_u_required = float(calc_data.get('fs_u_required', 1.5))
         fs_p1_required = float(calc_data.get('fs_p1_required', 1.5))
         fs_p2_required = float(calc_data.get('fs_p2_required', 2.0))
         selected_interface = _resolve_interface(layers, interface_depth, interface_desc, interface_index)

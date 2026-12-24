@@ -1143,12 +1143,11 @@ document.addEventListener("DOMContentLoaded", function() {
 
 function inferSiteClassFromVs30(vs30) {
     if (vs30 === null || vs30 === undefined || isNaN(vs30)) return null;
-    // NEHRP/ASCE-style breakpoints
+    // ASCE 7-22 Table 20.2-1 (nine classes); every selectable model uses ASCE 7-22
+    const lowerLimits = [['B', 900], ['BC', 640], ['C', 440], ['CD', 300], ['D', 210], ['DE', 150]];
     if (vs30 > 1500) return 'A';
-    if (vs30 >= 760) return 'B';
-    if (vs30 >= 360) return 'C';
-    if (vs30 >= 180) return 'D';
-    return 'E';
+    const hit = lowerLimits.find(([, limit]) => vs30 > limit);
+    return hit ? hit[0] : 'E';
 }
 
 function applyAutoSiteClassFromVs30(vs30) {
@@ -9465,7 +9464,7 @@ async function fetchUSGSData() {
     try {
         // （30）
         const controller = new AbortController();
-        const timeoutId = setTimeout(() => controller.abort(), 30000);
+        const timeoutId = setTimeout(() => controller.abort(), 75000);
         
         //  API
         const response = await fetch('/api/usgs/seismic', {
@@ -11444,7 +11443,7 @@ function changeDiaphragmUnitSystem(unitSystem) {
     });
     
     // 
-    const inputsToConvert = ['diaphragm-ds', 'diaphragm-de', 'diaphragm-dl', 'diaphragm-dw-ret', 'diaphragm-dw-exc', 'diaphragm-width', 'diaphragm-length'];
+    const inputsToConvert = ['diaphragm-ds', 'diaphragm-de', 'diaphragm-dl', 'diaphragm-dw-ret', 'diaphragm-dw-exc', 'diaphragm-width'];
     inputsToConvert.forEach(inputId => {
         const input = document.getElementById(inputId);
         if (input && input.value) {
@@ -11701,7 +11700,7 @@ function changeCantileverUnitSystem(unitSystem) {
         q.value = unitSystem === 'imperial' ? (parseFloat(q.value) * KPA_TO_KSF).toFixed(3) : (parseFloat(q.value) / KPA_TO_KSF).toFixed(1);
     }
 
-    const lengthInputIds = ['cantilever-de', 'cantilever-dl', 'cantilever-dw-ret', 'cantilever-dw-exc'];
+    const lengthInputIds = ['cantilever-de', 'cantilever-dl', 'cantilever-width', 'cantilever-dw-ret', 'cantilever-dw-exc'];
     lengthInputIds.forEach((inputId) => {
         const input = document.getElementById(inputId);
         if (!input || input.value === '') return;
@@ -12226,13 +12225,6 @@ function getSfPayload() {
         load_L: { Vx: num('sf-L-Vx', defaultLoads.L.Vx), Vy: num('sf-L-Vy', defaultLoads.L.Vy), Pz: num('sf-L-Pz', defaultLoads.L.Pz), Mx: num('sf-L-Mx', defaultLoads.L.Mx), My: num('sf-L-My', defaultLoads.L.My) },
         load_W: { Vx: num('sf-W-Vx', 0), Vy: num('sf-W-Vy', 0), Pz: num('sf-W-Pz', 0), Mx: num('sf-W-Mx', 0), My: num('sf-W-My', 0) },
         load_E: { Vx: num('sf-E-Vx', 0), Vy: num('sf-E-Vy', 0), Pz: num('sf-E-Pz', 0), Mx: num('sf-E-Mx', 0), My: num('sf-E-My', 0) },
-        load_combinations: [
-            { id: 'LC1', description: '1.0D + 1.0L', factors: { D: 1, L: 1, W: 0, E: 0 } },
-            { id: 'LC2', description: '1.0D + 1.0L + 1.0W', factors: { D: 1, L: 1, W: 1, E: 0 } },
-            { id: 'LC3', description: '1.0D + 1.0L - 1.0W', factors: { D: 1, L: 1, W: -1, E: 0 } },
-            { id: 'LC4', description: '1.0D + 1.0L + 1.0E', factors: { D: 1, L: 1, W: 0, E: 1 } },
-            { id: 'LC5', description: '1.0D + 1.0L - 1.0E', factors: { D: 1, L: 1, W: 0, E: -1 } },
-        ],
         unit_system: unitSystem,
     };
 }
@@ -12319,6 +12311,28 @@ function showSfAnalysisSummaryModal(payload, bearingRows, figures) {
     const qa3Range = rangeText(validRows, 'qa3');
     const pa3Range = rangeText(validRows, 'Pa3');
 
+    // Bearing check for every ASD combination
+    const allRows = Array.isArray(bearingRows) ? bearingRows : [];
+    const checkRows = allRows.map(r => {
+        const ok = !r.error && r.bearing_ok;
+        const cells = r.error
+            ? `<td colspan="2">${escapeHtml(String(r.error))}</td>`
+            : `<td style="text-align: right;">${Number(r.Psz).toFixed(1)}</td><td style="text-align: right;">${Number(r.usage).toFixed(2)}</td>`;
+        return `<tr><td>${escapeHtml(String(r.load_case))}: ${escapeHtml(String(r.description))}</td>${cells}<td><span class="dt-status ${ok ? 'ok' : 'ng'}">${ok ? 'OK' : 'NG'}</span></td></tr>`;
+    }).join('');
+    const minSize = isMetric ? 0.305 : 1;
+    const smallFooting = [payload.Df, payload.Lx, payload.Ly].some(v => Number(v) < minSize);
+    const checkHtml = `
+        <div style="margin-top: 20px;">
+            <div style="font-weight: 600; color: #334155; margin-bottom: 10px; font-size: 14px;">Bearing Check, ASCE 7-22 §2.4 Allowable Stress Combinations</div>
+            <table>
+                <thead><tr><th style="text-align: left;">Combination</th><th style="text-align: right;">P (${forceUnit})</th><th style="text-align: right;">P / P<sub>a1</sub></th><th>Status</th></tr></thead>
+                <tbody>${checkRows}</tbody>
+            </table>
+            ${smallFooting ? '<p style="font-size: 12px; color: #b91c1c;">IBC 2024 §1809.4: a footing must be at least 12 in (305 mm) deep and 12 in wide.</p>' : ''}
+            <p style="font-size: 12px; color: #475569; margin-top: 8px;">IBC 2024 §1605.1 basis. Every combination uses FS<sub>b1</sub>; the one-third increase of IBC §1806.1 is not applied. Snow, roof live load and settlement are not included. A licensed Professional Engineer must review the design.</p>
+        </div>`;
+
     body.innerHTML = `
         <div class="sf-params-box">
             <div style="font-weight: 600; color: #334155; margin-bottom: 8px;">Foundation Specifications</div>
@@ -12335,12 +12349,13 @@ function showSfAnalysisSummaryModal(payload, bearingRows, figures) {
                 </tr></thead>
                 <tbody>
                     <tr><td>Ultimate bearing capacity q<sub>uf</sub></td><td style="text-align: right;">${qufRange}</td><td style="text-align: right;">—</td></tr>
-                    <tr><td>Long-term allowable q<sub>a1</sub> / P<sub>a1</sub></td><td style="text-align: right;">${qa1Range}</td><td style="text-align: right;">${pa1Range}</td></tr>
-                    <tr><td>Short-term allowable q<sub>a2</sub> / P<sub>a2</sub></td><td style="text-align: right;">${qa2Range}</td><td style="text-align: right;">${pa2Range}</td></tr>
-                    <tr><td>Ultimate limit state q<sub>a3</sub> / P<sub>a3</sub></td><td style="text-align: right;">${qa3Range}</td><td style="text-align: right;">${pa3Range}</td></tr>
+                    <tr><td>Allowable, usual loads q<sub>a1</sub> / P<sub>a1</sub></td><td style="text-align: right;">${qa1Range}</td><td style="text-align: right;">${pa1Range}</td></tr>
+                    <tr><td>Short-term loads q<sub>a2</sub> / P<sub>a2</sub> (only if the geotechnical report allows)</td><td style="text-align: right;">${qa2Range}</td><td style="text-align: right;">${pa2Range}</td></tr>
+                    <tr><td>Extreme loads q<sub>a3</sub> / P<sub>a3</sub> (for comparison)</td><td style="text-align: right;">${qa3Range}</td><td style="text-align: right;">${pa3Range}</td></tr>
                 </tbody>
             </table>
         </div>
+        ${checkHtml}
         <div style="margin-top: 20px;">${window.designTools.figuresHtml(figures)}</div>
     `;
 

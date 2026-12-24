@@ -810,7 +810,7 @@
                 <div class="excavation-safety-block" style="margin-bottom: 20px; padding: 16px 18px; background: rgba(0, 217, 255, 0.08); border-radius: 10px; border: 1px solid rgba(0, 217, 255, 0.35); border-left: 4px solid var(--primary-color); color: var(--text-primary);">
                     <div class="form-group" style="margin-bottom: 12px; display: flex; align-items: center; gap: 12px; flex-wrap: wrap;">
                         <label style="margin: 0; white-space: nowrap; color: var(--text-primary); font-weight: 600; font-size: 14px;">Increase safety factor requirements: FS<sub>u,r</sub> =</label>
-                        <input type="number" id="fs-u-required" value="1.2" step="0.1" style="width: 80px; padding: 8px 12px; border: 1px solid rgba(0, 217, 255, 0.35); background-color: var(--card-bg); border-radius: 6px; font-size: 14px; color: var(--text-primary);">
+                        <input type="number" id="fs-u-required" value="1.5" step="0.1" style="width: 80px; padding: 8px 12px; border: 1px solid rgba(0, 217, 255, 0.35); background-color: var(--card-bg); border-radius: 6px; font-size: 14px; color: var(--text-primary);">
                         <button type="button" class="info-btn" onclick="toggleSeepageFSModal()" title="Seepage and safety factor formulations" style="padding: 5px 10px;">?</button>
                     </div>
                     <div style="font-size: 14px; color: var(--text-primary); padding: 12px 14px; background-color: rgba(0, 217, 255, 0.06); border-radius: 8px; border-left: 3px solid var(--primary-color);">
@@ -1074,8 +1074,9 @@
                                 <div style="padding: 14px 16px; border: 1px solid rgba(0, 217, 255, 0.35); border-left: 4px solid var(--primary-color); border-radius: 8px; font-size: 13px; line-height: 1.7;">
                                     <strong>What is checked</strong><br>
                                     1. Toe kick-out: moments about the deepest support. Needs FS<sub>s,r</sub>.<br>
-                                    2. Basal heave in clay: slip circle through the wall toe. Needs FS<sub>h,r</sub>.<br>
+                                    2. Basal heave in clay: UFC 3-220-20 (2025) method for a stiff or flexible wall. Needs FS<sub>h,r</sub>.<br>
                                     3. Piping in sand: critical gradient. Needs FS 1.5.<br>
+                                    The FS is applied to the passive side only (FHWA GEC-4). Minimum 1.5; use 2.5 for heave of a permanent wall.<br>
                                     Formulas and sources are in the Knowledge Base.
                                 </div>
                                 <div style="display: flex; align-items: center; gap: 10px;">
@@ -1110,15 +1111,17 @@
                                 <div style="display: flex; align-items: center; gap: 10px;">
                                     <label style="margin: 0; white-space: nowrap; min-width: 250px;">Excavation Width (optional): B =</label>
                                     <div style="display: flex; align-items: center; gap: 5px; flex: 1;">
-                                        <input type="number" id="diaphragm-width" value="" min="0" step="0.1" placeholder="for bearing-type heave check" style="flex: 1;">
+                                        <input type="number" id="diaphragm-width" value="" min="0" step="0.1" placeholder="blank = very wide cut" style="flex: 1;">
                                         <span class="diaphragm-unit-length">(m)</span>
                                     </div>
                                 </div>
                                 <div style="display: flex; align-items: center; gap: 10px;">
-                                    <label style="margin: 0; white-space: nowrap; min-width: 250px;">Excavation Length (optional): L =</label>
+                                    <label for="diaphragm-wall-type" style="margin: 0; white-space: nowrap; min-width: 250px;">Wall Type (for basal heave):</label>
                                     <div style="display: flex; align-items: center; gap: 5px; flex: 1;">
-                                        <input type="number" id="diaphragm-length" value="" min="0" step="0.1" style="flex: 1;">
-                                        <span class="diaphragm-unit-length">(m)</span>
+                                        <select id="diaphragm-wall-type" style="flex: 1;">
+                                            <option value="stiff" selected>Very stiff (concrete diaphragm wall)</option>
+                                            <option value="flexible">Flexible (sheet pile)</option>
+                                        </select>
                                     </div>
                                 </div>
                                 <div style="display: flex; align-items: center; gap: 10px;">
@@ -1206,14 +1209,14 @@
                         <div style="display: flex; align-items: center; gap: 10px;">
                             <label style="margin: 0; white-space: nowrap; min-width: 250px;">Lateral Equilibrium Safety Factor Requirement: FS<sub>s,r</sub> =</label>
                             <div style="display: flex; align-items: center; gap: 5px; flex: 1;">
-                                <input type="number" id="diaphragm-fss-r" value="1.2" step="0.1" style="flex: 1;">
+                                <input type="number" id="diaphragm-fss-r" value="1.5" step="0.1" style="flex: 1;">
                                 <button type="button" class="info-btn" onclick="toggleWaterPressureModal()" style="padding: 5px 10px;">...</button>
                             </div>
                         </div>
                         <div style="display: flex; align-items: center; gap: 10px;">
                             <label style="margin: 0; white-space: nowrap; min-width: 250px;">Base Heave Safety Factor Requirement: FS<sub>h,r</sub> =</label>
                             <div style="display: flex; align-items: center; gap: 5px; flex: 1;">
-                                <input type="number" id="diaphragm-fsh-r" value="1.2" step="0.1" style="flex: 1;">
+                                <input type="number" id="diaphragm-fsh-r" value="1.5" step="0.1" style="flex: 1;">
                                 <button type="button" class="info-btn" onclick="toggleWaterPressureModal()" style="padding: 5px 10px;">...</button>
                             </div>
                         </div>
@@ -1558,8 +1561,15 @@
                         <div style="display: flex; align-items: center; gap: 10px;">
                             <label style="margin: 0; white-space: nowrap; min-width: 250px;">Lateral Equilibrium Safety Factor Requirement: FS<sub>s,r</sub> =</label>
                             <div style="display: flex; align-items: center; gap: 5px; flex: 1;">
-                                <input type="number" id="cantilever-fss-r" value="1.2" step="0.1" style="flex: 1;">
+                                <input type="number" id="cantilever-fss-r" value="1.5" step="0.1" style="flex: 1;">
                                 <button type="button" class="info-btn" onclick="toggleWaterPressureModal()" style="padding: 5px 10px;">...</button>
+                            </div>
+                        </div>
+                        <div style="display: flex; align-items: center; gap: 10px;">
+                            <label for="cantilever-width" style="margin: 0; white-space: nowrap; min-width: 250px;">Excavation Width (optional): B =</label>
+                            <div style="display: flex; align-items: center; gap: 5px; flex: 1;">
+                                <input type="number" id="cantilever-width" value="" min="0" step="0.1" placeholder="blank = very wide cut" style="flex: 1;">
+                                <span class="cantilever-unit-length">(m)</span>
                             </div>
                         </div>
                     </div>
@@ -1777,19 +1787,19 @@
                     <label style="font-weight: bold;">Safety Factors</label>
                     <div style="display: flex; flex-direction: column; gap: 10px; margin-top: 8px;">
                         <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
-                            <span style="min-width: 260px; font-size: 12px; color: var(--text-secondary);">Long-term load bearing safety factor</span>
+                            <span style="min-width: 260px; font-size: 12px; color: var(--text-secondary);">Usual loads: used for every IBC / ASCE 7-22 combination</span>
                             <label style="margin: 0;">FS<sub>b1</sub></label>
                             <span>=</span>
                             <input type="number" id="sf-FSb1" value="3" step="0.1" min="1" style="width: 70px;">
                         </div>
                         <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
-                            <span style="min-width: 260px; font-size: 12px; color: var(--text-secondary);">Short-term load bearing safety factor</span>
+                            <span style="min-width: 260px; font-size: 12px; color: var(--text-secondary);">Short-term loads: only if the geotechnical report allows</span>
                             <label style="margin: 0;">FS<sub>b2</sub></label>
                             <span>=</span>
                             <input type="number" id="sf-FSb2" value="2" step="0.1" min="1" style="width: 70px;">
                         </div>
                         <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
-                            <span style="min-width: 260px; font-size: 12px; color: var(--text-secondary);">Ultimate limit state bearing safety factor</span>
+                            <span style="min-width: 260px; font-size: 12px; color: var(--text-secondary);">Extreme loads: for comparison only</span>
                             <label style="margin: 0;">FS<sub>b3</sub></label>
                             <span>=</span>
                             <input type="number" id="sf-FSb3" value="1.1" step="0.1" min="1" style="width: 70px;">
@@ -2072,18 +2082,20 @@ window.addEventListener('unhandledrejection', function(e) {
 
 <div id="siteClassPanel" class="floating-panel">
     <div class="panel-header">
-        <span>Site Class Reference (ASCE 7 / NEHRP)</span>
+        <span>Site Class Reference (ASCE 7-22 Table 20.2-1)</span>
         <span class="close-btn" onclick="toggleSiteClassPanel()">&times;</span>
     </div>
     <div class="panel-body">
         <div class="site-class-rows">
-            <div class="site-class-row"><strong>Class A</strong> — Hard Rock (&gt; 1,500 m/s)</div>
-            <div class="site-class-row"><strong>Class B</strong> — Rock (760 – 1,500 m/s)</div>
-            <div class="site-class-row"><strong>Class BC</strong> — Soft Rock / USGS Reference (760 m/s)</div>
-            <div class="site-class-row"><strong>Class C</strong> — Very Dense Soil / Soft Rock (360 – 760 m/s)</div>
-            <div class="site-class-row site-class-row-default"><strong>Class D</strong> — Stiff Soil (180 – 360 m/s) <span class="site-class-note">[Common Default]</span></div>
-            <div class="site-class-row"><strong>Class E</strong> — Soft Clay Soil (&lt; 180 m/s) <span class="site-class-note">[High Risk]</span></div>
-            <div class="site-class-row"><strong>Class F</strong> — Special Soils (Requires Site Response Analysis)</div>
+            <div class="site-class-row"><strong>Class A</strong> — Hard rock (&gt; 1,500 m/s)</div>
+            <div class="site-class-row"><strong>Class B</strong> — Medium hard rock (900 – 1,500 m/s)</div>
+            <div class="site-class-row"><strong>Class BC</strong> — Soft rock (640 – 900 m/s)</div>
+            <div class="site-class-row"><strong>Class C</strong> — Very dense sand or hard clay (440 – 640 m/s)</div>
+            <div class="site-class-row"><strong>Class CD</strong> — Dense sand or very stiff clay (300 – 440 m/s)</div>
+            <div class="site-class-row"><strong>Class D</strong> — Medium dense sand or stiff clay (210 – 300 m/s)</div>
+            <div class="site-class-row"><strong>Class DE</strong> — Loose sand or medium stiff clay (150 – 210 m/s)</div>
+            <div class="site-class-row"><strong>Class E</strong> — Very loose sand or soft clay (≤ 150 m/s)</div>
+            <div class="site-class-row"><strong>Class F</strong> — Special soils (site response analysis required)</div>
         </div>
         <div class="site-class-footer">
             <strong>Note:</strong> Site Class is determined by the average shear wave velocity (Vs) of the top 30 meters of soil profile.
@@ -2296,7 +2308,7 @@ window.addEventListener('unhandledrejection', function(e) {
                 This equation compares the total vertical soil weight above the potential uplift plane with the upward hydraulic force generated by excess pore water pressure.
             </p>
             <p style="margin-bottom: 10px;">
-                If \( FS_u < 1.0 \), uplift failure may occur. Design guidelines typically require \( FS_u \ge 1.2 \).
+                If \( FS_u < 1.0 \), uplift failure may occur. The IBC gives no number for this check. The default here is \( FS_u \ge 1.5 \); a lower value needs the approval of the engineer in charge.
             </p>
             <p style="margin-bottom: 0; font-size: 13px; color: #555;">
                 <strong>References:</strong> Terzaghi (1943); USACE EM 1110-2-1901
@@ -2308,7 +2320,7 @@ window.addEventListener('unhandledrejection', function(e) {
                 This expression is derived from the ratio \( FS = i_{cr} / i_{exit} \), where \( i_{cr} = \gamma'/\gamma_w \) is the critical hydraulic gradient (Terzaghi) and \( i_{exit} = \Delta H/(2D) \) is the exit gradient at the seepage face.
             </p>
             <p style="margin-bottom: 10px;">
-                Design guidance typically requires \( FS_{p1} \ge 1.5 \).
+                UFC 3-220-10 (2022, Change 1, 2025) §6-5.2.2 asks for 1.5 to 2 against heave of sand; the default is \( FS_{p1} \ge 1.5 \).
             </p>
             <p style="margin-bottom: 0; font-size: 13px; color: #555;">
                 <strong>References:</strong> Terzaghi (1943), <em>Theoretical Soil Mechanics</em>; USACE EM 1110-2-1901
@@ -2327,6 +2339,9 @@ window.addEventListener('unhandledrejection', function(e) {
             </p>
 
             <h4 style="color: var(--primary-color); margin: 25px 0 12px 0; font-size: 16px; font-weight: bold;">Important Notes</h4>
+            <p style="margin-bottom: 20px;">
+                Worker safety: OSHA 29 CFR 1926 Subpart P needs a protective system from 5 ft (1.5 m) deep unless the cut is in stable rock, and a design by a registered professional engineer when deeper than 20 ft (6.1 m). IBC 2024 §1804.1 does not allow an excavation to remove the support of a neighbouring foundation without protection.
+            </p>
             <p style="margin-bottom: 20px;">
                 These formulations assume steady-state seepage and homogeneous soil conditions. They represent simplified engineering design checks and are not substitutes for fully coupled transient finite element seepage analysis.
             </p>

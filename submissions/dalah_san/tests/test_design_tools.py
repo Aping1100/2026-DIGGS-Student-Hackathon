@@ -7,6 +7,7 @@ import io
 import math
 import sys
 import unittest
+from unittest import mock
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
@@ -17,6 +18,9 @@ from flask import Flask
 import embedded_wall as ew
 import pile_foundation as pf
 import retaining_wall as rw
+import shallow_foundation as sf
+import usgs_mw
+from routes import usgs_routes
 from routes.design_routes import design_bp
 
 FT, PSF, KIP = 0.3048, 0.0478803, 4.44822
@@ -79,11 +83,26 @@ class EmbeddedWall(Base):
         self.near(k["Ma"], 18 / 3 * ((15 ** 3 - 7 ** 3) / 3 - 7 * (15 ** 2 - 7 ** 2) / 2), .1)
         self.near(k["Mp"], 3 * 18 * (5 ** 3 / 3 + 3 * 5 ** 2 / 2), .1)
 
-    def test_heave_closed_form(self):
-        g = ew.Ground([clay(0, 50, 17, 50)], 10, 99, 99, q=10)
-        X = 16 - 8
-        expected = 50 * X * X * (math.pi / 2 + math.acos(2 / X)) / ((17 * 10 + 10) * X * X / 2)
-        self.near(ew.heave_circle(g, 16, 8)["fs"], expected, .1)
+    def test_passive_side_only_is_factored(self):
+        g = ew.Ground([sand(0, 50, 18, 30)], 10, 99, 99)
+        full, half = ew.kickout(g, 15, 7, 1), ew.kickout(g, 15, 7, 2)
+        self.near(half["Ma"], full["Ma"], .001)
+        self.near(half["Mp"], full["Mp"] / 2, .001)
+        self.near(ew.kickout_fs(g, 15, 7, 0), full["Mp"] / full["Ma"], .1)
+
+    def test_heave_ufc_figure_2_7(self):
+        g = ew.Ground([clay(0, 50, 17, 50)], 10, 99, 99, q=10, cw_su=.5)
+        B1, load = .7 * 12, 17 * 10 + 10
+        self.near(ew.heave(g, 16, 12, False)["fs"], (5.7 * 50 * B1 + 50 * 10) / (load * B1), .1)
+        self.near(ew.heave(g, 16, 12, True)["fs"], (5.7 * 50 * B1 + 50 * 10 + 1.5 * 50 * 6) / (load * B1), .1)
+        self.near(ew.heave(g, 16, None, True)["fs"], 5.7 * 50 / load, .1)
+
+    def test_heave_with_sand_below_the_clay(self):
+        g = ew.Ground([clay(0, 14, 17, 50), sand(14, 50, 19, 34)], 10, 99, 99)
+        self.assertEqual(ew.heave(g, 12, 30, True)["B1"], 2)
+        self.assertEqual(ew.heave(g, 12, 30, False)["B1"], 4)
+        self.assertTrue(math.isinf(ew.heave(g, 16, 30, True)["fs"]))
+        self.assertIsNone(ew.heave(ew.Ground([sand(0, 50, 18, 30)], 10, 99, 99), 16, 30, True))
 
 
 class Pile(Base):
@@ -122,6 +141,71 @@ class Pile(Base):
         self.near(pf.broms(False, D, 30, 2.5, False, su=2, My=None)["Hu"] / (2 * D * D), 18, 2)
 
 
+class UsCodes(Base):
+    """Minimum values of IBC 2024 and the USGS ASCE 7-22 service."""
+
+    wall = dict(stem_height=6, stem_top=.5, stem_bottom=.7, base_thickness=.7, toe=.7, heel=3.2, embedment=1.5, gamma1=18, phi1=30, gamma2=19, phi2=20, c2=40)
+
+    def required(self, report, label):
+        return next(c["required"] for c in report.checks if c["label"] == label)
+
+    def test_retaining_wall_minimums_cannot_be_lowered(self):
+        rep = rw.analyse(dict(self.wall, fs_sliding=1.2, fs_overturning=1.0, kh=.2))
+        for label, value in {"Sliding, FS": "1.5", "Overturning, FS": "1.5", "Seismic sliding, FS": "1.1", "Seismic overturning, FS": "1.1"}.items():
+            self.assertIn(value, self.required(rep, label))
+        self.assertEqual(sum("was entered" in w for w in rep.warnings), 2)
+
+    def test_retaining_wall_uses_70_percent_of_the_earthquake_load(self):
+        rep = rw.analyse(dict(self.wall, kh=.2, surcharge=10))
+        raw, Hp = rep.raw, rep.raw["Hp"]
+        W = raw["static"]["W"]
+        dP = .5 * 18 * Hp ** 2 * (raw["kae"] - raw["ka"])
+        self.near(raw["seismic"]["Ph"], raw["static"]["Ph"] + .7 * (dP + .2 * W), .1)
+
+    def test_pile_uplift_factors(self):
+        for tested, kind, fs in ((False, "sustained", "3"), (True, "sustained", "2"), (False, "transient", "2"), (True, "transient", "1.5")):
+            rep = pf.analyse(dict(diameter=.8, length=15, uplift=300, load_test=tested, uplift_type=kind, layers=LAYERS))
+            self.assertIn(fs, self.required(rep, "Single pile, uplift FS"))
+
+    def test_pile_group_uplift_and_lateral_movement(self):
+        rep = pf.analyse(dict(diameter=.8, length=15, uplift=300, n1=2, n2=2, spacing=2, lateral=50, lateral_modulus=8000, fs=1.5, layers=LAYERS))
+        labels = [c["label"] for c in rep.checks]
+        self.assertIn("Pile group, allowable uplift / load", labels)
+        self.assertIn("Lateral load that moves the pile 1 in / load", labels)
+        self.assertTrue(any("§1810.2.5" in w for w in rep.warnings))
+        self.assertTrue(any("Compression FS" in w for w in rep.warnings))
+
+    def test_wall_minimum_and_osha_depth(self):
+        rep = ew.supported_report(dict(de=8, dl=18, ds=6, dw_ret=3, dw_exc=8, fss_required=1.2, layers=LAYERS))
+        self.assertIn("1.5", self.required(rep, "Toe kick-out, FS on passive resistance"))
+        self.assertTrue(any("20 ft" in w for w in rep.warnings))
+
+    def test_asd_combinations(self):
+        zero = dict.fromkeys(("Vx", "Vy", "Pz", "Mx", "My"), 0.0)
+        loads = {"D": dict(zero, Pz=100), "L": zero, "W": dict(zero, Vx=5), "E": zero}
+        found = [c["factors"] for c in sf._default_load_combinations(loads)]
+        self.assertIn(dict(D=.6, L=0, W=-.6, E=0), found)
+        self.assertEqual(len(found), 8)
+        self.assertEqual(len(sf._default_load_combinations()), 14)
+
+    def test_usgs_reads_pgam_not_pga(self):
+        reply = mock.Mock(status_code=200)
+        reply.json.return_value = {"response": {"data": {"pgauh": 1.0, "pga": 0.819, "pgam": 0.901, "sds": 1.2, "sd1": 1.1, "tl": 12, "sdc": "D"}}}
+        app = Flask(__name__)
+        app.register_blueprint(usgs_routes.usgs_bp)
+        with mock.patch.object(usgs_mw.requests, "get", return_value=reply) as get, mock.patch.object(usgs_routes, "get_usgs_deaggregation_mw", return_value=None):
+            data = app.test_client().post("/api/usgs/seismic", json=dict(latitude=37.7, longitude=-122.4, siteClass="CD")).get_json()["data"]
+        self.assertEqual((data["pgaM"], data["tL"], data["sdc"]), (0.901, 12, "D"))
+        self.assertTrue(get.call_args[0][0].startswith("https://earthquake.usgs.gov/ws/building-codes/asce7-22/"))
+
+    def test_usgs_redirects_stay_on_https(self):
+        moved = mock.Mock(status_code=302, headers={"Location": "http://earthquake.usgs.gov/ws/nshmp/conus-2018.R1/x?imt=PGA"})
+        done = mock.Mock(status_code=200, headers={})
+        with mock.patch.object(usgs_mw.requests, "get", side_effect=[moved, done]) as get:
+            self.assertIs(usgs_mw.usgs_get("https://earthquake.usgs.gov/ws/nshmp/conus-2018/x"), done)
+        self.assertEqual(get.call_args[0][0], "https://earthquake.usgs.gov/ws/nshmp/conus-2018.R1/x?imt=PGA")
+
+
 LAYERS = [dict(code="SF", type="D", bottom=2, gamma=18, c=0, phi=28), dict(code="CL", type="U", bottom=9, gamma=18, su=60),
           dict(code="SM", type="D", bottom=30, gamma=19, c=0, phi=32)]
 CASES = {
@@ -158,6 +242,7 @@ class Api(Base):
         entries = self.http.get("/api/kb").get_json()["entries"]
         self.assertGreaterEqual(len(entries), 20)
         self.assertTrue(all(e.get("sources") for e in entries))
+        self.assertNotIn("Taiwan", str(entries))
 
 
 if __name__ == "__main__":

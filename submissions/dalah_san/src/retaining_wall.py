@@ -14,6 +14,11 @@ import geo_common as gc
 from geo_common import GAMMA_W, InputError, Reader, Report
 
 
+# IBC 2024 §1807.2.3: sliding and overturning, with 0.7 x nominal earthquake load
+IBC_STATIC, IBC_SEISMIC, EQ_FACTOR = 1.5, 1.1, 0.7
+SDC_HEIGHT = 1.829  # m (6 ft), §1803.5.12 and §1807.2.2
+
+
 def _read(data: Dict[str, Any]) -> Dict[str, Any]:
     r = Reader(data)
     p = {
@@ -41,8 +46,8 @@ def _read(data: Dict[str, Any]) -> Dict[str, Any]:
         "kh": r.num("kh", "Horizontal seismic coefficient kh", "coef", 0.0, lo=0, hi=0.6),
         "kv": r.num("kv", "Vertical seismic coefficient kv", "coef", 0.0, lo=-0.3, hi=0.3),
         "inertia": r.flag("wall_inertia", True),
-        "FSo": r.num("fs_overturning", "Required FS, overturning", "factor", 2.0, positive=True),
-        "FSs": r.num("fs_sliding", "Required FS, sliding", "factor", 1.5, positive=True),
+        "FSo": r.num("fs_overturning", "Required FS, overturning", "factor", IBC_STATIC, positive=True),
+        "FSs": r.num("fs_sliding", "Required FS, sliding", "factor", IBC_STATIC, positive=True),
         "FSb": r.num("fs_bearing", "Required FS, bearing", "factor", 3.0, positive=True),
         "rock": r.choice("foundation", "Foundation type", ["soil", "rock"], "soil") == "rock",
     }
@@ -130,7 +135,7 @@ def _case(p: Dict[str, Any], weights, lateral, uplift: Tuple[float, float], seis
     B = p["B"]
     W = sum(w[1] for w in weights)
     Mw = sum(w[1] * w[2] for w in weights)
-    kv = p["kv"] if seismic else 0.0
+    kv = EQ_FACTOR * p["kv"] if seismic else 0.0
     Ph = sum(f[1] for f in lateral)
     Pv = sum(f[2] for f in lateral)
     Mo = sum(f[1] * f[3] for f in lateral) + uplift[0] * uplift[1]
@@ -183,6 +188,10 @@ def analyse(data: Dict[str, Any]) -> Report:
     else:
         uplift = (0.0, 0.0)
     st = _case(p, weights, lateral, uplift, False)
+    if p["q"] > 0:
+        # IBC 2024 §1807.2.3 also asks for the case with the variable load set to zero
+        bare = _case(p, weights, [f for f in lateral if f[0] != "Surcharge"], uplift, False)
+        st["FSo"], st["FSs"] = min(st["FSo"], bare["FSo"]), min(st["FSs"], bare["FSs"])
 
     se: Optional[Dict[str, Any]] = None
     kae = None
@@ -193,12 +202,12 @@ def analyse(data: Dict[str, Any]) -> Report:
         g = p["g1"]
         if p["water"]:
             g = (p["g1"] * p["zw"] + p["gs1"] * (p["Hp"] - p["zw"])) / p["Hp"]
-        dP = max(0.0, 0.5 * g * p["Hp"] ** 2 * (kae * (1 - p["kv"]) - ka))
-        lat = [f for f in lateral if f[0] != "Surcharge"]
-        lat.append(("Seismic increment ΔPae", dP * math.cos(a), dP * math.sin(a), 0.6 * p["Hp"]))
+        dP = EQ_FACTOR * max(0.0, 0.5 * g * p["Hp"] ** 2 * (kae * (1 - p["kv"]) - ka))
+        lat = list(lateral)
+        lat.append(("0.7 × seismic increment ΔPae", dP * math.cos(a), dP * math.sin(a), 0.6 * p["Hp"]))
         if p["inertia"]:
             W = sum(w[1] for w in weights)
-            lat.append(("Inertia of wall and heel soil", p["kh"] * W, 0.0, _centroid_height(p, weights)))
+            lat.append(("0.7 × inertia of wall and heel soil", EQ_FACTOR * p["kh"] * W, 0.0, _centroid_height(p, weights)))
         se = _case(p, weights, lat, uplift, True)
         se["lateral"] = lat
     rep = _report(p, ka, kae, weights, lateral, uplift, st, se)
@@ -224,14 +233,28 @@ def _report(p, ka, kae, weights, lateral, uplift, st, se) -> Report:
     lim = p["B"] / (4 if p["rock"] else 6)
     lim_txt = "B/4 on rock" if p["rock"] else "B/6 on soil"
 
+    code = "IBC 2024 §1807.2.3"
+    p["FSo"] = rep.at_least("Overturning FS", p["FSo"], IBC_STATIC, code)
+    p["FSs"] = rep.at_least("Sliding FS", p["FSs"], IBC_STATIC, code)
+    rep.rule("Sliding and overturning", "FS ≥ 1.5; ASCE 7 load combinations do not apply", code, True)
+    rep.rule("Sliding and overturning with earthquake", "FS ≥ 1.1 with 0.7 × earthquake load and 1.0 × other loads", code, True)
+    rep.rule("Eccentricity", f"Resultant within {lim_txt}", "USACE EM 1110-2-2502; UFC 3-220-20 (2025)", False)
+    rep.rule("Bearing capacity", "FS 3 (UFC: 2.5 to 3)", "UFC 3-220-20 (2025) §4-5.1.4; USACE EM 1110-2-2502", False)
+    if se:
+        rep.rule("Bearing capacity with earthquake", "75% of the static FS (one-third increase); the geotechnical report must allow it", "Common practice; IBC gives no FS", False)
+    elif p["Hp"] > SDC_HEIGHT:
+        rep.warnings.append("No earthquake load was entered. In Seismic Design Category D, E or F, IBC 2024 §1803.5.12 and §1807.2.2 require seismic earth pressure "
+                            "on walls holding more than 6 ft (1.83 m) of backfill. Enter kh in that case.")
+
     rep.check("Overturning, FS", st["FSo"], p["FSo"], detail="Resisting moment / overturning moment about the toe")
     rep.check("Sliding, FS", st["FSs"], p["FSs"], detail=(
         "Base friction only" if p["passive"] == 0 else f"Base friction + {p['passive']:.0%} of passive resistance"))
     rep.check("Eccentricity e", abs(st["e"]), lim, "length", "<=", f"Limit {lim_txt}")
     rep.check("Bearing capacity, FS", st["FSb"], p["FSb"], detail="Ultimate bearing capacity / largest base pressure")
     if se:
-        rep.check("Seismic overturning, FS", se["FSo"], 0.75 * p["FSo"], detail="Required = 75% of the static value")
-        rep.check("Seismic sliding, FS", se["FSs"], 0.75 * p["FSs"], detail="Required = 75% of the static value")
+        rep.check("Seismic overturning, FS", se["FSo"], IBC_SEISMIC, detail="With 0.7 × earthquake load")
+        rep.check("Seismic sliding, FS", se["FSs"], IBC_SEISMIC, detail="With 0.7 × earthquake load")
+        rep.check("Seismic eccentricity e", abs(se["e"]), p["B"] / 2, "length", "<=", "Resultant must stay within the base")
         rep.check("Seismic bearing capacity, FS", se["FSb"], 0.75 * p["FSb"], detail="Required = 75% of the static value")
 
     rep.value("Base width B", p["B"], "length")
@@ -309,8 +332,8 @@ def _report(p, ka, kae, weights, lateral, uplift, st, se) -> Report:
     else:
         rep.notes.append("Water uplift is assumed to fall linearly from the heel to zero at the toe.")
     if p["q"] > 0:
-        rep.notes.append("The surcharge pushes on the wall but is not counted as a stabilising weight. The earthquake case leaves the surcharge out.")
-    rep.refs += ["rankine", "wall-stability", "wall-bearing"]
+        rep.notes.append("The surcharge pushes on the wall but is not counted as a stabilising weight. Cases with and without it were checked, and the earthquake case includes it.")
+    rep.refs += ["ibc-retaining-wall", "rankine", "wall-stability", "wall-bearing"]
     if p["q"] > 0:
         rep.refs.append("surcharge")
     if se:

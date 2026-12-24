@@ -5,6 +5,9 @@ the two tools that use them.
 * cantilever_report(data): cantilever excavation (no support)
 * supported_report(data):  supported wall - toe kick-out, basal heave, piping
 
+Safety follows US practice: the factor is applied to the passive side only
+(FHWA GEC-4 §5.5; UFC 3-220-20 p. 231-232). Active and water pressures are not factored.
+
 Depths are positive downwards from the ground surface on the retained side.
 Pressures are horizontal, in kPa.
 """
@@ -20,6 +23,8 @@ import numpy as np
 import geo_common as gc
 from geo_common import GAMMA_W, InputError, Reader, Report
 
+# Minimum safety factors, see the "wall-safety-us" entry of the knowledge base
+FS_PASSIVE, FS_HEAVE, FS_PIPING = 1.5, 1.5, 1.5
 KA_METHODS = ["Rankine", "Coulomb"]
 KP_METHODS = ["Caquot-Kerisel", "Rankine", "Coulomb"]
 WATER_MODES = ["static-no-seepage", "static-with-seepage", "layered"]
@@ -112,9 +117,9 @@ class Ground:
         return out
 
     # -- pressures ---------------------------------------------------------
-    def coefficients(self, ly: Layer, fs: float) -> Dict[str, float]:
+    def coefficients(self, ly: Layer) -> Dict[str, float]:
         if ly.drained:
-            phi = math.degrees(math.atan(math.tan(math.radians(ly.phi)) / fs))
+            phi = ly.phi
             ka = gc.horizontal_ka(phi, self.ka_method, self.delta_a)
             kp = gc.horizontal_kp(phi, self.kp_method, self.delta_p)
             adh = self.cw_c
@@ -124,16 +129,17 @@ class Ground:
         wp = 0.0 if self.kp_method == "Rankine" else adh
         return dict(phi=phi, ka=ka, kp=kp, kac=2 * math.sqrt(ka * (1 + wa)), kpc=2 * math.sqrt(kp * (1 + wp)))
 
-    def strength(self, ly: Layer, sv_eff, fs: float):
+    def strength(self, ly: Layer, sv_eff):
         if ly.drained:
-            return np.full_like(sv_eff, ly.c / fs)
-        su = ly.su * np.clip(sv_eff, 0.0, None) if ly.su_ratio else np.full_like(sv_eff, ly.su)
-        return su / fs
+            return np.full_like(sv_eff, ly.c)
+        return ly.su * np.clip(sv_eff, 0.0, None) if ly.su_ratio else np.full_like(sv_eff, ly.su)
 
     def pressures(self, L: float, fs: float = 1.0, dz: float = 0.05) -> Dict[str, np.ndarray]:
         """
         Arrays over short intervals [z1, z2]; every quantity has shape (2, n) for the
         two ends of each interval, so that jumps at layer boundaries stay sharp.
+        fs reduces the passive side: the whole passive soil pressure in drained soil,
+        the strength (Su) in undrained soil, where the overburden also contains water.
         """
         cuts = {0.0, self.De, L}
         for ly in self.layers:
@@ -160,11 +166,11 @@ class Ground:
             sv = self.sigma_v(zz)
             svx = self.sigma_v(zz, self.De) + flooded
             ur, ux = self.pore(ly, zz, L)
-            k = self.coefficients(ly, fs)
+            k = self.coefficients(ly)
             below = mid[m] > self.De
             eff_r = np.clip(sv - ur, 0.0, None)
             eff_x = np.clip(svx - ux, 0.0, None)
-            sr, sx = self.strength(ly, eff_r, fs), self.strength(ly, eff_x, fs)
+            sr, sx = self.strength(ly, eff_r), self.strength(ly, eff_x)
             if ly.drained:
                 vr, vx, wr, wx = eff_r, eff_x, ur, ux
             else:  # total stress: water is already inside the total overburden
@@ -177,9 +183,10 @@ class Ground:
                     floor = np.where(below, 0.0, self.min_fluid * zz)
                 a_ret = np.maximum(a_ret, floor)
                 a_exc = np.maximum(a_exc, 0.0)
+            f_v, f_s = (fs, fs) if ly.drained else (1.0, fs)
             out["a_ret"][:, m] = a_ret
-            out["p_ret"][:, m] = k["kp"] * vr + k["kpc"] * sr
-            out["p_exc"][:, m] = np.where(below, k["kp"] * vx + k["kpc"] * sx, 0.0)
+            out["p_ret"][:, m] = k["kp"] * vr / f_v + k["kpc"] * sr / f_s
+            out["p_exc"][:, m] = np.where(below, k["kp"] * vx / f_v + k["kpc"] * sx / f_s, 0.0)
             out["a_exc"][:, m] = np.where(below, a_exc, 0.0)
             out["u_ret"][:, m] = wr
             # A flooded pit also presses on the wall above excavation level
@@ -250,7 +257,7 @@ def _bisect(fn, lo: float, hi: float, tol: float = 1e-4) -> float:
 
 
 def cantilever_length(g: Ground, fs: float) -> Optional[float]:
-    """Shortest wall in equilibrium with strengths divided by fs; None if there is none."""
+    """Shortest wall in equilibrium with the passive side divided by fs; None if there is none."""
     De = g.De
     step = max(0.1, 0.05 * De)
     lo = De + 0.02
@@ -265,7 +272,7 @@ def cantilever_length(g: Ground, fs: float) -> Optional[float]:
 
 
 def cantilever_fs(g: Ground, L: float) -> Optional[float]:
-    """Factor on strength that brings a wall of length L to equilibrium."""
+    """Factor on passive resistance that brings a wall of length L to equilibrium."""
     if cantilever_state(g, L, 10.0)["residual"] <= 0:
         return math.inf
     if cantilever_state(g, L, 0.3)["residual"] > 0:
@@ -374,7 +381,7 @@ def _common_notes(rep: Report, g: Ground, L: float) -> None:
     us = rep.units
     rep.notes += [
         "Results are per unit length of wall, for unfactored (service) loads.",
-        "Factor of safety is applied to soil strength: tanφ', c' and Su are divided by FS until the wall is just in equilibrium.",
+        "Factor of safety is applied to the passive side only: passive pressure in sand, and Su on the passive side in clay, are divided by FS until the wall is just in equilibrium. Active and water pressures are not factored.",
         "Soil tension is ignored (active pressure is never negative).",
     ]
     if any(not ly.drained for ly in g.layers):
@@ -431,10 +438,10 @@ def _pressure_table(rep: Report, g: Ground, p: Dict[str, np.ndarray], fs: float)
             rows.append([name, z[e, k], p["a_ret"][e, k], p["u_ret"][e, k], p["extra"][e, k], p["p_exc"][e, k], p["u_exc"][e, k]])
     rep.table("Horizontal pressures on the wall", [("Layer", "text"), ("Depth", "length"), ("Active soil", "stress"), ("Water, retained", "stress"),
               ("Strip / lateral load", "stress"), ("Passive soil", "stress"), ("Water, excavated", "stress")], rows,
-              note=f"Soil strengths divided by FS = {fs:.2f}")
-    rep.table("Earth pressure coefficients (horizontal)", [("Layer", "text"), ("Mobilised φ'", "angle"), ("Ka", "coef"), ("Kp", "coef")],
-              [[ly.code, k["phi"], k["ka"], k["kp"]] for ly in g.layers for k in [g.coefficients(ly, fs)]],
-              note=f"Soil strengths divided by FS = {fs:.2f}")
+              note=f"Passive side divided by FS = {fs:.2f}")
+    rep.table("Earth pressure coefficients (horizontal)", [("Layer", "text"), ("φ'", "angle"), ("Ka", "coef"), ("Kp", "coef")],
+              [[ly.code, k["phi"], k["ka"], k["kp"]] for ly in g.layers for k in [g.coefficients(ly)]],
+              note="Before the factor of safety; clay (U) uses total stress")
 
 
 # ---------------------------------------------------------------------------
@@ -522,19 +529,24 @@ def _draw_pressures(ax, g: Ground, p: Dict[str, np.ndarray], us: str, title: str
 def cantilever_report(data: Dict[str, Any]) -> Report:
     g, r = read_ground(data, supported=False)
     L = r.num("dl", "Wall length", "length", positive=True, hi=150)
-    fs_req = r.num("fs_required", "Required FS", "factor", 1.2, lo=1.0, hi=5)
+    fs_req = r.num("fs_required", "Required FS", "factor", FS_PASSIVE, lo=1.0, hi=5)
+    B = r.opt("width", "Excavation width", "length", positive=True)
     if L <= g.De:
         raise InputError("Wall length must be greater than the excavation depth.")
+    us = r.units
+    rep = Report("cantilever-excavation", "Cantilever Excavation Wall", us)
+    fs_req = rep.at_least("Required FS", fs_req, FS_PASSIVE, "FHWA GEC-4 §5.5.2")
     fs = cantilever_fs(g, L)
     need = cantilever_length(g, fs_req)
     theory = cantilever_length(g, 1.0)
-    us = r.units
+    _basis(rep, g, fs_req, FS_HEAVE)
 
-    rep = Report("cantilever-excavation", "Cantilever Excavation Wall", us)
-    rep.check("Lateral stability, FS on soil strength", 0.0 if fs is None else fs, fs_req,
+    rep.check("Lateral stability, FS on passive resistance", 0.0 if fs is None else fs, fs_req,
               detail="Wall cannot reach equilibrium" if fs is None else "Force and moment equilibrium of the whole wall")
+    hv = heave(g, L, B, False)
+    _heave_check(rep, hv, B, FS_HEAVE)
     pip = _piping(g, L)
-    rep.check("Piping at excavation base, FS", pip["fs"] if pip else None, 1.5, detail=(pip["text"] if pip else "No upward seepage through sandy soil"))
+    rep.check("Piping at excavation base, FS", pip["fs"] if pip else None, FS_PIPING, detail=(pip["text"] if pip else "No upward seepage through sandy soil"))
 
     if need is None:
         rep.warnings.append(f"No practical wall length reaches FS = {fs_req:g}. The soil is too weak for a cantilever wall at this depth: add supports or reduce the excavation.")
@@ -562,21 +574,23 @@ def cantilever_report(data: Dict[str, Any]) -> Report:
     if g.De > 6.1:
         rep.warnings.append("Cantilever walls are normally limited to about 6 m (20 ft). Expect large movement; consider supports or anchors.")
     if fs is not None and math.isinf(fs):
-        rep.notes.append("The strength could be divided by more than 10 and the wall would still stand.")
+        rep.notes.append("The passive resistance could be divided by more than 10 and the wall would still stand.")
 
     _inputs(rep, g, L)
     fs_tab = fs_draw if fs_draw and math.isfinite(fs_draw) else 1.0
     p = g.pressures(L, fs_tab)
     _pressure_table(rep, g, p, fs_tab)
     _common_notes(rep, g, L)
-    rep.refs += ["cantilever-wall", "rankine"]
+    rep.refs += ["wall-safety-us", "cantilever-wall", "rankine"]
+    if hv:
+        rep.refs.append("basal-heave-us")
     if "Coulomb" in (g.ka_method, g.kp_method):
         rep.refs.append("coulomb")
     if g.kp_method == "Caquot-Kerisel":
         rep.refs.append("caquot-kerisel")
     if g.q or g.strips:
         rep.refs.append("surcharge")
-    rep.refs += ["seepage-wall", "piping"]
+    rep.refs += ["seepage-wall", "piping", "osha-excavation"]
 
     bottom = 1.08 * max(L, need or 0)
     fig, ax = gc.new_figure(12.5, 6.4, 3, (1.15, 1.25, 0.9))
@@ -584,7 +598,7 @@ def cantilever_report(data: Dict[str, Any]) -> Report:
     if need is not None and abs(need - L) > 0.05:
         ax[0].plot([0, 0], [0, gc.from_si(need, "length", us)], color=gc.C_WARN if need > L else gc.C_PASSIVE, lw=1.6, ls=(0, (3, 2)), zorder=5)
         ax[0].text(0.04, gc.from_si(need, "length", us), f"needed {gc.show_text(need, 'length', us)}", fontsize=8.5, va="center", bbox=gc.label_box())
-    _draw_pressures(ax[1], g, p, us, f"Pressures (strength / {fs_tab:.2f})")
+    _draw_pressures(ax[1], g, p, us, f"Pressures (passive side ÷ {fs_tab:.2f})")
     if sm is not None:
         zz = gc.from_si(1.0, "length", us) * sm["z"]
         mm = gc.from_si(1.0, "moment_m", us) * np.abs(sm["M"])
@@ -602,7 +616,10 @@ def cantilever_report(data: Dict[str, Any]) -> Report:
         a.set_ylim(ax[0].get_ylim())
     fig.tight_layout()
     rep.figure("Section, wall pressures and bending moment", fig)
-    rep.raw.update(fs=fs, need=need, theory=theory, L=L)
+    if hv and not hv["keyed"]:
+        _heave_table(rep, g, hv)
+        rep.figure("Basal heave in clay", _draw_heave(g, L, B, hv, us), "Orange: soil weight and surcharge that push down. Red: surface where the clay resists.")
+    rep.raw.update(fs=fs, need=need, theory=theory, L=L, heave=hv)
     return rep
 
 
@@ -658,71 +675,79 @@ def kickout_fs(g: Ground, L: float, ds: float, Ms: float) -> Optional[float]:
     return _fs_root(resid, 0.3, 10.0)
 
 
-def heave_circle(g: Ground, L: float, ds: float, Ms: float = 0.0, n: int = 720) -> Dict[str, Any]:
-    """Slip circle centred at the lowest support, radius to the wall toe."""
-    X = L - ds
-    soil = float(g.sigma_v(np.array([g.De]))[0])
-    Md = (soil + g.q) * X * X / 2
-    for s in g.strips:
-        a, b = min(s["a"], X), min(s["b"], X)
-        if s["z"] < g.De:
-            Md += s["q"] * (b * b - a * a) / 2
-    alpha = math.acos(min(1.0, (g.De - ds) / X))
-    rows, total, clay = [], 0.0, False
-    flooded = GAMMA_W * max(0.0, g.De - g.dw_exc) if g.water_mode != "layered" else 0.0
-    for side, end in (("Retained", math.pi / 2), ("Excavated", alpha)):
-        th = (np.arange(n) + 0.5) * end / n
-        z = ds + X * np.cos(th)
-        dl = X * end / n
-        sv = g.sigma_v(z, 0.0 if side == "Retained" else g.De) + (flooded if side == "Excavated" else 0.0)
-        tau = np.zeros(n)
-        names = np.empty(n, dtype=object)
-        for i, ly in enumerate(g.layers):
-            m = (z >= ly.top) & (z < (math.inf if i == len(g.layers) - 1 else ly.bot))
-            if not m.any():
-                continue
-            ur, ux = g.pore(ly, z[m], L)
-            eff = np.clip(sv[m] - (ur if side == "Retained" else ux), 0.0, None)
-            if ly.drained:
-                k0 = 1 - math.sin(math.radians(ly.phi))
-                sn = eff * (np.cos(th[m]) ** 2 + k0 * np.sin(th[m]) ** 2)
-                tau[m] = ly.c + sn * math.tan(math.radians(ly.phi))
-            else:
-                tau[m] = g.strength(ly, eff, 1.0)
-                clay = True
-            length = float(m.sum() * dl)
-            rows.append([side, ly.code, "D" if ly.drained else "U", length, float(tau[m].mean()), float(tau[m].sum() * dl * X)])
-        total += float(tau.sum() * dl * X)
-    return dict(X=X, alpha=alpha, Md=Md, Mr=total, Ms=Ms, fs=(total + Ms) / Md, rows=rows, clay=clay, soil=soil)
-
-
-def heave_chang(g: Ground, B: float, length: Optional[float]) -> Optional[Dict[str, float]]:
-    base = g.layer_at(g.De + 1e-6)
-    if base.drained:
+def heave(g: Ground, L: float, B: Optional[float], stiff: bool) -> Optional[Dict[str, float]]:
+    """
+    Basal heave of a cut in clay, UFC 3-220-20 (2025) Figure 2-7 (b) flexible and (c) very stiff wall.
+    B None means a very wide cut: the side shear then has no effect.
+    """
+    if g.layer_at(g.De + 1e-6).drained:
         return None
-    T = 0.0
-    for ly in g.layers:
-        if ly.bot > g.De and ly.top >= base.top - 1e-9:
+
+    def clay_below(z0: float) -> float:
+        """Thickness of clay (without a sand break) below z0."""
+        bottom = z0
+        for i, ly in enumerate(g.layers):
+            last = i == len(g.layers) - 1
+            if (math.inf if last else ly.bot) <= z0 + 1e-9:
+                continue
             if ly.drained:
                 break
-            T = (math.inf if ly is g.layers[-1] else ly.bot) - g.De
-    B1 = min(T, B / math.sqrt(2))
+            bottom = math.inf if last else ly.bot
+        return bottom - z0
 
-    def mean_su(a, b, start):
-        z = np.linspace(a, b, 201)
+    def total_su(z0: float, z1: float) -> float:
+        """Integral of Su over depth; sand counts as zero. A ratio Su/σ'v uses the stress before excavation."""
+        if z1 <= z0:
+            return 0.0
+        z = np.linspace(z0, z1, 401)
         z = 0.5 * (z[1:] + z[:-1])
         out = np.zeros_like(z)
         for i, ly in enumerate(g.layers):
             m = (z >= ly.top) & (z < (math.inf if i == len(g.layers) - 1 else ly.bot))
             if m.any() and not ly.drained:
-                ur, _ = g.pore(ly, z[m], 1e6)
-                out[m] = g.strength(ly, np.clip(g.sigma_v(z[m], start) - ur, 0, None), 1.0)
-        return float(out.mean())
+                out[m] = g.strength(ly, np.clip(g.sigma_v(z[m]) - g.pore(ly, z[m], 1e6)[0], 0, None))
+        return float(out.mean() * (z1 - z0))
 
-    cb, side = mean_su(g.De, g.De + B1, 0.0), mean_su(0.0, g.De, 0.0)
-    ratio = math.sqrt(2) * B1 / length if length else 0.0
-    q = float(g.sigma_v(np.array([g.De]))[0]) + g.q
-    return dict(fs=(5.14 * cb * (1 + 0.2 * ratio) + side * g.De / B1) / q, B1=B1, cb=cb, side=side)
+    # The wall embedment helps only when the toe is still in the clay
+    clay = clay_below(g.De)
+    keyed = stiff and clay <= L - g.De + 1e-6  # the clay cannot flow under the toe
+    toe = L if stiff and not keyed else g.De
+    T = clay - (toe - g.De)
+    B1 = min(T, 0.7 * B) if B else T
+    depth = B1 if math.isfinite(B1) else max(g.De, 1.0)  # depth over which Su is averaged
+    sub = total_su(toe, toe + depth) / depth
+    suh = total_su(0.0, g.De)
+    sud = (1 + g.cw_su) * total_su(g.De, toe)
+    load = float(g.sigma_v(np.array([g.De]))[0]) + g.q
+    for s in g.strips:
+        if s["z"] < g.De and math.isfinite(B1):
+            load += s["q"] * max(0.0, min(s["b"], B1) - min(s["a"], B1)) / B1
+        elif s["z"] < g.De:
+            load += s["q"]
+    side = (suh + sud) / B1 if math.isfinite(B1) else 0.0
+    return dict(fs=math.inf if keyed else (5.7 * sub + side) / load, keyed=keyed, B1=B1, sub=sub, suh=suh, sud=sud, load=load, toe=toe, stiff=toe > g.De)
+
+
+def _heave_check(rep: Report, hv: Optional[Dict[str, float]], B: Optional[float], required: float) -> None:
+    detail = "The excavation bottom is not in clay"
+    if hv:
+        detail = "Very stiff wall: embedment counted" if hv["stiff"] else "Wall embedment not counted"
+        if hv["keyed"]:
+            detail = "The very stiff wall passes through the clay into sand, so the clay cannot flow under it"
+            rep.warnings.append("Heave is stopped by the wall reaching the sand below the clay. Check the wall bending for the clay pushing on its embedded part.")
+        elif not B:
+            detail += "; no width given, so a very wide cut is assumed (safe side)"
+    rep.check("Basal heave in clay, FS", hv["fs"] if hv else None, required, detail=detail)
+
+
+def _basis(rep: Report, g: Ground, fs: float, fsh: float) -> None:
+    rep.rule("Passive resistance", f"FS {fs:g} on the passive side (GEC-4: 1.5; UFC: 2 to 3 in sand, 1.5 to 2 in clay)", "FHWA GEC-4 §5.5.2; UFC 3-220-20 (2025) p. 231-232", False)
+    rep.rule("Basal heave in clay", f"FS {fsh:g} (temporary 1.5, permanent 2.5)", "FHWA GEC-4 §5.8.2; UFC 3-220-20 (2025) Fig. 2-7", False)
+    rep.rule("Piping in sand", f"FS {FS_PIPING:g} (range 1.5 to 2)", "UFC 3-220-10 (2022, Change 1, 2025) §6-5.2.2", False)
+    rep.notes.append("IBC gives no safety factor for embedded walls and shoring, so FHWA and Department of Defense (UFC) values are used.")
+    gc.excavation_safety(rep, g.De)
+    if g.De > 1.829:
+        rep.notes.append("Earthquake pressure is not included. A permanent wall in Seismic Design Category D, E or F holding more than 6 ft needs it (IBC 2024 §1803.5.12).")
 
 
 def _needed(fn, De: float, L0: float) -> Optional[float]:
@@ -749,56 +774,57 @@ def supported_report(data: Dict[str, Any]) -> Report:
     L = r.num("dl", "Wall length", "length", positive=True, hi=150)
     ds = r.num("ds", "Lowest support depth", "length", lo=0)
     Ms = r.num("ms", "Allowable wall moment Ms", "moment_m", 0.0, lo=0)
-    fss = r.num("fss_required", "Required FS, lateral", "factor", 1.2, lo=1, hi=5)
-    fsh = r.num("fsh_required", "Required FS, heave", "factor", 1.2, lo=1, hi=5)
+    fss = r.num("fss_required", "Required FS, lateral", "factor", FS_PASSIVE, lo=1, hi=5)
+    fsh = r.num("fsh_required", "Required FS, heave", "factor", FS_HEAVE, lo=1, hi=5)
     B = r.opt("width", "Excavation width", "length", positive=True)
-    Bl = r.opt("length", "Excavation length", "length", positive=True)
+    stiff = r.choice("wall_type", "Wall type", ["stiff", "flexible"], "stiff") == "stiff"
     if L <= g.De:
         raise InputError("Wall length must be greater than the excavation depth.")
     if ds >= g.De:
         raise InputError("The lowest support must be above the excavation bottom.")
     us = r.units
 
+    rep = Report("supported-wall", "Supported Diaphragm Wall Depth", us)
+    fss = rep.at_least("Lateral FS", fss, FS_PASSIVE, "FHWA GEC-4 §5.5.2")
+    fsh = rep.at_least("Heave FS", fsh, FS_HEAVE, "FHWA GEC-4 §5.8.2")
+    _basis(rep, g, fss, fsh)
     fs = kickout_fs(g, L, ds, Ms)
     k1 = kickout(g, L, ds, 1.0, Ms)
     d1, r1 = _drive_resist(k1)
-    hv = heave_circle(g, L, ds, Ms)
+    hv = heave(g, L, B, stiff)
     pip = _piping(g, L)
-    chang = heave_chang(g, B, max(Bl, B) if Bl else None) if B else None
 
-    rep = Report("supported-wall", "Supported Diaphragm Wall Depth", us)
-    ok1 = rep.check("Toe kick-out, FS on soil strength", 0.0 if fs is None else fs, fss,
+    rep.check("Toe kick-out, FS on passive resistance", 0.0 if fs is None else fs, fss,
                     detail="Moments about the lowest support" if fs is not None else "Toe cannot be held in equilibrium")
-    ok2 = rep.check("Basal heave (slip circle), FS", hv["fs"] if hv["clay"] else None, fsh,
-                    detail="Circle centred at the lowest support, through the wall toe" if hv["clay"] else "No clay (U) layer on the slip circle")
-    if B:
-        rep.check("Basal heave (bearing method), FS", chang["fs"] if chang else None, 1.5,
-                  detail="Ignores the wall embedment (safe side)" if chang else "Excavation bottom is not in clay")
-    rep.check("Piping at excavation base, FS", pip["fs"] if pip else None, 1.5, detail=pip["text"] if pip else "No upward seepage through sandy soil")
+    _heave_check(rep, hv, B, fsh)
+    rep.check("Piping at excavation base, FS", pip["fs"] if pip else None, FS_PIPING, detail=pip["text"] if pip else "No upward seepage through sandy soil")
 
     def kick_ok(x):
         d, rr = _drive_resist(kickout(g, x, ds, fss, Ms))
         return rr - d
 
     need_k = _needed(kick_ok, g.De, L)
-    need_h = _needed(lambda x: (lambda h: h["fs"] - fsh if h["clay"] else 1.0)(heave_circle(g, x, ds, Ms, 180)), g.De, L)
+    need_h = _needed(lambda x: heave(g, x, B, stiff)["fs"] - fsh, g.De, L) if hv and stiff else None
     if need_k:
         rep.value(f"Wall length needed: kick-out (FS = {fss:g})", need_k, "length")
     else:
         rep.warnings.append(f"No practical wall length reaches kick-out FS = {fss:g}.")
-    if hv["clay"]:
+    if hv and not stiff and hv["fs"] < fsh:
+        rep.warnings.append("A longer flexible wall does not help against basal heave: improve the soil, narrow the cut or use a very stiff wall.")
+    if hv and stiff:
         if need_h:
             rep.value(f"Wall length needed: basal heave (FS = {fsh:g})", need_h, "length")
         else:
-            rep.warnings.append(f"No practical wall length reaches basal heave FS = {fsh:g}. Improve the soil below the excavation or lower the last support.")
-    if need_k and (need_h or not hv["clay"]):
-        rep.value("Governing wall length", max(need_k, need_h if hv["clay"] else 0.0), "length", "Larger of the lengths above")
+            rep.warnings.append(f"No practical wall length reaches basal heave FS = {fsh:g}. Improve the soil below the excavation, or use a stiffer wall or a narrower cut.")
+    if need_k and (need_h or not hv or not stiff):
+        rep.value("Governing wall length", max(need_k, need_h or 0.0), "length", "Larger of the lengths above")
     rep.value("Wall length provided", L, "length", f"DL/De = {L / g.De:.2f}")
     rep.value("Kick-out FS as a moment ratio", r1 / d1 if d1 > 0 else math.inf, "factor", "Full strength: resisting / driving moment")
 
     _inputs(rep, g, L)
     rep.input("Lowest support depth Ds", ds, "length")
     rep.input("Wall moment counted, Ms", Ms, "moment_m")
+    rep.input("Wall type for heave", "Very stiff (concrete)" if stiff else "Flexible (sheet pile)", "text")
     if B:
         rep.input("Excavation width", B, "length")
 
@@ -809,20 +835,18 @@ def supported_report(data: Dict[str, Any]) -> Report:
         rep.table(title, [("Pressure below the lowest support", "text"), ("Force", "force_m"), ("Arm", "length"), ("Moment", "moment_m")],
                   [[n, k[a], abs(k[m] / k[a]) if abs(k[a]) > 1e-9 else 0.0, k[m]] for n, a, m in (
                       ("Active soil pressure", "Pa", "Ma"), ("Strip / lateral load", "Pe", "Me"), ("Net water pressure", "Pw", "Mw"), ("Passive soil pressure", "Pp", "Mp"))]
-                  + [["Wall moment Ms", "", "", k["Ms"]]], note=f"Soil strengths divided by {f_:.2f}")
-    rep.table("Basal heave: strength along the slip circle", [("Side", "text"), ("Layer", "text"), ("Drainage", "text"), ("Arc length", "length"),
-              ("Average strength", "stress"), ("Resisting moment", "moment_m")], hv["rows"],
-              note=(f"Radius {gc.show_text(hv['X'], 'length', us)}; driving moment {gc.show_text(hv['Md'], 'moment_m', us)}; "
-                    f"resisting moment {gc.show_text(hv['Mr'] + Ms, 'moment_m', us)}"))
+                  + [["Wall moment Ms", "", "", k["Ms"]]], note=f"Passive side divided by {f_:.2f}")
+    if hv and not hv["keyed"]:
+        _heave_table(rep, g, hv)
     p = g.pressures(L, fs_tab)
     _pressure_table(rep, g, p, fs_tab)
     _common_notes(rep, g, L)
     rep.notes.append("Struts or anchors above the lowest support are assumed strong enough; their loads are not designed here.")
     if Ms > 0:
         rep.warnings.append("Ms is counted as extra resistance. Use the allowable moment of the wall section, not its ultimate strength.")
-    rep.refs += ["toe-kickout", "basal-heave-circle"]
-    if B:
-        rep.refs.append("basal-heave-chang")
+    rep.refs += ["wall-safety-us", "toe-kickout"]
+    if hv:
+        rep.refs.append("basal-heave-us")
     rep.refs.append("rankine")
     if "Coulomb" in (g.ka_method, g.kp_method):
         rep.refs.append("coulomb")
@@ -830,37 +854,48 @@ def supported_report(data: Dict[str, Any]) -> Report:
         rep.refs.append("caquot-kerisel")
     if g.q or g.strips:
         rep.refs.append("surcharge")
-    rep.refs += ["seepage-wall", "piping"]
+    rep.refs += ["seepage-wall", "piping", "osha-excavation"]
 
     bottom = 1.06 * L
     fig, ax = gc.new_figure(11.5, 6.4, 2, (1.0, 1.15))
     _draw_ground(ax[0], g, L, bottom, us, ds)
-    _draw_pressures(ax[1], g, p, us, f"Pressures (strength / {fs_tab:.2f})")
+    _draw_pressures(ax[1], g, p, us, f"Pressures (passive side ÷ {fs_tab:.2f})")
     ax[1].axhline(gc.from_si(ds, "length", us), color=gc.MUTED, lw=1.6)
     ax[1].text(ax[1].get_xlim()[1], gc.from_si(ds, "length", us), "lowest support ", fontsize=8.5, ha="right", va="bottom", bbox=gc.label_box())
     ax[1].set_ylim(ax[0].get_ylim())
     fig.tight_layout()
     rep.figure("Section and wall pressures", fig)
-    rep.figure("Basal heave slip circle", _draw_circle(g, L, ds, hv, us),
-               "" if hv["clay"] else "No clay on the circle, so this check does not govern.")
-    rep.raw.update(fs=fs, ratio=r1 / d1 if d1 > 0 else math.inf, heave=hv, chang=chang, piping=pip, need_k=need_k, need_h=need_h, kick=k1)
+    if hv and not hv["keyed"]:
+        rep.figure("Basal heave in clay", _draw_heave(g, L, B, hv, us, ds), "Orange: soil weight and surcharge that push down. Red: surface where the clay resists.")
+    rep.raw.update(fs=fs, ratio=r1 / d1 if d1 > 0 else math.inf, heave=hv, piping=pip, need_k=need_k, need_h=need_h, kick=k1)
     return rep
 
 
-def _draw_circle(g: Ground, L: float, ds: float, hv: Dict[str, Any], us: str):
+def _heave_table(rep: Report, g: Ground, hv: Dict[str, float]) -> None:
+    rep.table("Basal heave in clay", [("Item", "text"), ("Value", "text")], [
+        ["Width of the moving block B1", gc.show_text(hv["B1"], "length", rep.units) if math.isfinite(hv["B1"]) else "Very wide cut"],
+        ["Average Su below the wall or cut", gc.show_text(hv["sub"], "stress", rep.units)],
+        ["Side shear above the cut, Su·H", gc.show_text(hv["suh"], "force_m", rep.units)],
+        ["Shear along the embedded wall, (1+α)·Su·D", gc.show_text(hv["sud"], "force_m", rep.units)],
+        ["Soil weight and surcharge at the cut level", gc.show_text(hv["load"], "stress", rep.units)],
+        ["FS", f"{hv['fs']:.2f}"],
+    ], note="FS = [5.7·Su,b·B1 + Su,h·H + (1+α)·Su,d·D] / [(γ·H + q)·B1]; the last resisting term is for a very stiff wall only.")
+
+
+def _draw_heave(g: Ground, L: float, B: Optional[float], hv: Dict[str, float], us: str, ds: Optional[float] = None):
     ln = lambda v: gc.from_si(v, "length", us)
-    X = hv["X"]
-    bottom = L + 0.12 * X
+    wide = not math.isfinite(hv["B1"])
+    B1 = g.De if wide else hv["B1"]
+    toe = hv["toe"]
     fig, ax = gc.new_figure(9.6, 6.2)
-    _draw_ground(ax, g, L, bottom, us, ds, width=ln(1.55 * X))
-    th = np.linspace(-hv["alpha"], math.pi / 2, 200)
-    ax.plot(ln(X * np.sin(th)), ln(ds + X * np.cos(th)), color=gc.C_WARN, lw=2.4)
-    ax.fill_between([0, ln(X)], 0, ln(g.De), color=gc.C_ACTIVE, alpha=0.28, lw=0)
-    ax.plot([ln(X)] * 2, [0, ln(ds)], color=gc.C_WARN, lw=1.4, ls=(0, (4, 3)))
-    ax.plot([0], [ln(ds)], "o", ms=8, color=gc.C_WARN, mec="white", mew=1.5, zorder=6)
-    ax.text(ln(X / 2), ln(g.De * 0.12), "soil weight + surcharge\n(driving)", fontsize=9, ha="center", va="top", bbox=gc.label_box())
-    ax.annotate("", (ln(X * 0.707), ln(ds + X * 0.707)), (0, ln(ds)), arrowprops=dict(arrowstyle="-|>", color=gc.C_WARN, lw=1.2))
-    ax.text(ln(X * 0.36), ln(ds + X * 0.36), f"X = {gc.show_text(X, 'length', us)}", fontsize=9, ha="center", bbox=gc.label_box())
-    ax.set_aspect("equal")
-    ax.set_title(f"Basal heave FS = {hv['fs']:.2f}", fontsize=11, loc="left", fontweight="bold")
+    _draw_ground(ax, g, L, 1.06 * max(L, toe + B1), us, ds, width=ln(max(1.7 * B1, 0.5 * L)))
+    ax.fill_between([0, ln(B1)], 0, ln(g.De), color=gc.C_ACTIVE, alpha=0.28, lw=0)
+    th = np.linspace(0, 0.75 * math.pi, 120)
+    ax.plot(ln(B1 * np.cos(th)), ln(toe + B1 * np.sin(th)), color=gc.C_WARN, lw=2.4)
+    ax.plot([ln(-0.7071 * B1), 0], [ln(toe + 0.7071 * B1), ln(toe)], color=gc.C_WARN, lw=1.6, ls=(0, (4, 3)))
+    ax.plot([ln(B1)] * 2, [0, ln(toe)], color=gc.C_WARN, lw=2.4)
+    ax.text(ln(B1 / 2), ln(g.De * 0.68), "soil weight + surcharge\n(driving)", fontsize=9, ha="center", va="center", bbox=gc.label_box())
+    ax.text(ln(B1 / 2), ln(toe), "very wide cut" if wide else f"B1 = {gc.show_text(B1, 'length', us)}", fontsize=9, ha="center", va="center", bbox=gc.label_box())
+    ax.set_aspect("equal", adjustable="datalim" if B1 < 0.3 * L else "box")
+    ax.set_title(f"Basal heave FS = {hv['fs']:.2f}" + (", very stiff wall" if hv["stiff"] else ", embedment not counted"), fontsize=11, loc="left", fontweight="bold")
     return fig

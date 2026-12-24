@@ -19,6 +19,8 @@ Current completed modules used for submission:
 - Retaining wall (overturning, sliding, bearing, optional water and earthquake)
 - Knowledge Base page: the methods, formulas, limits and sources behind the design tools
 
+Design basis: IBC 2024 with ASCE 7-22, OSHA 29 CFR 1926 Subpart P, and FHWA / UFC guidance where the IBC gives no number (embedded walls, basal heave, piping). Each new design report lists the source of every required value and marks it as code or practice. The locally adopted edition and amendments govern, and a licensed Professional Engineer must review the design. AASHTO LRFD design is not included.
+
 Results and figures are shown on the web page. The Excel report is optional and holds the same figures.
 
 The application includes DIGGS import/processing, engineering parameter handling, calculation pipelines, and result visualization to support applied geotechnical practice.

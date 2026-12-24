@@ -1,4 +1,21 @@
+from urllib.parse import urljoin, urlsplit
+
 import requests
+
+
+def usgs_get(url, params=None, timeout=30):
+    """GET that stays on https: the USGS services answer some addresses with a redirect to plain http."""
+    for _ in range(5):
+        resp = requests.get(url, params=params, timeout=timeout, allow_redirects=False)
+        target = resp.headers.get("Location") if resp.status_code in (301, 302, 303, 307, 308) else None
+        if not target:
+            return resp
+        target = urljoin(url, target)
+        parts = urlsplit(target)
+        if parts.hostname != "earthquake.usgs.gov":
+            raise requests.exceptions.RequestException("USGS redirected to an unexpected address")
+        url, params = parts._replace(scheme="https", netloc=parts.hostname).geturl(), None
+    raise requests.exceptions.TooManyRedirects("Too many USGS redirects")
 
 
 def _find_value_in_json(data, target_name):
@@ -86,7 +103,7 @@ def get_usgs_deaggregation_mw(lat, lon, disagg_model='conus-2023', vs30=760, ret
         params = {"out": "DISAGG_DATA", "imt": "PGA"}
 
         print(f"DEBUG: Disagg request url={url} params={params}")
-        resp = requests.get(url, params=params, timeout=timeout)
+        resp = usgs_get(url, params=params, timeout=timeout)
         if resp.status_code != 200:
             print(f"DEBUG: Disagg HTTP {resp.status_code}: {resp.text[:200] if resp.text else ''}")
             return None

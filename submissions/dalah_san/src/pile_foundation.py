@@ -336,6 +336,9 @@ def analyse(data: Dict[str, Any]) -> Report:
     L = r.num("length", "Pile length", "length", positive=True, hi=150)
     site = _read_site(r, L)
     fs = r.num("fs", "Required FS", "factor", 3.0, lo=1, hi=6)
+    tested = r.flag("load_test")
+    transient = r.choice("uplift_type", "Uplift load type", ["sustained", "transient"], "sustained") == "transient"
+    fs_up = {(False, False): 3.0, (True, False): 2.0, (False, True): 2.0, (True, True): 1.5}[(tested, transient)]
     Q = r.num("load", "Compression load per pile", "force", 0.0, lo=0)
     T = r.num("uplift", "Uplift load per pile", "force", 0.0, lo=0)
     n1 = int(r.num("n1", "Piles in a row", "count", 1, lo=1, hi=50))
@@ -344,6 +347,9 @@ def analyse(data: Dict[str, Any]) -> Report:
     tip = site.head + L
 
     rep = Report("pile-foundation", "Pile Foundation", us)
+    code = "IBC 2024 §1810.3.3.1"
+    fs = rep.at_least("Compression FS", fs, 2.0, code + ".7")
+    _code_rules(rep, pile, L, fs, fs_up, tested, transient, r.units)
     c = capacity(site, pile, L)
     Qall = c["Qu"] / fs
     rep.check("Single pile, compression FS", c["Qu"] / Q if Q > 0 else None, fs, detail=f"Qu = {f(c['Qu'], 'force')}" if Q > 0 else "No compression load entered")
@@ -406,17 +412,18 @@ def analyse(data: Dict[str, Any]) -> Report:
     Tu = float((s["f"] * fac * s["h"] * act).sum() * pile.perimeter)
     wet = max(0.0, tip - max(site.wt, site.head))
     W = pile.net_area * (pile.gamma * L - GAMMA_W * wet)
-    Tall = Tu / fs + W
+    Tall = (Tu + W) / fs_up
     if T > 0:
-        rep.check("Single pile, uplift FS", Tu / (T - W) if T > W else math.inf, fs, detail="Shaft resistance / (uplift − pile weight)")
-        rep.value(f"Allowable uplift (FS = {fs:g})", Tall, "force", f"Includes pile weight {f(W, 'force')}")
+        rep.check("Single pile, uplift FS", (Tu + W) / T, fs_up, detail="(Shaft resistance + pile weight) / uplift; " + ("load test" if tested else "by analysis") + (", wind or earthquake" if transient else ""))
+        rep.value(f"Allowable uplift (FS = {fs_up:g})", Tall, "force", f"Includes pile weight {f(W, 'force')}")
         if n > 1:
             unit = np.where(s["sand"], s["f"] * UPLIFT_SAND, s["su"])
             side = float((unit * s["h"] * act).sum() * 2 * (blk["Lg"] + blk["Bg"]))
             sv = float(site.sigma_eff(np.array([tip]))[0] - site.sigma_eff(np.array([site.head]))[0])
             Wb = sv * blk["Lg"] * blk["Bg"]
-            net = n * T - Wb
-            rep.check("Pile group, uplift FS (block)", side / net if net > 0 else math.inf, fs, detail="Block side friction / (uplift − soil block weight)")
+            Tg = min(n * Tall, 2 / 3 * (Wb + side))
+            rep.check("Pile group, allowable uplift / load", Tg / (n * T), 1.0, detail="Smaller of all single piles and 2/3 × (block weight + block side shear), IBC 2024 §1810.3.3.1.6")
+            rep.value("Allowable uplift, group", Tg, "force")
     rep.raw.update(Tu=Tu, W=W, Tall=Tall, Qu=c["Qu"], Qs=c["Qs"], Qp=c["Qp"])
 
     # Downdrag
@@ -459,6 +466,8 @@ def analyse(data: Dict[str, Any]) -> Report:
         rep.raw["settlement"] = tot
 
     lat = _lateral(rep, r, site, pile, L)
+    if lat and n > 1 and spacing < 8 * pile.D:
+        rep.warnings.append("IBC 2024 §1810.2.5 requires group effects on lateral behaviour when the spacing in the load direction is less than 8 diameters. They are not included here.")
 
     # Inputs and tables
     names = {"circular": "Circular, solid", "square": "Square, solid", "pipe": "Steel pipe (plugged)", "h": "Steel H (plugged)"}
@@ -498,8 +507,8 @@ def analyse(data: Dict[str, Any]) -> Report:
         rep.notes.append("Steel pipe and H piles are treated as plugged: full outside area and outline are used.")
     rep.notes += ["Loads are service loads. Confirm the capacity with a load test or local experience.",
                   "Not checked here: structural strength of the pile, driving stresses, scour and liquefaction."]
-    rep.refs = ["pile-tip"] + (["pile-shaft-sand"] if any(ly.sand for ly in site.soils) else []) + (["pile-shaft-clay"] if any(not ly.sand for ly in site.soils) else []) \
-        + ["pile-allowable"] + rep.refs
+    rep.refs = [k for k in rep.refs if k == "ibc-deep-foundation"] + ["pile-tip"] + (["pile-shaft-sand"] if any(ly.sand for ly in site.soils) else []) + (["pile-shaft-clay"] if any(not ly.sand for ly in site.soils) else []) \
+        + ["pile-allowable"] + [k for k in rep.refs if k != "ibc-deep-foundation"]
 
     _draw_axial(rep, site, pile, L, c, lens, curve, fs, Q, dd)
     if n > 1:
@@ -507,6 +516,28 @@ def analyse(data: Dict[str, Any]) -> Report:
     if lat:
         _draw_lateral(rep, lat, L)
     return rep
+
+
+def _code_rules(rep: Report, pile: Pile, L: float, fs: float, fs_up: float, tested: bool, transient: bool, us: str) -> None:
+    code = "IBC 2024 §1810.3.3.1"
+    rep.rule("Compression", f"FS {fs:g} used; ultimate capacity ≥ 2 × load", code + ".2 and .7", True)
+    rep.rule("Compression without a load test", "FS 3 for driven piles, 3.5 for drilled shafts", "UFC 3-220-20 (2025) Table 6-12", False)
+    rep.rule("Uplift", f"FS {fs_up:g}: " + ("load test" if tested else "by analysis") + (", wind or earthquake uplift" if transient else ", sustained uplift"), code + ".5", True)
+    rep.refs.append("ibc-deep-foundation")
+    low = 3.5 if pile.install == "bored" else 3.0
+    if not tested and fs < low:
+        rep.warnings.append(f"FS = {fs:g} without a load test is above the IBC minimum but below the {low:g} recommended by UFC 3-220-20 Table 6-12 for this pile type.")
+    f = lambda v: gc.show_text(v, "length", us)
+    if pile.install == "bored":
+        if pile.D < 0.3048 - 1e-6:
+            rep.warnings.append(f"IBC 2024 §1810.3.5.2: uncased cast-in-place piles need a diameter of at least 12 in ({f(0.3048)}); cased ones 8 in.")
+        if L > 30 * pile.D + 1e-6:
+            rep.warnings.append(f"The pile is longer than 30 diameters ({f(30 * pile.D)}). For uncased cast-in-place piles IBC 2024 §1810.3.5.2.2 then needs direct supervision by a registered design professional.")
+        rep.notes.append("IBC 2024 §1810.3.3.1.4: for uncased cast-in-place piles, shaft and tip resistance may be counted together, and shaft friction above the code limit used, only when a geotechnical investigation supports it.")
+    elif pile.shape in ("circular", "square") and pile.D < 0.2032 - 1e-6:
+        rep.warnings.append(f"IBC 2024 §1810.3.5.1: precast concrete piles need a width of at least 8 in ({f(0.2032)}).")
+    elif pile.shape == "pipe" and pile.D < 0.2032 - 1e-6:
+        rep.warnings.append(f"IBC 2024 §1810.3.5.3.4: steel pipe piles need an outside diameter of at least 8 in ({f(0.2032)}).")
 
 
 def _lateral(rep: Report, r: Reader, site: Site, pile: Pile, L: float) -> Optional[Dict[str, Any]]:
@@ -517,7 +548,8 @@ def _lateral(rep: Report, r: Reader, site: Site, pile: Pile, L: float) -> Option
     e = r.num("lateral_height", "Lateral load height above ground", "length", 0.0, lo=0)
     fixed = r.choice("head_fixity", "Pile head", ["free", "fixed"], "free") == "fixed"
     My = r.opt("yield_moment", "Pile yield moment My", "moment", positive=True)
-    fsl = r.num("fs_lateral", "Required lateral FS", "factor", 2.5, lo=1, hi=6)
+    fsl = rep.at_least("Lateral FS", r.num("fs_lateral", "Required lateral FS", "factor", 2.5, lo=1, hi=6), 2.0, "IBC 2024 §1810.3.3.2")
+    rep.rule("Lateral load", "Capacity ≥ 2 × load, and load ≤ half of the load that moves the pile 1 in (25 mm) at ground level", "IBC 2024 §1810.3.3.2", True)
     ly = site.soil_at(site.head)
     g_eff = ly.gamma - (GAMMA_W if site.wt <= site.head + 1e-6 else 0.0)
     if site.wt < site.head + 10 * pile.D:
@@ -537,12 +569,16 @@ def _lateral(rep: Report, r: Reader, site: Site, pile: Pile, L: float) -> Option
         k = (lambda z: ks * z) if ly.sand else (lambda z: ks * pile.D)
         el = elastic_lateral(pile.E * pile.inertia, L, H, 0.0 if fixed else H * e, k, fixed)
         i = int(np.argmax(np.abs(el["M"])))
+        y0 = abs(float(el["y"][0]))
+        rep.check("Lateral load that moves the pile 1 in / load", 0.0254 / y0 if y0 > 0 else math.inf, 2.0, detail="Elastic movement at ground level grows in proportion to the load")
         rep.value("Pile head movement", 1000 * float(el["y"][0]), "settlement", "Elastic, at ground level")
         rep.value("Largest moment in pile", float(abs(el["M"][i])), "moment", f"At {gc.show_text(float(el['z'][i]), 'length', us)} below the pile head")
         if pile.shape in ("circular", "square"):
             rep.notes.append("Pile head movement uses the uncracked concrete section; cracking makes it larger.")
         out["el"] = el
         rep.raw["head_mm"] = 1000 * float(el["y"][0])
+    else:
+        rep.warnings.append("Enter the soil modulus for lateral load to check the 1 in (25 mm) movement rule of IBC 2024 §1810.3.3.2. It was not checked.")
     rep.refs.append("pile-lateral")
     rep.raw["broms"] = b
     return out

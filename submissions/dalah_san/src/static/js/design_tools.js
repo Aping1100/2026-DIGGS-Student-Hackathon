@@ -28,6 +28,9 @@
         <tbody>${rows.map((r) => `<tr>${r.map((c) => `<td>${esc(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
     const listHtml = (items) => `<ul>${items.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>`;
 
+    const basisHtml = (r) => (r.basis && r.basis.length ? `<section class="dt-block"><h4>Code basis</h4>
+        ${tableHtml(['Item', 'Requirement', 'Source', 'Type'], r.basis.map((b) => [b.item, b.requirement, b.source, b.kind]))}<p>${esc(r.basis_note)}</p></section>` : '');
+
     function reportHtml(r) {
         const cls = { OK: 'ok', NG: 'ng' };
         const checks = r.checks.map((c) => `<tr><td>${esc(c.label)}<small>${esc(c.detail)}</small></td><td>${esc(c.value)}</td><td>${esc(c.required)}</td>
@@ -36,6 +39,7 @@
         return `
             <section class="dt-block"><h4>Checks</h4><div class="dt-scroll"><table class="dt-table dt-checks">
                 <thead><tr><th>Check</th><th>Result</th><th>Required</th><th>Status</th></tr></thead><tbody>${checks}</tbody></table></div></section>
+            ${basisHtml(r)}
             ${r.warnings.length ? `<section class="dt-block dt-warning"><h4>Please note</h4>${listHtml(r.warnings)}</section>` : ''}
             ${figuresHtml(r.figures)}
             <section class="dt-block"><h4>Key results</h4><div class="dt-values">${values}</div></section>
@@ -129,8 +133,8 @@
                     ['foundation', 'Foundation', null, 'soil', [['soil', 'Soil'], ['rock', 'Rock']]], ['gamma2', 'Unit weight γ', 'gamma', 19], ['phi2', "Friction angle φ'", 'angle', 20], ['c2', "Cohesion c'", 'stress', 40],
                     ['k1', 'Base friction k1 (δ = k1·φ)', 'none', 0.667], ['k2', 'Base adhesion k2 (ca = k2·c)', 'none', 0.667], ['passive_fraction', 'Passive pressure counted (0 to 1)', 'none', 0]]],
                 ['Earthquake and safety factors', [
-                    ['kh', 'Horizontal coefficient kh', 'none', 0], ['kv', 'Vertical coefficient kv', 'none', 0],
-                    ['fs_overturning', 'Required FS, overturning', 'none', 2], ['fs_sliding', 'Required FS, sliding', 'none', 1.5], ['fs_bearing', 'Required FS, bearing', 'none', 3]]],
+                    ['kh', 'Horizontal coefficient kh (full value; the tool applies 0.7)', 'none', 0], ['kv', 'Vertical coefficient kv', 'none', 0],
+                    ['fs_overturning', 'Required FS, overturning (IBC: 1.5 or more)', 'none', 1.5], ['fs_sliding', 'Required FS, sliding (IBC: 1.5 or more)', 'none', 1.5], ['fs_bearing', 'Required FS, bearing', 'none', 3]]],
             ],
         },
         'pile-foundation': {
@@ -142,7 +146,9 @@
                     ['diameter', 'Diameter / width', 'length', 0.8], ['flange', 'H flange width', 'length', 0.3, null, { shape: ['h'] }], ['thickness', 'Steel thickness', 'settlement', 12, null, { shape: ['pipe', 'h'] }],
                     ['length', 'Pile length', 'length', 22], ['head_depth', 'Pile head depth', 'length', 0], ['modulus', 'Pile modulus E (blank = usual value)', 'modulus', '']]],
                 ['Loads per pile', [
-                    ['load', 'Compression', 'force', 800], ['uplift', 'Uplift', 'force', 0], ['fs', 'Required FS', 'none', 3], ['seasonal_depth', 'Ignore shaft above this depth in uplift', 'length', 0]]],
+                    ['load', 'Compression', 'force', 750], ['uplift', 'Uplift', 'force', 0], ['fs', 'Required FS, compression (IBC: 2 or more)', 'none', 3.5],
+                    ['load_test', 'Load tested on site', null, 'false', [['false', 'No, by analysis'], ['true', 'Yes']]], ['uplift_type', 'Uplift comes from', null, 'sustained', [['sustained', 'Sustained load'], ['transient', 'Wind or earthquake']]],
+                    ['seasonal_depth', 'Ignore shaft above this depth in uplift', 'length', 0]]],
                 ['Pile group', [['n1', 'Piles in a row', 'none', 3], ['n2', 'Number of rows', 'none', 3], ['spacing', 'Spacing, centre to centre', 'length', 2.4]]],
                 ['Method', [
                     ['clay_method', 'Clay shaft method', null, 'alpha', [['alpha', 'α method (Su)'], ['beta', "β method (φ', OCR)"], ['lambda', 'λ method']]],
@@ -151,7 +157,7 @@
                 ['Settlement (optional)', [['soil_modulus', 'Soil modulus Es (blank = skip)', 'steel', 30], ['poisson', "Soil Poisson's ratio", 'none', 0.35], ['xi', 'Shaft load shape factor ξ', 'none', 0.6]]],
                 ['Lateral load (optional)', [
                     ['lateral', 'Lateral load (0 = skip)', 'force', 0], ['lateral_height', 'Load height above ground', 'length', 0], ['head_fixity', 'Pile head', null, 'free', [['free', 'Free'], ['fixed', 'Fixed in cap']]],
-                    ['yield_moment', 'Pile yield moment My', 'moment', ''], ['lateral_modulus', 'Soil modulus: nh (sand) or K (clay)', 'nh', ''], ['fs_lateral', 'Required lateral FS', 'none', 2.5]]],
+                    ['yield_moment', 'Pile yield moment My', 'moment', ''], ['lateral_modulus', 'Soil modulus: nh (sand) or K (clay)', 'nh', ''], ['fs_lateral', 'Required lateral FS (IBC: 2 or more)', 'none', 2.5]]],
                 ['Downdrag (optional)', [
                     ['downdrag', 'Settling soil drags the pile down', null, 'false', [['false', 'No'], ['true', 'Yes']]], ['dd_top', 'Top of settling soil', 'length', 0, null, { downdrag: ['true'] }],
                     ['dd_bottom', 'Bottom of settling soil', 'length', 8, null, { downdrag: ['true'] }], ['dd_beta', "Drag factor β (drag = β·σ'v)", 'none', 0.25, null, { downdrag: ['true'] }],
@@ -269,14 +275,14 @@
 
     window.runCantileverAnalysis = function () {
         run('cantilever-excavation', 'Cantilever Excavation', {
-            ...wallPayload('cantilever'), fs_required: valueOf('cantilever-fss-r'), surcharge_q: valueOf('cantilever-surcharge-q'),
+            ...wallPayload('cantilever'), fs_required: valueOf('cantilever-fss-r'), surcharge_q: valueOf('cantilever-surcharge-q'), width: valueOf('cantilever-width'),
         });
     };
 
     window.runDiaphragmWallAnalysis = function () {
         const strips = document.querySelector('input[name="diaphragm-surcharge-mode"]:checked')?.value === 'sub';
         run('supported-wall', 'Supported Diaphragm Wall Depth', {
-            ...wallPayload('diaphragm'), ds: valueOf('diaphragm-ds'), ms: valueOf('diaphragm-ms'), width: valueOf('diaphragm-width'), length: valueOf('diaphragm-length'),
+            ...wallPayload('diaphragm'), ds: valueOf('diaphragm-ds'), ms: valueOf('diaphragm-ms'), width: valueOf('diaphragm-width'), wall_type: valueOf('diaphragm-wall-type'),
             clay_method: valueOf('diaphragm-clay-method'), su_mode: valueOf('diaphragm-su-mode'), cw_c: ratioOf('diaphragm-cw-c'), cw_su: ratioOf('diaphragm-cw-su'),
             fss_required: valueOf('diaphragm-fss-r'), fsh_required: valueOf('diaphragm-fsh-r'),
             surcharge_q: strips ? 0 : valueOf('diaphragm-surcharge-q'), surcharge_sh: strips ? 0 : valueOf('diaphragm-surcharge-sh'),
@@ -289,7 +295,7 @@
     /* ------------------------------------------------------------------ knowledge base */
     function entryHtml(e) {
         return `<article class="dt-entry"><h5>${esc(e.title)} <span>${esc(e.title_zh)}</span></h5><p>${esc(e.summary)}</p><p>${esc(e.summary_zh)}</p>
-            <ul class="dt-formulas">${e.formulas.map((f) => `<li>${esc(f)}</li>`).join('')}</ul>
+            ${e.formulas.length ? `<ul class="dt-formulas">${e.formulas.map((f) => `<li>${esc(f)}</li>`).join('')}</ul>` : ''}
             ${e.limits.length ? `<p class="dt-label">Limits</p>${listHtml(e.limits)}` : ''}<p class="dt-source">Source: ${esc(e.sources.join('; '))}</p></article>`;
     }
 

@@ -328,6 +328,25 @@ def png_data_uri(png: bytes) -> str:
 # ---------------------------------------------------------------------------
 # Report
 # ---------------------------------------------------------------------------
+BASIS_NOTE = (
+    "Based on IBC 2024 and ASCE 7-22. The edition adopted by the state or city, with its amendments, is the one that applies. "
+    "This is a calculation aid: a licensed Professional Engineer must review the design."
+)
+
+
+def excavation_safety(rep: "Report", depth: float) -> None:
+    """OSHA and IBC points that depend on the excavation depth (m)."""
+    ft = depth / 0.3048
+    if ft >= 5:
+        rep.rule("Worker protection", "Protective system from 5 ft (1.5 m) deep, unless in stable rock", "OSHA 29 CFR 1926.652(a)", True)
+    if ft > 20:
+        rep.warnings.append("The excavation is deeper than 20 ft (6.1 m): OSHA Subpart P needs the protective system designed by a registered professional engineer.")
+    rep.notes += [
+        "OSHA 29 CFR 1926.651: keep spoil and equipment at least 2 ft (0.6 m) from the edge, control water, and have a competent person inspect every day.",
+        "IBC 2024 §1804.1: do not remove the support of a neighbouring foundation without underpinning or other protection. Neighbours are not checked here.",
+    ]
+
+
 class Report:
     def __init__(self, tool: str, title: str, unit_system: str):
         self.tool = tool
@@ -341,6 +360,7 @@ class Report:
         self.notes: List[str] = []
         self.warnings: List[str] = []
         self.refs: List[str] = []
+        self.basis: List[Dict[str, str]] = []  # where each required value comes from
         self.raw: Dict[str, Any] = {}  # SI numbers, for tests and other code
 
     def check(self, label: str, value: Optional[float], required: Optional[float], kind: str = "factor",
@@ -359,6 +379,17 @@ class Report:
             "detail": detail,
         })
         return ok
+
+    def rule(self, item: str, requirement: str, source: str, code: bool) -> None:
+        """Names the source of a required value; code=False marks engineering practice."""
+        self.basis.append({"item": item, "requirement": requirement, "source": source, "kind": "Code" if code else "Practice"})
+
+    def at_least(self, label: str, entered: float, minimum: float, source: str) -> float:
+        """Never lets an entered safety factor go below the minimum of the source."""
+        if entered >= minimum - 1e-9:
+            return entered
+        self.warnings.append(f"{label}: {entered:g} was entered, but {source} needs at least {minimum:g}. {minimum:g} was used.")
+        return minimum
 
     def value(self, label: str, value: Any, kind: str = "coef", detail: str = "") -> None:
         self.values.append({"label": label, "value": show_text(value, kind, self.units), "detail": detail})
@@ -397,6 +428,8 @@ class Report:
             "figures": [{"title": f["title"], "note": f["note"], "image": png_data_uri(f["png"])} for f in self.figures],
             "notes": self.notes,
             "warnings": self.warnings,
+            "basis": self.basis,
+            "basis_note": BASIS_NOTE,
             "references": references(self.refs),
         }
 
@@ -460,6 +493,11 @@ def report_to_excel(rep: Report) -> io.BytesIO:
         row = heading(ws, row, "Checks")
         row = grid(ws, row, ["Check", "Result", "Required", "Status", "How it was obtained"],
                    [[c["label"], c["value"], c["required"], c["status"], c["detail"]] for c in rep.checks])
+    if rep.basis:
+        row = heading(ws, row, "Code basis")
+        row = grid(ws, row, ["Item", "Requirement", "Source", "Type"], [[b["item"], b["requirement"], b["source"], b["kind"]] for b in rep.basis])
+        ws.cell(row=row - 1, column=1, value=BASIS_NOTE).font = Font(name=font, italic=True, size=10)
+        row += 1
     if rep.values:
         row = heading(ws, row, "Key results")
         row = grid(ws, row, ["Item", "Value", "Remark"], [[v["label"], v["value"], v["detail"]] for v in rep.values])
@@ -469,7 +507,7 @@ def report_to_excel(rep: Report) -> io.BytesIO:
     if rep.inputs:
         row = heading(ws, row, "Input")
         row = grid(ws, row, ["Item", "Value"], [[v["label"], v["value"]] for v in rep.inputs])
-    for col, width in zip("ABCDE", (46, 22, 22, 12, 60)):
+    for col, width in zip("ABCDE", (46, 34, 34, 12, 60)):
         ws.column_dimensions[col].width = width
 
     if rep.figures:

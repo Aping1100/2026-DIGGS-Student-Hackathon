@@ -1,15 +1,123 @@
 {
-  "about": "Method notes written for Dalah San in our own words. Look the original up in the cited source before relying on it for design.",
+  "about": "Method notes written for Dalah San in our own words. Look the original up in the cited source before relying on it for design. Code values were checked in December 2026.",
   "sources": {
     "NCEES": {"short": "NCEES PE Civil Reference Handbook v2.2", "full": "NCEES. PE Civil Reference Handbook, version 2.2."},
     "DAS_FE": {"short": "Das, Principles of Foundation Engineering", "full": "B. M. Das. Principles of Foundation Engineering. Cengage Learning (2016)."},
     "SOPE2": {"short": "School of PE, Civil Geotechnical Vol. 2", "full": "School of PE. PE Civil Geotechnical, Volume 2."},
-    "TW_CODE": {"short": "Taiwan Building Foundation Design Code", "full": "Taiwan building foundation structure design code (excavation retaining chapter). General engineering knowledge; not among the supplied books, so check the current edition."},
-    "BLUM": {"short": "Blum fixed-earth simplification", "full": "Classic simplification for cantilever embedded walls. General engineering knowledge; not among the supplied books."}
+    "BLUM": {"short": "Blum fixed-earth simplification", "full": "Classic simplification for cantilever embedded walls. General engineering knowledge; not among the supplied books."},
+    "IBC24": {"short": "IBC 2024", "full": "International Code Council. 2024 International Building Code, Chapters 16 and 18. Read as adopted by Utah (UpCodes), December 2026."},
+    "IBC27": {"short": "IBC 2027", "full": "International Code Council. 2027 International Building Code. Published; its text was not read for this knowledge base."},
+    "ASCE722": {"short": "ASCE/SEI 7-22", "full": "ASCE/SEI 7-22, Minimum Design Loads and Associated Criteria for Buildings and Other Structures. Cited through IBC 2024 and the USGS service; the standard itself was not among the texts read."},
+    "OSHA": {"short": "OSHA 29 CFR 1926 Subpart P", "full": "Occupational Safety and Health Administration. 29 CFR 1926 Subpart P, Excavations. eCFR, read December 2026."},
+    "GEC4": {"short": "FHWA GEC-4", "full": "FHWA-IF-99-015. Geotechnical Engineering Circular No. 4: Ground Anchors and Anchored Systems (1999)."},
+    "UFC20": {"short": "UFC 3-220-20 (2025)", "full": "U.S. Department of Defense. UFC 3-220-20, Foundations and Earth Structures (DM 7.2), 16 January 2025."},
+    "UFC10": {"short": "UFC 3-220-10 (2022, Change 1, 2025)", "full": "U.S. Department of Defense. UFC 3-220-10, Soil Mechanics (DM 7.1), 1 February 2022, Change 1, 11 March 2025."},
+    "UFC01": {"short": "UFC 3-220-01 (Change 3, 2025)", "full": "U.S. Department of Defense. UFC 3-220-01, Geotechnical Engineering, Change 3, 1 July 2025. Uses IBC 2024."},
+    "USACE2502": {"short": "USACE EM 1110-2-2502 (1989)", "full": "U.S. Army Corps of Engineers. EM 1110-2-2502, Retaining and Flood Walls (1989). Values taken from School of PE Vol. 2, Table 16.1."},
+    "CFR625": {"short": "23 CFR 625.4", "full": "Federal Highway Administration. 23 CFR Part 625, Design Standards for Highways. eCFR, read December 2026."}
   },
   "entries": [
     {
-      "id": "unit-stress", "topic": "Basics", "title": "Effective stress and pore pressure", "title_zh": "有效應力與孔隙水壓",
+      "id": "us-code-editions",
+      "topic": "US codes",
+      "title": "Which US code applies",
+      "title_zh": "適用哪一版美國法規",
+      "tools": ["retaining-wall", "pile-foundation", "cantilever-excavation", "supported-wall"],
+      "summary": "States and cities adopt the building code, often one or two editions late and with changes. The adopted edition is the law, not the newest one. The tools follow IBC 2024 with ASCE 7-22.",
+      "summary_zh": "美國由各州、各市採用建築法規，常晚一到兩版並加上修改。有法律效力的是當地採用的版本，不一定是最新版。本工具依 IBC 2024 與 ASCE 7-22。",
+      "formulas": [],
+      "limits": ["IBC 2027 is published. Its text was not checked here, so do not assume the same numbers.", "Highway work follows AASHTO LRFD and the state DOT manual, with load and resistance factors. The tools use allowable stress (FS) checks and do not replace an LRFD design.", "The federal highway rule still named AASHTO LRFD 8th edition (2017) when read; states may require a newer one.", "UFC documents are mandatory for military work. Elsewhere they are good practice.", "A licensed Professional Engineer must review the design."],
+      "sources": [["IBC24", "§1605, Chapter 18"], ["IBC27", "published"], ["UFC01", "§1-1"], ["CFR625", "(d)"]]
+    },
+    {
+      "id": "ibc-retaining-wall",
+      "topic": "US codes",
+      "title": "Retaining walls in the IBC",
+      "title_zh": "IBC 擋土牆規定",
+      "tools": ["retaining-wall"],
+      "summary": "Walls must be safe against overturning, sliding, too much foundation pressure and water uplift. The normal ASCE 7 load combinations are not used for sliding and overturning.",
+      "summary_zh": "擋土牆須檢核傾倒、滑動、基礎壓力與水的上浮力。滑動與傾倒不使用一般 ASCE 7 載重組合。",
+      "formulas": ["FS(sliding), FS(overturning) ≥ 1.5", "With earthquake: FS ≥ 1.1, using 0.7·E + 1.0·(other loads)"],
+      "limits": ["Also check with the variable loads set to zero.", "Seismic Design Category D, E, F: seismic earth pressure is required when the wall holds more than 6 ft (1.83 m) of backfill.", "The IBC gives no FS for bearing; 3 is common practice (UFC: 2.5 to 3)."],
+      "sources": [["IBC24", "§1807.2.1-1807.2.3, §1803.5.12, §1610.1"], ["UFC20", "§4-5.1.4, §B-7.2"], ["USACE2502", "via School of PE Table 16.1"]]
+    },
+    {
+      "id": "ibc-bearing-values",
+      "topic": "US codes",
+      "title": "Presumptive bearing values and footing size",
+      "title_zh": "推定容許承載力與基礎尺寸",
+      "tools": ["shallow-foundation"],
+      "summary": "Without a geotechnical investigation, the code limits the soil pressure to the table values. Higher values need a geotechnical report.",
+      "summary_zh": "沒有地質調查時，土壤壓力不得超過表列數值；要用更高的值需有地質報告。",
+      "formulas": ["Crystalline bedrock 12,000 psf (575 kPa); sedimentary and foliated rock 4,000 psf (192 kPa)", "GW, GP 3,000 psf (144 kPa)", "SW, SP, SM, SC, GM, GC 2,000 psf (96 kPa)", "CL, ML, MH, CH 1,500 psf (72 kPa)"],
+      "limits": ["No table value for organic soil (OL, OH, Pt) or undocumented fill.", "The one-third increase for wind or earthquake is only for the alternative load combinations of §1605.2.", "Footing depth and width: at least 12 in (305 mm), and below the frost depth."],
+      "sources": [["IBC24", "§1806.1, §1806.2, Table 1806.2, §1809.4, §1809.5"]]
+    },
+    {
+      "id": "asd-combinations",
+      "topic": "US codes",
+      "title": "Allowable stress load combinations",
+      "title_zh": "容許應力法載重組合",
+      "tools": ["shallow-foundation"],
+      "summary": "The footing tool multiplies the entered loads by these factors and checks every case with the same bearing FS. Enter nominal loads, not factored ones.",
+      "summary_zh": "淺基礎工具把輸入載重乘上下列係數，每一組都用相同的承載力安全係數檢核。請輸入標稱載重，不要先乘係數。",
+      "formulas": ["D;  D + L", "D ± 0.6W;  D + 0.75L ± 0.75(0.6W);  0.6D ± 0.6W", "D ± 0.7E;  D + 0.75L ± 0.75(0.7E);  0.6D ± 0.7E"],
+      "limits": ["Only D, L, W and E are included. Add roof live, snow, rain, fluid and soil loads by hand where they matter.", "Overstrength combinations are not included."],
+      "sources": [["ASCE722", "§2.4.1, §2.4.5"], ["IBC24", "§1605.1"]]
+    },
+    {
+      "id": "ibc-deep-foundation",
+      "topic": "US codes",
+      "title": "Deep foundations in the IBC",
+      "title_zh": "IBC 深基礎規定",
+      "tools": ["pile-foundation"],
+      "summary": "The code sets minimum safety factors, sizes and when group effects must be counted. A geotechnical investigation is required for deep foundations.",
+      "summary_zh": "法規規定最低安全係數、尺寸，以及何時要考慮群樁效應。深基礎必須做地質調查。",
+      "formulas": ["Compression: ultimate ≥ 2 × working load; from load tests, allowable ≤ 1/2 ultimate", "Uplift FS: 3 by analysis, 2 by load test; wind or earthquake 2 and 1.5", "Group uplift (spacing < 3D): smaller of the sum of single piles and 2/3·(block weight + block shear)", "Lateral: capacity ≥ 2 × load, and load ≤ 1/2 of the load that moves the pile 1 in (25 mm)"],
+      "limits": ["Group effects: axial when spacing < 3D, lateral when spacing < 8D.", "Uncased cast-in-place: diameter ≥ 12 in, length ≤ 30D unless supervised by a registered design professional. Cased, precast and steel pipe: ≥ 8 in.", "A driving formula alone is limited to 40 tons per pile.", "Without load tests UFC recommends FS 3 for driven piles and 3.5 for drilled shafts."],
+      "sources": [["IBC24", "§1810.2.5, §1810.3.3.1-1810.3.3.2, §1810.3.5, §1803.5.5"], ["UFC20", "Tables 6-12 and 6-29"]]
+    },
+    {
+      "id": "wall-safety-us",
+      "topic": "US codes",
+      "title": "Safety factors for embedded walls and shoring",
+      "title_zh": "板樁、連續壁與擋土支撐的安全係數",
+      "tools": ["cantilever-excavation", "supported-wall"],
+      "summary": "The IBC gives no number for embedded walls. US practice reduces only the passive side; active earth pressure and water pressure stay as they are.",
+      "summary_zh": "IBC 沒有給埋入式擋土壁的安全係數。美國做法只折減被動側，主動土壓與水壓不折減。",
+      "formulas": ["Sand: passive pressure / FS", "Clay: Su on the passive side / FS", "Passive FS ≥ 1.5", "Basal heave FS ≥ 1.5 temporary, 2.5 permanent", "Piping FS 1.5 to 2"],
+      "limits": ["UFC suggests 2 to 3 for passive force in sand and 1.5 to 2 in clay: use the higher values when soil data are poor.", "Sheet piles in soft to medium clay: UFC suggests a heave FS above 2.", "Overall stability around the wall: FS ≥ 1.3 (GEC-4). Not calculated by the tools."],
+      "sources": [["GEC4", "§5.5.2, §5.8.2, §5.8.3"], ["UFC20", "pp. 231-232, Table 2-5, Fig. 2-7"], ["UFC10", "§6-5.2.2"]]
+    },
+    {
+      "id": "osha-excavation",
+      "topic": "US codes",
+      "title": "Worker safety in excavations",
+      "title_zh": "開挖作業勞工安全",
+      "tools": ["cantilever-excavation", "supported-wall", "excavation"],
+      "summary": "Federal rules that apply to almost every excavation on a construction site. Some states have stricter ones.",
+      "summary_zh": "幾乎所有工地開挖都適用的聯邦規定；部分州更嚴格。",
+      "formulas": [],
+      "limits": ["5 ft (1.5 m) or deeper: protective system, unless in stable rock. Shallower too if a cave-in looks possible.", "Deeper than 20 ft (6.1 m): designed by a registered professional engineer.", "Keep spoil and equipment at least 2 ft (0.6 m) from the edge.", "A competent person inspects daily and after rain.", "Control water, and protect neighbouring structures."],
+      "sources": [["OSHA", "§1926.651(h)-(k), §1926.652(a)-(c), Appendix F"], ["IBC24", "§1804.1, §1803.5.7"]]
+    },
+    {
+      "id": "seismic-us",
+      "topic": "US codes",
+      "title": "Site class, PGAM and liquefaction",
+      "title_zh": "地盤分類、PGAM 與液化",
+      "tools": ["liquefaction"],
+      "summary": "ASCE 7-22 uses nine site classes from Vs30. In Seismic Design Category D, E, F liquefaction is checked for the MCE peak ground acceleration PGAM, from a site study or from the code maps (USGS service).",
+      "summary_zh": "ASCE 7-22 依 Vs30 分九種地盤。耐震設計類別 D、E、F 須以 MCE 最大地表加速度 PGAM 檢核液化，可由場址分析或法規地圖（USGS 服務）取得。",
+      "formulas": ["Vs30 in m/s: A > 1500, B 900-1500, BC 640-900, C 440-640, CD 300-440, D 210-300, DE 150-210, E ≤ 150; F by soil type"],
+      "limits": ["The IBC gives no required FS against liquefaction. UFC: 1.0 for Risk Category I and II, 1.1 for III and IV.", "Also assess settlement, lateral spreading, loss of strength, downdrag and flotation.", "If Vs30 is estimated, not measured, ASCE 7-22 asks for the worst of a range of site classes."],
+      "sources": [["ASCE722", "§11.8.3, Table 20.2-1"], ["IBC24", "§1803.5.11, §1803.5.12"], ["UFC01", "Table 2-1"]]
+    },
+    {
+      "id": "unit-stress",
+      "topic": "Basics",
+      "title": "Effective stress and pore pressure",
+      "title_zh": "有效應力與孔隙水壓",
       "tools": ["retaining-wall", "cantilever-excavation", "supported-wall", "pile-foundation"],
       "summary": "Soil strength in drained layers is controlled by effective stress: total overburden minus pore water pressure.",
       "summary_zh": "排水土層的強度由有效應力控制：總覆土應力減去孔隙水壓。",
@@ -18,7 +126,10 @@
       "sources": [["NCEES", "§3.1"]]
     },
     {
-      "id": "rankine", "topic": "Earth pressure", "title": "Rankine earth pressure", "title_zh": "Rankine 土壓力",
+      "id": "rankine",
+      "topic": "Earth pressure",
+      "title": "Rankine earth pressure",
+      "title_zh": "Rankine 土壓力",
       "tools": ["retaining-wall", "cantilever-excavation", "supported-wall"],
       "summary": "Smooth vertical plane. With sloping backfill the thrust acts parallel to the slope.",
       "summary_zh": "假設牆面光滑垂直。背填有坡度時，主動土壓力方向與坡面平行。",
@@ -27,7 +138,10 @@
       "sources": [["NCEES", "§3.1, pp. 71-75"], ["DAS_FE", "Ch. 12"]]
     },
     {
-      "id": "coulomb", "topic": "Earth pressure", "title": "Coulomb earth pressure", "title_zh": "Coulomb 土壓力",
+      "id": "coulomb",
+      "topic": "Earth pressure",
+      "title": "Coulomb earth pressure",
+      "title_zh": "Coulomb 土壓力",
       "tools": ["cantilever-excavation", "supported-wall"],
       "summary": "Plane wedge with wall friction δ. Good for active pressure; overestimates passive resistance when δ is large.",
       "summary_zh": "平面破壞楔體並考慮牆面摩擦 δ。主動側適用；被動側在 δ 較大時會高估抵抗力。",
@@ -36,7 +150,10 @@
       "sources": [["NCEES", "§3.1, p. 75"], ["DAS_FE", "§12.6, §12.12-12.13, p. 641"]]
     },
     {
-      "id": "caquot-kerisel", "topic": "Earth pressure", "title": "Caquot-Kerisel passive pressure (log spiral)", "title_zh": "Caquot-Kerisel 被動土壓力（對數螺線）",
+      "id": "caquot-kerisel",
+      "topic": "Earth pressure",
+      "title": "Caquot-Kerisel passive pressure (log spiral)",
+      "title_zh": "Caquot-Kerisel 被動土壓力（對數螺線）",
       "tools": ["cantilever-excavation", "supported-wall"],
       "summary": "Curved failure surface, so passive resistance with wall friction is not overestimated. Here Kp is scaled from Rankine with the published reduction factors.",
       "summary_zh": "採曲線破壞面，考慮牆面摩擦時不會高估被動抵抗。本程式以公開的折減係數由 Rankine Kp 換算。",
@@ -45,7 +162,10 @@
       "sources": [["DAS_FE", "§12.14, Table 12.12, pp. 642-645"]]
     },
     {
-      "id": "seismic-mo", "topic": "Earth pressure", "title": "Mononobe-Okabe seismic active pressure", "title_zh": "Mononobe-Okabe 地震主動土壓力",
+      "id": "seismic-mo",
+      "topic": "Earth pressure",
+      "title": "Mononobe-Okabe seismic active pressure",
+      "title_zh": "Mononobe-Okabe 地震主動土壓力",
       "tools": ["retaining-wall"],
       "summary": "Pseudo-static wedge. The static part acts at H/3 and the seismic increment at about 0.6H above the base.",
       "summary_zh": "擬靜態楔體法。靜態部分作用在 H/3，地震增量約作用在底面以上 0.6H。",
@@ -54,7 +174,10 @@
       "sources": [["NCEES", "§3.1, pp. 79-81"], ["SOPE2", "§16.3.1.4, Example 16.7"]]
     },
     {
-      "id": "surcharge", "topic": "Earth pressure", "title": "Surcharge pressure on walls", "title_zh": "地表超載造成的側壓",
+      "id": "surcharge",
+      "topic": "Earth pressure",
+      "title": "Surcharge pressure on walls",
+      "title_zh": "地表超載造成的側壓",
       "tools": ["retaining-wall", "cantilever-excavation", "supported-wall"],
       "summary": "A uniform surcharge adds a constant lateral pressure. A strip load uses the elastic solution doubled for a wall that hardly moves.",
       "summary_zh": "均布超載增加固定側壓；條狀載重採彈性解並對不易變形的牆加倍。",
@@ -63,16 +186,22 @@
       "sources": [["NCEES", "§3.1, p. 78"]]
     },
     {
-      "id": "wall-stability", "topic": "Retaining wall", "title": "Cantilever retaining wall: overturning, sliding, eccentricity", "title_zh": "懸臂式擋土牆：傾倒、滑動、偏心",
+      "id": "wall-stability",
+      "topic": "Retaining wall",
+      "title": "Cantilever retaining wall: overturning, sliding, eccentricity",
+      "title_zh": "懸臂式擋土牆：傾倒、滑動、偏心",
       "tools": ["retaining-wall"],
       "summary": "Take the wall, footing and the soil above the heel as one block. Moments are taken about the toe; earth pressure acts on the vertical plane through the heel.",
       "summary_zh": "把牆身、基礎與牆踵上方土壤視為一體，對牆趾取力矩；土壓力作用在通過牆踵的垂直面。",
       "formulas": ["FS(overturning) = ΣMR / ΣMO", "FS(sliding) = (ΣV·tanδb + ca·B + Pp) / Ph", "e = B/2 − (ΣMR − ΣMO)/ΣV", "q(toe, heel) = ΣV/B·(1 ± 6e/B)"],
-      "limits": ["Overturning ≥ 2.0, sliding ≥ 1.5, bearing ≥ 3.0 are typical.", "e ≤ B/6 on soil, B/4 on rock.", "δb = k1·φ, ca = k2·c with k between 1/2 and 2/3.", "Count passive resistance only if the soil in front will stay in place."],
-      "sources": [["NCEES", "§3.1, p. 76"], ["DAS_FE", "§13.4-13.7, pp. 652-671"]]
+      "limits": ["IBC 2024 minimum: overturning and sliding 1.5, or 1.1 with earthquake. Many engineers use 2.0 for overturning. Bearing 3 is common.", "e ≤ B/6 on soil, B/4 on rock.", "δb = k1·φ, ca = k2·c with k between 1/2 and 2/3.", "Count passive resistance only if the soil in front will stay in place."],
+      "sources": [["NCEES", "§3.1, p. 76"], ["DAS_FE", "§13.4-13.7, pp. 652-671"], ["IBC24", "§1807.2.3"]]
     },
     {
-      "id": "wall-bearing", "topic": "Retaining wall", "title": "Bearing capacity under an eccentric, inclined load", "title_zh": "偏心傾斜載重下的承載力",
+      "id": "wall-bearing",
+      "topic": "Retaining wall",
+      "title": "Bearing capacity under an eccentric, inclined load",
+      "title_zh": "偏心傾斜載重下的承載力",
       "tools": ["retaining-wall"],
       "summary": "Strip footing with effective width B' = B − 2e and depth and inclination factors.",
       "summary_zh": "條形基礎，採有效寬度 B' = B − 2e，並考慮深度與傾斜修正。",
@@ -81,16 +210,22 @@
       "sources": [["DAS_FE", "§13.7, p. 665"]]
     },
     {
-      "id": "cantilever-wall", "topic": "Embedded wall", "title": "Cantilever embedded wall: depth and moment", "title_zh": "懸臂式板樁／連續壁：貫入深度與彎矩",
+      "id": "cantilever-wall",
+      "topic": "Embedded wall",
+      "title": "Cantilever embedded wall: depth and moment",
+      "title_zh": "懸臂式板樁／連續壁：貫入深度與彎矩",
       "tools": ["cantilever-excavation"],
       "summary": "The wall rotates about a point near its toe. Below that point the pressures swap sides. Force and moment equilibrium give the embedment and the pivot.",
       "summary_zh": "牆體繞近底部一點旋轉，該點以下兩側土壓力對調。由力與力矩平衡求得貫入深度與旋轉點。",
-      "formulas": ["ΣH = 0 and ΣM = 0 on the net pressure diagram", "FS on strength: tanφm = tanφ/FS, cm = c/FS, Su,m = Su/FS", "Mmax where the shear force is zero"],
-      "limits": ["Cantilever walls are normally kept below about 6 m (20 ft).", "Alternative to FS on strength: lengthen the theoretical embedment by 20-30% in sand, 40-60% in clay.", "In clay the wall cannot stand if 4c ≤ total overburden at excavation level."],
-      "sources": [["DAS_FE", "§14.4-14.9, Examples 14.1-14.6"], ["SOPE2", "§16.4.2, Example 16.16"], ["NCEES", "§3.18"]]
+      "formulas": ["ΣH = 0 and ΣM = 0 on the net pressure diagram", "FS on the passive side: passive pressure / FS in sand, Su / FS in clay", "Mmax where the shear force is zero"],
+      "limits": ["Cantilever walls are normally kept below about 6 m (20 ft).", "Alternative to a factor on the passive side: lengthen the theoretical embedment by 20-30% in sand, 40-60% in clay.", "In clay the wall cannot stand if 4c ≤ total overburden at excavation level."],
+      "sources": [["DAS_FE", "§14.4-14.9, Examples 14.1-14.6"], ["SOPE2", "§16.4.2, Example 16.16"], ["NCEES", "§3.18"], ["UFC20", "pp. 231-232, 241-244"]]
     },
     {
-      "id": "seepage-wall", "topic": "Embedded wall", "title": "Water pressure on both sides of a wall", "title_zh": "擋土壁兩側水壓力",
+      "id": "seepage-wall",
+      "topic": "Embedded wall",
+      "title": "Water pressure on both sides of a wall",
+      "title_zh": "擋土壁兩側水壓力",
       "tools": ["cantilever-excavation", "supported-wall"],
       "summary": "Without seepage each side is hydrostatic from its own water level. With seepage the head loss is spread evenly along the path around the toe, so both sides meet at the same pressure there.",
       "summary_zh": "無滲流時兩側各自為靜水壓；有滲流時水頭沿牆底繞流路徑均勻損失，兩側在牆底水壓相等。",
@@ -99,43 +234,46 @@
       "sources": [["DAS_FE", "§15.8, pp. 802-803"], ["SOPE2", "§16.4.1.4"]]
     },
     {
-      "id": "piping", "topic": "Embedded wall", "title": "Piping (sand boil) at the excavation base", "title_zh": "開挖面管湧／砂湧",
+      "id": "piping",
+      "topic": "Embedded wall",
+      "title": "Piping (sand boil) at the excavation base",
+      "title_zh": "開挖面管湧／砂湧",
       "tools": ["cantilever-excavation", "supported-wall"],
       "summary": "Upward seepage must not lift the soil. The average gradient on the excavation side is compared with the critical gradient.",
       "summary_zh": "向上滲流不可把土托起。以開挖側平均水力坡降與臨界坡降比較。",
       "formulas": ["icr = γ'/γw", "FS = icr / i"],
-      "limits": ["FS ≥ 1.5 is commonly required.", "Checked only when the ground below the excavation contains drained (sandy) soil."],
-      "sources": [["DAS_FE", "§15.8, p. 802"], ["SOPE2", "§16.4.1.4, p. 16-68"]]
+      "limits": ["FS 1.5 to 2; the tools need 1.5 or more.", "Checked only when the ground below the excavation contains drained (sandy) soil."],
+      "sources": [["DAS_FE", "§15.8, p. 802"], ["SOPE2", "§16.4.1.4, p. 16-68"], ["UFC10", "§6-5.2.2"]]
     },
     {
-      "id": "toe-kickout", "topic": "Embedded wall", "title": "Supported wall: toe kick-out about the lowest support", "title_zh": "支撐式擋土壁：以最下層支撐為支點的踢出檢核",
+      "id": "toe-kickout",
+      "topic": "Embedded wall",
+      "title": "Supported wall: toe kick-out about the lowest support",
+      "title_zh": "支撐式擋土壁：以最下層支撐為支點的踢出檢核",
       "tools": ["supported-wall"],
       "summary": "Below the lowest support the wall can only be held by the soil in front of the toe. Moments of pressures below that support are balanced about it.",
       "summary_zh": "最下層支撐以下的牆體只能靠開挖側土壤抵抗。取該支撐以下各壓力對支撐點的力矩平衡。",
-      "formulas": ["FS = (ΣPp·Lp + Ms) / (ΣPa·La + ΣPw·Lw)", "FS on strength: reduce tanφ, c, Su until both moments are equal"],
-      "limits": ["Load above the lowest support is taken by the struts and does not enter this check."],
-      "sources": [["TW_CODE", "embedment depth check"], ["SOPE2", "§16.4.3"]]
+      "formulas": ["FS = (ΣPp·Lp + Ms) / (ΣPa·La + ΣPw·Lw)", "FS: divide the passive pressure (sand) or passive-side Su (clay) until both moments are equal"],
+      "limits": ["Load above the lowest support is taken by the struts and does not enter this check.", "FS ≥ 1.5 on the passive side."],
+      "sources": [["GEC4", "§5.5.2"], ["SOPE2", "§16.4.3"]]
     },
     {
-      "id": "basal-heave-circle", "topic": "Embedded wall", "title": "Basal heave: slip circle about the lowest support", "title_zh": "底面隆起：以最下層支撐為圓心的滑動圓弧",
-      "tools": ["supported-wall"],
-      "summary": "A circle centred at the lowest support passes through the wall toe. Strength along the arc resists the soil weight above excavation level behind the wall.",
-      "summary_zh": "圓心在最下層支撐、半徑到牆底的圓弧。圓弧上的剪力強度抵抗牆背後、開挖面以上的土重與超載。",
-      "formulas": ["X = DL − Ds (radius)", "Md = (γ·De + q)·X · X/2", "Mr = X·∫ τ dl", "FS = (Mr + Ms) / Md"],
-      "limits": ["Clay: τ = Su. Drained layers: τ = c' + σ'n·tanφ' with K0 side stress.", "Typical requirement 1.2 (Taiwan) to 1.5."],
-      "sources": [["TW_CODE", "basal heave check"]]
+      "id": "basal-heave-us",
+      "topic": "Embedded wall",
+      "title": "Basal heave of a cut in clay",
+      "title_zh": "黏土開挖底面隆起",
+      "tools": ["cantilever-excavation", "supported-wall"],
+      "summary": "The soil beside the cut acts like a footing on the clay below. A flexible wall moves with the soil, so its embedment is ignored. A very stiff wall forces the clay to flow under its toe, so its embedment counts.",
+      "summary_zh": "開挖旁的土柱像基礎一樣壓在下方黏土上。柔性牆會隨土移動，所以不計貫入段；剛性很大的牆迫使黏土從牆底繞過，因此可計入貫入段。",
+      "formulas": ["B1 = min(0.7·B, clay thickness)", "Flexible: FS = (5.7·Su,b·B1 + Su,h·H) / (γ·H·B1 + q·B1)", "Very stiff: add (1 + α)·Su,d·D to the resistance, with B1 measured below the wall toe"],
+      "limits": ["FS ≥ 1.5 temporary, 2.5 permanent.", "Walls of medium stiffness lie between the two results.", "Su/σ'v ratios use the stress before excavation (short term)."],
+      "sources": [["UFC20", "Fig. 2-7, p. 75"], ["GEC4", "§5.8.2, Eq. 34-37"], ["DAS_FE", "§15.7"]]
     },
     {
-      "id": "basal-heave-chang", "topic": "Embedded wall", "title": "Basal heave of a braced cut in clay (bearing method)", "title_zh": "黏土開挖底面隆起（承載力法）",
-      "tools": ["supported-wall"],
-      "summary": "Treats the soil beside the cut as a footing load. Used as a second opinion when the excavation base is in clay and the width is known.",
-      "summary_zh": "把開挖旁土柱視為基礎載重。開挖底部為黏土且已知開挖寬度時，作為第二種檢核。",
-      "formulas": ["B' = min(T, B/√2),  B'' = √2·B'", "FS = [5.14·c·(1 + 0.2·B''/L) + c·H/B'] / (γ·H + q)"],
-      "limits": ["FS ≥ 1.5 recommended.", "Ignores the wall embedment."],
-      "sources": [["DAS_FE", "§15.7, Eq. 15.20, p. 799"], ["NCEES", "§3.18"]]
-    },
-    {
-      "id": "pile-tip", "topic": "Pile foundation", "title": "Pile tip resistance", "title_zh": "樁端點承力",
+      "id": "pile-tip",
+      "topic": "Pile foundation",
+      "title": "Pile tip resistance",
+      "title_zh": "樁端點承力",
       "tools": ["pile-foundation"],
       "summary": "Clay uses Nc = 9. Sand uses the Meyerhof factor with an upper limit.",
       "summary_zh": "黏土取 Nc = 9；砂土採 Meyerhof 係數並有上限值。",
@@ -144,7 +282,10 @@
       "sources": [["DAS_FE", "§9.8, Table 9.5, pp. 414-417"], ["SOPE2", "§18.2-18.3"]]
     },
     {
-      "id": "pile-shaft-sand", "topic": "Pile foundation", "title": "Shaft friction in sand", "title_zh": "砂土中的樁身摩擦力",
+      "id": "pile-shaft-sand",
+      "topic": "Pile foundation",
+      "title": "Shaft friction in sand",
+      "title_zh": "砂土中的樁身摩擦力",
       "tools": ["pile-foundation"],
       "summary": "Friction grows with effective stress down to a critical depth and stays constant below it.",
       "summary_zh": "摩擦力隨有效應力增加，至臨界深度後維持定值。",
@@ -153,7 +294,10 @@
       "sources": [["DAS_FE", "§9.12, pp. 426-428"], ["SOPE2", "§18.4, §18.10.2"]]
     },
     {
-      "id": "pile-shaft-clay", "topic": "Pile foundation", "title": "Shaft friction in clay (α, β, λ methods)", "title_zh": "黏土中的樁身摩擦力（α、β、λ 法）",
+      "id": "pile-shaft-clay",
+      "topic": "Pile foundation",
+      "title": "Shaft friction in clay (α, β, λ methods)",
+      "title_zh": "黏土中的樁身摩擦力（α、β、λ 法）",
       "tools": ["pile-foundation"],
       "summary": "α links friction to undrained strength, β to effective stress, λ to both.",
       "summary_zh": "α 法用不排水強度，β 法用有效應力，λ 法兩者並用。",
@@ -162,16 +306,22 @@
       "sources": [["DAS_FE", "§9.13, Tables 9.9-9.10, pp. 433-438"], ["SOPE2", "§18.3"]]
     },
     {
-      "id": "pile-allowable", "topic": "Pile foundation", "title": "Allowable pile load and uplift", "title_zh": "單樁容許承載力與抗拉",
+      "id": "pile-allowable",
+      "topic": "Pile foundation",
+      "title": "Allowable pile load and uplift",
+      "title_zh": "單樁容許承載力與抗拉",
       "tools": ["pile-foundation"],
       "summary": "Divide the ultimate load by the safety factor. In uplift only the shaft works, plus the pile's own weight.",
       "summary_zh": "極限承載力除以安全係數；抗拉只計樁身摩擦與樁自重。",
-      "formulas": ["Qall = (Qp + Qs)/FS", "Tall = Qs,uplift/FS + W'pile"],
-      "limits": ["FS 2 to 3; 3 is common without a load test.", "Use buoyant weight below the water table."],
-      "sources": [["SOPE2", "§18.2, §18.10"], ["DAS_FE", "§9.5"]]
+      "formulas": ["Qall = (Qp + Qs)/FS", "Tall = (Qs,uplift + W'pile)/FS"],
+      "limits": ["Compression FS 2 to 3.5: see 'Deep foundations in the IBC'.", "Use buoyant weight below the water table."],
+      "sources": [["SOPE2", "§18.2, §18.10"], ["DAS_FE", "§9.5"], ["IBC24", "§1810.3.3.1"]]
     },
     {
-      "id": "pile-group", "topic": "Pile foundation", "title": "Pile group capacity", "title_zh": "群樁承載力",
+      "id": "pile-group",
+      "topic": "Pile foundation",
+      "title": "Pile group capacity",
+      "title_zh": "群樁承載力",
       "tools": ["pile-foundation"],
       "summary": "The group carries the smaller of the sum of single piles and the block that encloses them.",
       "summary_zh": "群樁承載力取「單樁總和」與「整體土塊」兩者較小值。",
@@ -180,7 +330,10 @@
       "sources": [["DAS_FE", "§9.23-9.24, pp. 485-491"], ["SOPE2", "§18.7"]]
     },
     {
-      "id": "pile-settlement", "topic": "Pile foundation", "title": "Elastic settlement of piles", "title_zh": "樁的彈性沉陷",
+      "id": "pile-settlement",
+      "topic": "Pile foundation",
+      "title": "Elastic settlement of piles",
+      "title_zh": "樁的彈性沉陷",
       "tools": ["pile-foundation"],
       "summary": "Shaft shortening, plus settlement from tip load, plus settlement from shaft load. Groups settle more than single piles.",
       "summary_zh": "樁身壓縮＋樁端載重沉陷＋樁身載重沉陷；群樁沉陷大於單樁。",
@@ -189,7 +342,10 @@
       "sources": [["DAS_FE", "§9.17, §9.25, pp. 453-455, 491-493"]]
     },
     {
-      "id": "pile-downdrag", "topic": "Pile foundation", "title": "Negative skin friction (downdrag)", "title_zh": "負摩擦力",
+      "id": "pile-downdrag",
+      "topic": "Pile foundation",
+      "title": "Negative skin friction (downdrag)",
+      "title_zh": "負摩擦力",
       "tools": ["pile-foundation"],
       "summary": "Soil that settles more than the pile pulls it down above the neutral plane.",
       "summary_zh": "中性面以上，沉陷量大於樁的土層會把樁往下拉。",
@@ -198,7 +354,10 @@
       "sources": [["DAS_FE", "§9.22, pp. 481-485"], ["SOPE2", "§18.5, Example 18.6"]]
     },
     {
-      "id": "pile-lateral", "topic": "Pile foundation", "title": "Lateral capacity (Broms)", "title_zh": "側向承載力（Broms 法）",
+      "id": "pile-lateral",
+      "topic": "Pile foundation",
+      "title": "Lateral capacity (Broms)",
+      "title_zh": "側向承載力（Broms 法）",
       "tools": ["pile-foundation"],
       "summary": "Short piles fail when the soil yields along the whole length; long piles fail when the pile itself yields. The smaller value governs.",
       "summary_zh": "短樁由土壤全長降伏控制；長樁由樁身降伏控制，取較小值。",
