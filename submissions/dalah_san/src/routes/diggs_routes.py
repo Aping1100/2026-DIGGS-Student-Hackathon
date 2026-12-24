@@ -3,6 +3,9 @@ DIGGS borehole/sounding API routes.
 """
 import os
 import re
+import time
+import uuid
+import xml.etree.ElementTree as ET
 from datetime import datetime, timezone
 from flask import Blueprint, request, jsonify
 
@@ -15,6 +18,26 @@ from utils.diggs_helpers import (
 )
 
 diggs_bp = Blueprint('diggs', __name__, url_prefix='/api/diggs')
+
+MAX_UPLOAD_MB = 60
+UPLOAD_HOURS = 6  # uploads are temporary; other visitors' files must survive a page refresh
+
+
+def _drop_old_uploads(cache_dir):
+    """Removes uploads (XML and database) that are older than UPLOAD_HOURS."""
+    removed, limit = 0, time.time() - UPLOAD_HOURS * 3600
+    for folder, ending in ((os.path.join(cache_dir, "uploads"), ".xml"), (cache_dir, ".db")):
+        for name in os.listdir(folder) if os.path.isdir(folder) else []:
+            path = os.path.join(folder, name)
+            if not (name.startswith("upload_") and name.lower().endswith(ending)):
+                continue
+            try:
+                if os.path.getmtime(path) < limit:
+                    os.remove(path)
+                    removed += 1
+            except OSError:
+                pass
+    return removed
 
 
 def _is_visible_xml_name(name: str) -> bool:
@@ -89,51 +112,9 @@ def diggs_cache_status():
 
 @diggs_bp.route('/clear-uploads', methods=['POST'])
 def diggs_clear_uploads():
-    """Clear all user-uploaded XML files and their SQLite caches. Call on page refresh."""
-    try:
-        base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-        uploads_dir = os.path.join(base_dir, ".diggs_cache", "uploads")
-        cache_dir = os.path.join(base_dir, ".diggs_cache")
-        removed = 0
-        if os.path.isdir(uploads_dir):
-            for f in os.listdir(uploads_dir):
-                if f.lower().endswith(".xml"):
-                    try:
-                        os.remove(os.path.join(uploads_dir, f))
-                        removed += 1
-                    except OSError:
-                        pass
-        # Remove corresponding .db files (upload_*.db)
-        if os.path.isdir(cache_dir):
-            for f in os.listdir(cache_dir):
-                if f.startswith("upload_") and f.endswith(".db"):
-                    try:
-                        os.remove(os.path.join(cache_dir, f))
-                        removed += 1
-                    except OSError:
-                        pass
-        # Invalidate in-memory caches for removed upload DBs
-        try:
-            from utils.diggs_helpers import _diggs_db_memory_cache
-            keys_to_del = [k for k in _diggs_db_memory_cache if k and "upload_" in os.path.basename(k)]
-            for k in keys_to_del:
-                del _diggs_db_memory_cache[k]
-        except Exception:
-            pass
-        try:
-            import diggs_db
-            cache = getattr(diggs_db, "_diggs_cache", {})
-            for k in list(cache.keys()):
-                if k and "upload_" in os.path.basename(k):
-                    del cache[k]
-        except Exception:
-            pass
-        return jsonify({
-            "status": "success",
-            "data": {"removed": removed, "message": "Uploads cleared"},
-        })
-    except Exception as e:
-        return jsonify({"status": "error", "message": str(e)}), 500
+    """Remove old uploads. Recent ones stay, because other visitors may be using them."""
+    base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    return jsonify({"status": "success", "data": {"removed": _drop_old_uploads(os.path.join(base_dir, ".diggs_cache"))}})
 
 
 @diggs_bp.route('/list-xml', methods=['GET'])
@@ -150,12 +131,14 @@ def diggs_list_xml():
             path = os.path.join(base_dir, name)
             if os.path.isfile(path):
                 result.append({"name": name, "source": "preset"})
+        # Only the uploads this browser knows about: other visitors' files are not listed
         uploads_dir = os.path.join(base_dir, ".diggs_cache", "uploads")
+        mine = [os.path.basename(n) for n in request.args.get("mine", "").split("|") if n.startswith("upload_")]
         if os.path.isdir(uploads_dir):
-            for f in sorted(os.listdir(uploads_dir)):
-                if _is_visible_xml_name(f):
+            for f in mine[:20]:
+                if _is_visible_xml_name(f) and os.path.isfile(os.path.join(uploads_dir, f)):
                     display_name = f
-                    m = re.match(r'^upload_\d{8}_\d{6}_(.+)$', f)
+                    m = re.match(r'^upload_\d{8}_\d{6}_[0-9a-f]{12}_(.+)$', f)
                     if m:
                         display_name = m.group(1)
                     result.append({"name": f, "source": "upload", "display_name": display_name})
@@ -176,14 +159,17 @@ def diggs_upload_xml():
         orig = f.filename
         if not orig.lower().endswith(".xml"):
             return jsonify({"status": "error", "message": "File must be .xml"}), 400
+        if (request.content_length or 0) > MAX_UPLOAD_MB * 1024 * 1024:
+            return jsonify({"status": "error", "message": f"The file is too large. The limit is {MAX_UPLOAD_MB} MB."}), 413
         if not _is_visible_xml_name(orig):
             return jsonify({"status": "error", "message": "Hidden/system XML files (e.g., ._*.xml) are not supported."}), 400
         base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
         uploads_dir = os.path.join(base_dir, ".diggs_cache", "uploads")
         os.makedirs(uploads_dir, exist_ok=True)
+        _drop_old_uploads(os.path.join(base_dir, ".diggs_cache"))
         safe_base = re.sub(r"[^\w\-.]", "_", os.path.splitext(orig)[0])[:80]
         ts = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
-        save_name = f"upload_{ts}_{safe_base}.xml"
+        save_name = f"upload_{ts}_{uuid.uuid4().hex[:12]}_{safe_base}.xml"
         xml_path = os.path.abspath(os.path.join(uploads_dir, save_name))
         f.save(xml_path)
         try:
@@ -207,7 +193,18 @@ def diggs_upload_xml():
                 print(f"[DIGGS] Upload lithology: wrote {n} intervals")
         except Exception as e:
             print(f"[DIGGS] Upload lithology (pre): {e}")
-        db = preprocess_diggs_to_db(xml_path, output_path=None, save_json=False)
+        problem = None
+        try:
+            db = preprocess_diggs_to_db(xml_path, output_path=None, save_json=False)
+            if not db.get("locations"):
+                problem = "No borehole or sounding was found. Please choose a DIGGS XML file."
+        except ET.ParseError as e:
+            problem = f"This file is not valid XML ({e}). Please export it again."
+        if problem:
+            for path in (xml_path, sqlite_path):
+                if os.path.exists(path):
+                    os.remove(path)
+            return jsonify({"status": "error", "message": problem}), 400
         _write_db_to_sqlite(db, sqlite_path)
         return jsonify({
             "status": "success",
@@ -352,6 +349,45 @@ def diggs_borehole_from_dataset(borehole_id):
     if db_path:
         hint = "Borehole ID may not match. Ensure selected XML matches the preprocessed SQLite file."
     return jsonify({"status": "error", "message": f"Borehole not found: {borehole_id}. {hint}"}), 404
+
+
+def _open_db(xml_file):
+    """(connection, None) or (None, error response) for the design-tool routes."""
+    xml_path = safe_xml_path(xml_file)
+    conn = load_diggs_db_raw(xml_path)[0] if xml_path else None
+    if conn is None:
+        return None, (jsonify({"status": "error", "message": "This DIGGS file is no longer on the server. Please upload it again."}), 404)
+    return conn, None
+
+
+@diggs_bp.route('/borehole-names', methods=['GET'])
+def diggs_borehole_names():
+    """Boreholes and soundings that have soil layers, for the pick list of the design tools."""
+    conn, error = _open_db(request.args.get("xml_file"))
+    if error:
+        return error
+    have = {str(r[0]).replace("Location_", "") for r in conn.execute("SELECT DISTINCT location_id FROM lithology_intervals")}
+    rows = [{"id": r[0], "name": r[1] or r[0]} for r in conn.execute("SELECT id, name FROM locations ORDER BY name, id") if str(r[0]).replace("Location_", "") in have]
+    return jsonify({"status": "success", "data": {"boreholes": rows}})
+
+
+@diggs_bp.route('/soil-layers', methods=['POST'])
+def diggs_soil_layers():
+    """Soil layers of one borehole in SI units, ready for the design tools."""
+    import diggs_db
+    from diggs_layers import design_layers, pocket_pen
+    data = request.get_json(silent=True) or {}
+    conn, error = _open_db(data.get("xml_file"))
+    if error:
+        return error
+    dataset = diggs_db.get_borehole_dataset_from_db(conn, str(data.get("feature_id") or "").strip(), True)
+    result = None
+    if dataset:
+        pen = pocket_pen(safe_xml_path(data.get("xml_file")), dataset.get("borehole_id") or data.get("feature_id"))
+        result = design_layers(dataset, pen, bool(data.get("use_pocket_pen")))
+    if not result or not result["layers"]:
+        return jsonify({"status": "error", "message": "This borehole has no soil layers in the DIGGS file. Choose another one or type the layers by hand."}), 404
+    return jsonify({"status": "success", "data": result})
 
 
 @diggs_bp.route('/borehole_detail', methods=['POST'])

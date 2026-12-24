@@ -1,8 +1,9 @@
 """
 Cantilever (T-shaped) retaining wall: overturning, sliding, eccentricity, bearing.
 
-Rankine active pressure on the vertical plane through the heel; optional
-surcharge, water behind the wall and Mononobe-Okabe earthquake case.
+Earth pressure on the vertical plane through the heel by Rankine (default), Coulomb,
+Caquot-Kerisel, at-rest, or IBC Table 1610.1; optional surcharge, water behind the
+wall and Mononobe-Okabe earthquake case.
 """
 
 from __future__ import annotations
@@ -16,6 +17,14 @@ from geo_common import GAMMA_W, InputError, Reader, Report
 
 # IBC 2024 §1807.2.3: sliding and overturning, with 0.7 x nominal earthquake load
 IBC_STATIC, IBC_SEISMIC, EQ_FACTOR = 1.5, 1.1, 0.7
+# IBC 2024 Table 1610.1: lateral soil load, psf per foot of depth (active, at-rest), moist soil
+IBC_SOIL = {
+    "GW": (30, 60), "GP": (30, 60), "GM": (40, 60), "GC": (45, 60), "SW": (30, 60), "SP": (30, 60), "SM": (45, 60),
+    "SM-SC": (45, 100), "SC": (60, 100), "ML": (45, 100), "ML-CL": (60, 100), "CL": (60, 100),
+}
+PSF_PER_FT = 0.1570875  # kPa per m
+METHODS = ["Rankine", "Coulomb", "Caquot-Kerisel", "At-rest", "IBC active", "IBC at-rest"]
+LEVEL_ONLY = METHODS[2:]
 SDC_HEIGHT = 1.829  # m (6 ft), §1803.5.12 and §1807.2.2
 
 
@@ -49,6 +58,10 @@ def _read(data: Dict[str, Any]) -> Dict[str, Any]:
         "FSo": r.num("fs_overturning", "Required FS, overturning", "factor", IBC_STATIC, positive=True),
         "FSs": r.num("fs_sliding", "Required FS, sliding", "factor", IBC_STATIC, positive=True),
         "FSb": r.num("fs_bearing", "Required FS, bearing", "factor", 3.0, positive=True),
+        "method": r.choice("pressure_method", "Earth pressure method", METHODS, "Rankine"),
+        "delta": r.num("delta_ratio", "Wall friction δ/φ'", "coef", 2 / 3, lo=0, hi=1),
+        "ocr": r.num("ocr", "Overconsolidation ratio OCR", "coef", 1.0, lo=1, hi=20),
+        "soil": r.choice("soil_class", "Backfill soil class", ["", *IBC_SOIL], ""),
         "rock": r.choice("foundation", "Foundation type", ["soil", "rock"], "soil") == "rock",
     }
     if p["t_bot"] < p["t_top"]:
@@ -92,9 +105,28 @@ def _weights(p: Dict[str, Any]) -> List[Tuple[str, float, float, str]]:
     return w
 
 
-def _lateral(p: Dict[str, Any], ka: float) -> List[Tuple[str, float, float, float]]:
+def coefficient(p: Dict[str, Any], method: str) -> Tuple[float, float]:
+    """(K, slope of the thrust in degrees). Except for Rankine, K is the horizontal part only."""
+    phi = p["phi1"]
+    if method == "Rankine":
+        return gc.rankine_ka(phi, p["alpha"]), p["alpha"]
+    if method in LEVEL_ONLY and p["alpha"] > 0:
+        raise InputError(f"{method} pressure is only available for a level backfill (slope 0). Use Rankine or Coulomb.")
+    if method == "Coulomb":
+        d = phi * p["delta"]
+        return gc.coulomb_ka(phi, d, p["alpha"]) * math.cos(math.radians(d)), 0.0
+    if method == "Caquot-Kerisel":
+        return gc.horizontal_ka(phi, method, p["delta"]), 0.0
+    if method == "At-rest":
+        return gc.at_rest_k0(phi, p["ocr"]), 0.0
+    if not p["soil"]:
+        raise InputError("Choose the backfill soil class to use IBC Table 1610.1.")
+    return IBC_SOIL[p["soil"]][method == "IBC at-rest"] * PSF_PER_FT / p["g1"], 0.0
+
+
+def _lateral(p: Dict[str, Any], ka: float, incl: float) -> List[Tuple[str, float, float, float]]:
     """(name, horizontal kN/m, vertical kN/m, height above base underside m)"""
-    H, a = p["Hp"], math.radians(p["alpha"])
+    H, a = p["Hp"], math.radians(incl)
     out = []
     if p["water"]:
         z1, hw = p["zw"], H - p["zw"]
@@ -179,8 +211,22 @@ def _case(p: Dict[str, Any], weights, lateral, uplift: Tuple[float, float], seis
 
 def analyse(data: Dict[str, Any]) -> Report:
     p = _read(data)
-    ka = gc.rankine_ka(p["phi1"], p["alpha"])
-    weights, lateral = _weights(p), _lateral(p, ka)
+    main = _solve(p, p["method"])
+    others = {}
+    for m in METHODS:
+        try:
+            others[m] = main if m == p["method"] else _solve(p, m)
+        except InputError:
+            continue
+    rep = _report(p, main, others)
+    rep.raw.update(ka=main["ka"], kae=main["kae"], static=main["st"], seismic=main["se"], B=p["B"], Hp=p["Hp"], methods=others)
+    return rep
+
+
+def _solve(p: Dict[str, Any], method: str) -> Dict[str, Any]:
+    """Static and earthquake results with one earth pressure method."""
+    ka, incl = coefficient(p, method)
+    weights, lateral = _weights(p), _lateral(p, ka, incl)
     if p["water"]:
         # Linear uplift: full head under the heel, zero at the toe
         hw = p["Hp"] - p["zw"]
@@ -202,7 +248,7 @@ def analyse(data: Dict[str, Any]) -> Report:
         g = p["g1"]
         if p["water"]:
             g = (p["g1"] * p["zw"] + p["gs1"] * (p["Hp"] - p["zw"])) / p["Hp"]
-        dP = EQ_FACTOR * max(0.0, 0.5 * g * p["Hp"] ** 2 * (kae * (1 - p["kv"]) - ka))
+        dP = EQ_FACTOR * max(0.0, 0.5 * g * p["Hp"] ** 2 * (kae * (1 - p["kv"]) - gc.rankine_ka(p["phi1"], p["alpha"])))
         lat = list(lateral)
         lat.append(("0.7 × seismic increment ΔPae", dP * math.cos(a), dP * math.sin(a), 0.6 * p["Hp"]))
         if p["inertia"]:
@@ -210,9 +256,7 @@ def analyse(data: Dict[str, Any]) -> Report:
             lat.append(("0.7 × inertia of wall and heel soil", EQ_FACTOR * p["kh"] * W, 0.0, _centroid_height(p, weights)))
         se = _case(p, weights, lat, uplift, True)
         se["lateral"] = lat
-    rep = _report(p, ka, kae, weights, lateral, uplift, st, se)
-    rep.raw.update(ka=ka, kae=kae, static=st, seismic=se, B=p["B"], Hp=p["Hp"])
-    return rep
+    return dict(ka=ka, incl=incl, kae=kae, weights=weights, lateral=lateral, uplift=uplift, st=st, se=se)
 
 
 def _centroid_height(p: Dict[str, Any], weights) -> float:
@@ -228,7 +272,46 @@ def _centroid_height(p: Dict[str, Any], weights) -> float:
     return sum(w[1] * y[w[0]] for w in weights) / sum(w[1] for w in weights)
 
 
-def _report(p, ka, kae, weights, lateral, uplift, st, se) -> Report:
+def _compare(rep: Report, p, others, limit: float) -> None:
+    us = p["units"]
+    rows, bars = [], []
+    for m, r in others.items():
+        s, e = r["st"], r["se"]
+        ok = s["FSo"] >= p["FSo"] - 5e-4 and s["FSs"] >= p["FSs"] - 5e-4 and abs(s["e"]) <= limit + 1e-9 and s["FSb"] >= p["FSb"] - 5e-4
+        if e:
+            ok = ok and e["FSo"] >= IBC_SEISMIC - 5e-4 and e["FSs"] >= IBC_SEISMIC - 5e-4 and abs(e["e"]) <= p["B"] / 2 and e["FSb"] >= 0.75 * p["FSb"] - 5e-4
+        rows.append([m, r["ka"] * math.cos(math.radians(r["incl"])), s["Ph"], s["FSo"], s["FSs"], s["FSb"], s["e"],
+                     "OK" if ok else "NG", "Chosen" if m == p["method"] else ""])
+        bars.append((m, s["Ph"], min(s["FSs"], 99.0)))
+    rep.table("Result with each earth pressure method",
+              [("Method", "text"), ("K (horizontal)", "coef"), ("Horizontal thrust", "force_m"), ("Overturning FS", "factor"), ("Sliding FS", "factor"),
+               ("Bearing FS", "factor"), ("e", "length"), ("Result", "text"), ("Note", "text")], rows,
+              note=f"Same wall, static values. The checks above use the row marked Chosen. Coulomb and Caquot-Kerisel use wall friction δ/φ' = {p['delta']:.2f}; "
+                   "the upward friction on the wall is not counted (safe side).")
+    fig, ax = gc.new_figure(10.5, 0.55 * len(bars) + 1.5, 2)
+    y = list(range(len(bars)))[::-1]
+    for a, vals, title, fmt in ((ax[0], [gc.from_si(b[1], "force_m", us) for b in bars], f"Horizontal thrust ({gc.unit_label('force_m', us)})", "{:.1f}"),
+                                (ax[1], [b[2] for b in bars], "Sliding FS", "{:.2f}")):
+        a.barh(y, vals, height=0.55, color=[gc.C_WATER if b[0] == p["method"] else "#9dc8f7" for b in bars])
+        for yi, v in zip(y, vals):
+            a.text(v, yi, " " + fmt.format(v), va="center", fontsize=9)
+        a.set_yticks(y)
+        a.set_yticklabels([b[0] + (" (chosen)" if b[0] == p["method"] else "") for b in bars] if a is ax[0] else [""] * len(bars))
+        a.tick_params(axis="y", length=0)
+        a.set_xlim(0, 1.18 * max(vals + [p["FSs"] if a is ax[1] else 0]))
+        a.set_title(title, fontsize=10.5, loc="left", fontweight="bold")
+        a.grid(axis="x", color=gc.GRID, lw=0.8)
+        a.set_axisbelow(True)
+    ax[1].axvline(p["FSs"], color=gc.C_WARN, lw=1.6, ls=(0, (4, 3)))
+    ax[1].text(p["FSs"], len(bars) - 0.52, f" required {p['FSs']:g}", fontsize=8.5, va="bottom", color=gc.INK)
+    ax[1].set_ylim(-0.6, len(bars) - 0.1)
+    ax[0].set_ylim(-0.6, len(bars) - 0.1)
+    fig.tight_layout()
+    rep.figure("Result by earth pressure method", fig)
+
+
+def _report(p, main, others) -> Report:
+    ka, incl, kae, weights, lateral, uplift, st, se = (main[k] for k in ("ka", "incl", "kae", "weights", "lateral", "uplift", "st", "se"))
     rep = Report("retaining-wall", "Cantilever Retaining Wall Stability", p["units"])
     lim = p["B"] / (4 if p["rock"] else 6)
     lim_txt = "B/4 on rock" if p["rock"] else "B/6 on soil"
@@ -238,6 +321,13 @@ def _report(p, ka, kae, weights, lateral, uplift, st, se) -> Report:
     p["FSs"] = rep.at_least("Sliding FS", p["FSs"], IBC_STATIC, code)
     rep.rule("Sliding and overturning", "FS ≥ 1.5; ASCE 7 load combinations do not apply", code, True)
     rep.rule("Sliding and overturning with earthquake", "FS ≥ 1.1 with 0.7 × earthquake load and 1.0 × other loads", code, True)
+    rep.rule("Lateral soil load", "Active pressure if the wall can move at the top, at-rest pressure if it cannot. For structures below grade, Table 1610.1 is the minimum unless a geotechnical investigation gives other values",
+             "IBC 2024 §1610.1", True)
+    if p["soil"] and p["alpha"] == 0 and p["method"] not in ("IBC active", "IBC at-rest"):
+        need, have = IBC_SOIL[p["soil"]][p["method"] == "At-rest"] * PSF_PER_FT, ka * p["g1"]
+        if have < need - 1e-6:
+            rep.warnings.append(f"{p['method']} gives {gc.show_text(have, 'gamma', p['units'])} of lateral load per unit depth, less than {gc.show_text(need, 'gamma', p['units'])} in IBC 2024 Table 1610.1 for {p['soil']}. "
+                                "For a structure below grade, use the table unless a geotechnical investigation supports the lower value.")
     rep.rule("Eccentricity", f"Resultant within {lim_txt}", "USACE EM 1110-2-2502; UFC 3-220-20 (2025)", False)
     rep.rule("Bearing capacity", "FS 3 (UFC: 2.5 to 3)", "UFC 3-220-20 (2025) §4-5.1.4; USACE EM 1110-2-2502", False)
     if se:
@@ -258,7 +348,7 @@ def _report(p, ka, kae, weights, lateral, uplift, st, se) -> Report:
         rep.check("Seismic bearing capacity, FS", se["FSb"], 0.75 * p["FSb"], detail="Required = 75% of the static value")
 
     rep.value("Base width B", p["B"], "length")
-    rep.value("Active coefficient Ka", ka, "coef", "Rankine, on the vertical plane at the heel")
+    rep.value("Earth pressure coefficient K", ka, "coef", f"{p['method']}, on the vertical plane at the heel")
     if kae is not None:
         rep.value("Seismic coefficient Kae", kae, "coef", "Mononobe-Okabe")
     rep.value("Horizontal thrust", st["Ph"], "force_m")
@@ -267,7 +357,7 @@ def _report(p, ka, kae, weights, lateral, uplift, st, se) -> Report:
     rep.value("Base pressure at heel", st["qheel"], "stress")
     rep.value("Ultimate bearing capacity qu", st["b_qu"], "stress")
     # Stem design actions, unfactored: pressure on the stem only (above the base slab)
-    H, a = p["H"], math.radians(p["alpha"])
+    H, a = p["H"], math.radians(incl)
     if p["water"]:
         z = min(p["zw"], H)
         h = H - z
@@ -296,6 +386,10 @@ def _report(p, ka, kae, weights, lateral, uplift, st, se) -> Report:
     if p["water"]:
         rep.input("Water depth from top of wall", p["zw"], "length")
         rep.input("Backfill saturated unit weight", p["gs1"], "gamma")
+    rep.input("Earth pressure method", p["method"], "text")
+    rep.input("Wall friction δ/φ' (Coulomb, Caquot-Kerisel)", p["delta"], "factor")
+    if p["soil"]:
+        rep.input("Backfill soil class (IBC Table 1610.1)", p["soil"], "text")
 
     rep.table("Vertical loads and resisting moment about the toe",
               [("Part", "text"), ("Weight", "force_m"), ("Arm", "length"), ("Moment", "moment_m")],
@@ -333,13 +427,14 @@ def _report(p, ka, kae, weights, lateral, uplift, st, se) -> Report:
         rep.notes.append("Water uplift is assumed to fall linearly from the heel to zero at the toe.")
     if p["q"] > 0:
         rep.notes.append("The surcharge pushes on the wall but is not counted as a stabilising weight. Cases with and without it were checked, and the earthquake case includes it.")
-    rep.refs += ["ibc-retaining-wall", "rankine", "wall-stability", "wall-bearing"]
+    rep.refs += ["ibc-retaining-wall", "ibc-lateral-load", "earth-pressure-methods", "rankine", "coulomb", "caquot-kerisel", "at-rest", "wall-stability", "wall-bearing"]
     if p["q"] > 0:
         rep.refs.append("surcharge")
     if se:
         rep.refs.append("seismic-mo")
     rep.figure("Wall section, loads and base pressure", _draw(p, ka, lateral, st),
                "Orange: active side. Green: base pressure. Blue: water.")
+    _compare(rep, p, others, lim)
     return rep
 
 

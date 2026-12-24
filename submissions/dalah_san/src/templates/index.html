@@ -15,7 +15,7 @@
     <!-- Leaflet CSS (local, to satisfy strict CSP that blocks external CDNs) -->
     <link rel="stylesheet" href="{{ url_for('static', filename='vendor/leaflet/leaflet.css') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}?v=4">
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/design_tools.css') }}?v=1">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/design_tools.css') }}?v=2">
 </head>
 <body>
 
@@ -51,9 +51,6 @@
                         <img src="{{ url_for('static', filename='images/Diggs.png') }}" alt="DIGGS" />
                     </a>
                 </div>
-            </div>
-            <div class="user-info">
-                <a href="https://www.kaleighyost.com/" class="sidebar-sponsor-link" target="_blank" rel="noopener noreferrer">Y☆st Research Group</a>
             </div>
         </nav>
         <div id="sidebar-click-layer" aria-hidden="true"></div>
@@ -553,7 +550,7 @@
     </div>
 
     <!-- Drilling data sources (tabs) -->
-    <div class="card" style="margin-top: 20px; margin-bottom: 20px;">
+    <div class="card" id="diggs-source-liquefaction" style="margin-top: 20px; margin-bottom: 20px;">
         <div class="section-header" style="justify-content: space-between;">
             <div style="display:flex; align-items:center; gap:10px;">
                 <i class="material-icons">dataset</i>
@@ -924,13 +921,13 @@
         </div>
 
         <!-- Import from DIGGS Map (stratigraphy: soil type, unit weight) -->
-        <div class="card" style="margin-bottom: 20px;">
+        <div class="card" id="diggs-source-excavation" style="margin-bottom: 20px;">
             <div class="section-header">
                 <i class="material-icons">map</i>
                 Import from DIGGS Map
             </div>
             <div style="font-size: 13px; color: var(--text-secondary); line-height: 1.5; margin-bottom: 12px;">
-                Load boreholes from DIGGS XML and click a point to import soil type and unit weight into the table above. Use the same workflow as the Liquefaction page.
+                Load boreholes from DIGGS XML and click a point to fill the soil table. You can still change every value by hand.
             </div>
             <div id="diggs-xml-bar-excavation" style="margin-bottom: 12px; display: flex; flex-wrap: wrap; gap: 12px; align-items: center;">
                 <div class="form-group" style="margin: 0; min-width: 200px;">
@@ -1080,6 +1077,13 @@
                                     Formulas and sources are in the Knowledge Base.
                                 </div>
                                 <div style="display: flex; align-items: center; gap: 10px;">
+                                    <label for="diaphragm-d1" style="margin: 0; white-space: nowrap; min-width: 250px;">Top Support Depth (blank = not given) =</label>
+                                    <div style="display: flex; align-items: center; gap: 5px; flex: 1;">
+                                        <input type="number" id="diaphragm-d1" value="" step="0.1" style="flex: 1;">
+                                        <span class="diaphragm-unit-length">(m)</span>
+                                    </div>
+                                </div>
+                                <div style="display: flex; align-items: center; gap: 10px;">
                                     <label style="margin: 0; white-space: nowrap; min-width: 250px;">Deepest Support Depth: D<sub>s</sub> =</label>
                                     <div style="display: flex; align-items: center; gap: 5px; flex: 1;">
                                         <input type="number" id="diaphragm-ds" value="10.5" step="0.1" style="flex: 1;">
@@ -1156,14 +1160,16 @@
                             <select id="diaphragm-ka-method" style="flex: 1;">
                                 <option value="Rankine" selected>Rankine</option>
                                 <option value="Coulomb">Coulomb</option>
+                                <option value="Caquot-Kerisel">Caquot-Kerisel (log spiral)</option>
+                                <option value="At-rest">At-rest K0 (wall cannot move)</option>
                             </select>
                         </div>
                         <div style="display: flex; align-items: center; gap: 10px;">
                             <label style="margin: 0; white-space: nowrap; min-width: 250px;">Passive Earth Pressure Coefficient K<sub>p</sub> Calculation Method:</label>
                             <select id="diaphragm-kp-method" style="flex: 1;">
                                 <option value="Rankine">Rankine</option>
-                                <option value="Coulomb">Coulomb</option>
-                                <option value="Caquot-Kerisel" selected>Caquot-Kerisel</option>
+                                <option value="Coulomb">Coulomb (too high above δ/φ' 0.4)</option>
+                                <option value="Caquot-Kerisel" selected>Caquot-Kerisel (log spiral)</option>
                             </select>
                         </div>
                         <div style="display: flex; align-items: center; gap: 10px;">
@@ -1185,6 +1191,14 @@
                                 <option value="2/3">2/3</option>
                                 <option value="1">1</option>
                             </select>
+                        </div>
+                        <div style="display: flex; align-items: center; gap: 10px;">
+                            <label for="diaphragm-ocr" style="margin: 0; white-space: nowrap; min-width: 250px;">At-rest, sand: overconsolidation ratio OCR =</label>
+                            <input type="number" id="diaphragm-ocr" value="1" step="0.1" style="flex: 1;">
+                        </div>
+                        <div style="display: flex; align-items: center; gap: 10px;">
+                            <label for="diaphragm-k0-clay" style="margin: 0; white-space: nowrap; min-width: 250px;">At-rest, clay: K<sub>0</sub> =</label>
+                            <input type="number" id="diaphragm-k0-clay" value="0.6" step="0.05" style="flex: 1;">
                         </div>
                         <div style="display: flex; align-items: center; gap: 10px;">
                             <label style="margin: 0; white-space: nowrap; min-width: 250px;">Wall/Soil Adhesion (Drained): c<sub>w</sub>/c' =</label>
@@ -1384,7 +1398,7 @@
                 </div>
 
                 <!-- Import from DIGGS Map (stratigraphy: soil type, unit weight) -->
-                <div style="margin-bottom: 20px; padding: 16px; background: rgba(0, 217, 255, 0.03); border: 1px solid rgba(0, 217, 255, 0.35); border-radius: 8px;">
+                <div id="diggs-source-diaphragm" style="margin-bottom: 20px; padding: 16px; background: rgba(0, 217, 255, 0.03); border: 1px solid rgba(0, 217, 255, 0.35); border-radius: 8px;">
                     <div class="section-header" style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px;">
                         <div style="display: flex; align-items: center; gap: 8px;">
                             <i class="material-icons">map</i>
@@ -1395,7 +1409,7 @@
                         </button>
                     </div>
                     <div style="font-size: 13px; color: var(--text-secondary); line-height: 1.5; margin-bottom: 12px;">
-                        Load boreholes from DIGGS XML and click a point to import soil type and unit weight into the table above.
+                        Load boreholes from DIGGS XML and click a point to fill the soil table. You can still change every value by hand.
                     </div>
                     <div id="diggs-xml-bar-diaphragm" style="margin-bottom: 12px; display: flex; flex-wrap: wrap; gap: 12px; align-items: center;">
                         <div class="form-group" style="margin: 0; min-width: 200px;">
@@ -1528,14 +1542,15 @@
                             <select id="cantilever-ka-method" style="flex: 1;">
                                 <option value="Rankine" selected>Rankine</option>
                                 <option value="Coulomb">Coulomb</option>
+                                <option value="Caquot-Kerisel">Caquot-Kerisel (log spiral)</option>
                             </select>
                         </div>
                         <div style="display: flex; align-items: center; gap: 10px;">
                             <label style="margin: 0; white-space: nowrap; min-width: 250px;">Passive Earth Pressure Coefficient K<sub>p</sub> Calculation Method:</label>
                             <select id="cantilever-kp-method" style="flex: 1;">
                                 <option value="Rankine">Rankine</option>
-                                <option value="Coulomb">Coulomb</option>
-                                <option value="Caquot-Kerisel" selected>Caquot-Kerisel</option>
+                                <option value="Coulomb">Coulomb (too high above δ/φ' 0.4)</option>
+                                <option value="Caquot-Kerisel" selected>Caquot-Kerisel (log spiral)</option>
                             </select>
                         </div>
                         <div style="display: flex; align-items: center; gap: 10px;">
@@ -1904,8 +1919,9 @@
                 </table>
             </div>
 
+            <div id="diggs-source-shallow">
             <div style="margin-top: 14px; margin-bottom: 8px; font-size: 12px; color: var(--text-secondary); line-height: 1.5;">
-                Load boreholes from DIGGS XML and click/select a borehole to import soil layers into the table above.
+                Load boreholes from DIGGS XML and click/select a borehole to fill the soil table. You can still change every value by hand.
             </div>
             <div id="diggs-xml-bar-shallow" style="margin-bottom: 12px; display: flex; flex-wrap: wrap; gap: 12px; align-items: center;">
                 <div class="form-group" style="margin: 0; min-width: 220px; flex: 1;">
@@ -1949,6 +1965,7 @@
             </div>
             <div id="diggs-map-container-shallow" style="height: 450px; min-height: 450px; width: 100%; border: 1px solid rgba(0, 217, 255, 0.35); border-radius: 8px; position: relative; background-color: var(--card-bg); box-sizing: border-box;">
                 <p class="diggs-map-placeholder" style="margin: 0; position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: var(--text-secondary); font-size: 14px; pointer-events: none;">Click "Load DIGGS map" to show map</p>
+            </div>
             </div>
         </div>
 
@@ -2060,8 +2077,9 @@ window.addEventListener('unhandledrejection', function(e) {
             }, 100);
         });
     </script>
-    <script src="{{ url_for('static', filename='js/script.js') }}?v=2" defer></script>
-    <script src="{{ url_for('static', filename='js/design_tools.js') }}?v=1" defer></script>
+    <script src="{{ url_for('static', filename='js/script.js') }}?v=3" defer></script>
+    <script src="{{ url_for('static', filename='js/design_tools.js') }}?v=2" defer></script>
+    <script src="{{ url_for('static', filename='js/diggs_input.js') }}?v=1" defer></script>
 <div id="infoPanel" class="floating-panel">
     <div class="panel-header">
         <span>Calculation points illustration</span>

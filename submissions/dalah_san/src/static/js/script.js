@@ -945,14 +945,7 @@ document.addEventListener("DOMContentLoaded", function() {
             fetchDiggsBoreholesForShallow({ zoomToResults: true });
         });
     }
-    // Clear user uploads on refresh, then populate XML dropdowns (preset only)
-    fetch('/api/diggs/clear-uploads', { method: 'POST' })
-        .then(function() {
-            if (typeof populateDiggsXmlDropdowns === 'function') populateDiggsXmlDropdowns();
-        })
-        .catch(function() {
-            if (typeof populateDiggsXmlDropdowns === 'function') populateDiggsXmlDropdowns();
-        });
+    if (typeof populateDiggsXmlDropdowns === 'function') populateDiggsXmlDropdowns();
     const uploadLiq = document.getElementById('diggs-xml-upload-liquefaction');
     if (uploadLiq) {
         uploadLiq.addEventListener('change', function() {
@@ -1426,7 +1419,7 @@ window.changeTab = function changeTab(name) {
                     }
                     
                     //  DIGGS： 2 ，
-                    if (!diggsAutoLoaded && diggsMap) {
+                    if (!diggsAutoLoaded && diggsMap && diggsMapContainer.offsetHeight > 0) {
                         const diggsLoadTimer = setTimeout(() => {
                             const stillOnLiquefaction = document.getElementById('liquefaction-page') &&
                                 (document.getElementById('liquefaction-page').style.display !== 'none');
@@ -7116,215 +7109,7 @@ async function importDiggsCptFromPopup(featureId, boreholeName) {
 }
 window.importDiggsCptFromPopup = importDiggsCptFromPopup;
 
-//  popup  Deep Excavation Stratigraphic table（depth, soil type, unit weight）
-async function importDiggsStratigraphyFromPopup(featureId, boreholeName) {
-    if (!featureId) {
-        setDiggsStatus('No borehole ID.', 'warning');
-        return;
-    }
-    // Use excavation XML select when on Deep Excavation, else Liquefaction
-    const xmlSelectExc = document.getElementById('diggs-xml-select-excavation');
-    const xmlSelectLiq = document.getElementById('diggs-xml-select');
-    const xmlSelect = xmlSelectExc || xmlSelectLiq;
-    const xmlFile = xmlSelect ? (xmlSelect.value || 'DIGGS_Student_Hackathon_large.XML') : 'DIGGS_Student_Hackathon_large.XML';
-    
-    if (typeof window.changeTab === 'function') {
-        window.changeTab('Deep Excavation');
-    }
-    await new Promise(function(resolve) {
-        if (typeof requestAnimationFrame !== 'undefined') {
-            requestAnimationFrame(function() {
-                requestAnimationFrame(function() {
-                    setTimeout(resolve, 250);
-                });
-            });
-        } else {
-            setTimeout(resolve, 300);
-        }
-    });
-    // Ensure Uplift/Sand Boil tab is active (stratigraphic table lives there)
-    if (typeof switchExcavationTab === 'function') {
-        switchExcavationTab('uplift-sand-boil');
-        await new Promise(r => setTimeout(r, 150));
-    }
-    
-    setDiggsStatus('Importing stratigraphy…', 'info');
-    try {
-        const detail = await fetchDiggsBoreholeDetail(featureId, xmlFile);
-        if (!detail) {
-            setDiggsStatus('Could not load borehole detail.', 'warning');
-            return;
-        }
-        const lithRows = detail.lithology_rows_for_import || detail.lithology_uscs || [];
-        if (!lithRows.length) {
-            setDiggsStatus('This borehole has no lithology data.', 'warning');
-            return;
-        }
-        // Cohesive (U): CL, CH, ML, MH, OL, OH, SC; Granular (D): others
-        const COHESIVE = new Set(['CL','CH','ML','MH','OL','OH','SC']);
-        const FT_TO_M = 0.3048;
-        const TF_M3_TO_KN_M3 = 9.80665;
-        const KN_M3_TO_PCF = 6.36588;
-        const TYPICAL_GAMMA = { CL: 1.9, CH: 1.8, ML: 1.85, MH: 1.75, SM: 1.9, SC: 1.95, SP: 1.7, SW: 1.8, GP: 1.75, GW: 1.85, GM: 1.9, GC: 1.95, SF: 1.85, TOPSOIL: 1.7 };
-        const unitRadio = document.querySelector('input[name="excavation-unit-system"]:checked');
-        const unitSystem = unitRadio ? unitRadio.value : 'metric';
-        const layers = lithRows.map(lit => {
-            const to = parseFloat(lit.to ?? lit.depth_to ?? 0);
-            const from = parseFloat(lit.from ?? lit.depth_from ?? 0);
-            const code = (lit.soil_class || lit.legend_code || lit.legendCode || lit.classification_name || lit.classificationName || '').toString().trim().toUpperCase().split(/[\s-]/)[0] || 'SM';
-            const codeBase = code.replace(/[^A-Z]/g, '');
-            const gammaTfM3 = lit.unit_weight != null ? parseFloat(lit.unit_weight) : (TYPICAL_GAMMA[codeBase] || TYPICAL_GAMMA[code] || 1.9);
-            const type = COHESIVE.has(codeBase) || COHESIVE.has(code) ? 'U' : 'D';
-            const depth = unitSystem === 'imperial' ? to : (to * FT_TO_M);
-            const gamma = unitSystem === 'imperial'
-                ? (gammaTfM3 * TF_M3_TO_KN_M3 * KN_M3_TO_PCF)
-                : (gammaTfM3 * TF_M3_TO_KN_M3);
-            return {
-                code: codeBase || code || 'SM',
-                type,
-                depth,
-                gamma: isFinite(gamma) ? gamma : (unitSystem === 'imperial' ? 120 : 18.5)
-            };
-        }).filter(l => l.depth > 0);
-        if (layers.length === 0) {
-            setDiggsStatus('No valid lithology intervals to import.', 'warning');
-            return;
-        }
-        const filled = fillStratigraphicTableFromLayers(layers);
-        if (filled) {
-            setDiggsStatus(`Imported ${layers.length} layer(s) to Deep Excavation from ${boreholeName || featureId}.`, 'success');
-            const stratCard = document.querySelector('#uplift-sand-boil-tab') || document.getElementById('stratigraphic-table');
-            if (stratCard) stratCard.scrollIntoView({ behavior: 'smooth', block: 'start' });
-        } else {
-            setDiggsStatus('Stratigraphic table not found. Ensure you are on the Uplift/Sand Boil tab.', 'warning');
-        }
-    } catch (err) {
-        console.error('[DIGGS] importDiggsStratigraphyFromPopup failed:', err);
-        setDiggsStatus('Import failed: ' + (err?.message || String(err)), 'error');
-    }
-}
-window.importDiggsStratigraphyFromPopup = importDiggsStratigraphyFromPopup;
-
-//  popup  Supported Diaphragm Stratigraphic table（depth, soil type, unit weight）
-async function importDiggsStratigraphyToDiaphragmFromPopup(featureId, boreholeName) {
-    if (!featureId) {
-        const statusEl = document.getElementById('diggs-status-diaphragm');
-        if (statusEl) {
-            statusEl.style.display = 'block';
-            statusEl.textContent = 'No borehole ID.';
-            statusEl.style.background = 'rgba(255, 152, 0, 0.1)';
-            statusEl.style.border = '1px solid rgba(255, 152, 0, 0.3)';
-        }
-        return;
-    }
-    const xmlSelect = document.getElementById('diggs-xml-select-diaphragm') || document.getElementById('diggs-xml-select-excavation');
-    const xmlFile = xmlSelect ? (xmlSelect.value || 'DIGGS_Student_Hackathon_large.XML') : 'DIGGS_Student_Hackathon_large.XML';
-
-    if (typeof window.changeTab === 'function') {
-        window.changeTab('Deep Excavation');
-    }
-    await new Promise(function(resolve) {
-        if (typeof requestAnimationFrame !== 'undefined') {
-            requestAnimationFrame(function() {
-                requestAnimationFrame(function() {
-                    setTimeout(resolve, 250);
-                });
-            });
-        } else {
-            setTimeout(resolve, 300);
-        }
-    });
-    if (typeof switchExcavationTab === 'function') {
-        switchExcavationTab('supported-diaphragm-wall');
-        await new Promise(r => setTimeout(r, 150));
-    }
-
-    const statusEl = document.getElementById('diggs-status-diaphragm');
-    const setStatus = function(msg, type) {
-        if (!statusEl) return;
-        statusEl.style.display = 'block';
-        statusEl.textContent = msg;
-        if (type === 'success') {
-            statusEl.style.background = 'rgba(255, 193, 7, 0.1)';
-            statusEl.style.border = '1px solid rgba(255, 193, 7, 0.3)';
-        } else if (type === 'error') {
-            statusEl.style.background = 'rgba(200, 0, 0, 0.08)';
-            statusEl.style.border = '1px solid rgba(200, 0, 0, 0.3)';
-        } else {
-            statusEl.style.background = 'rgba(0, 217, 255, 0.08)';
-            statusEl.style.border = '1px solid rgba(0, 217, 255, 0.25)';
-        }
-    };
-
-    setStatus('Importing stratigraphy…', 'info');
-    try {
-        const detail = await fetchDiggsBoreholeDetail(featureId, xmlFile);
-        if (!detail) {
-            setStatus('Could not load borehole detail.', 'error');
-            return;
-        }
-        const lithRows = detail.lithology_rows_for_import || detail.lithology_uscs || [];
-        if (!lithRows.length) {
-            setStatus('This borehole has no lithology data.', 'error');
-            return;
-        }
-        const COHESIVE = new Set(['CL', 'CH', 'ML', 'MH', 'OL', 'OH', 'SC']);
-        const FT_TO_M = 0.3048;
-        const TF_M3_TO_KN_M3 = 9.80665;
-        const KN_M3_TO_PCF = 6.36588;
-        const TYPICAL_GAMMA = { CL: 1.9, CH: 1.8, ML: 1.85, MH: 1.75, SM: 1.9, SC: 1.95, SP: 1.7, SW: 1.8, GP: 1.75, GW: 1.85, GM: 1.9, GC: 1.95, SF: 1.85, TOPSOIL: 1.7 };
-        const unitRadio = document.querySelector('input[name="diaphragm-unit-system"]:checked');
-        const unitSystem = unitRadio ? unitRadio.value : 'metric';
-        const pickNum = function(...vals) {
-            for (const v of vals) {
-                const n = parseFloat(v);
-                if (Number.isFinite(n)) return n;
-            }
-            return null;
-        };
-
-        const layers = lithRows.map(lit => {
-            const to = parseFloat(lit.to ?? lit.depth_to ?? 0);
-            const code = (lit.soil_class || lit.legend_code || lit.legendCode || lit.classification_name || lit.classificationName || '').toString().trim().toUpperCase().split(/[\s-]/)[0] || 'SM';
-            const codeBase = code.replace(/[^A-Z]/g, '');
-            const gammaTfM3 = lit.unit_weight != null ? parseFloat(lit.unit_weight) : (TYPICAL_GAMMA[codeBase] || TYPICAL_GAMMA[code] || 1.9);
-            const type = COHESIVE.has(codeBase) || COHESIVE.has(code) ? 'U' : 'D';
-            const depth = unitSystem === 'imperial' ? to : (to * FT_TO_M);
-            const gamma = unitSystem === 'imperial'
-                ? (gammaTfM3 * TF_M3_TO_KN_M3 * KN_M3_TO_PCF)
-                : (gammaTfM3 * TF_M3_TO_KN_M3);
-            const cVal = pickNum(lit.cohesion, lit.c, lit.c_prime, lit.cPrime, lit.effective_cohesion);
-            const phiVal = pickNum(lit.friction_angle, lit.frictionAngle, lit.phi, lit.phi_prime, lit.phiPrime);
-            const suVal = pickNum(lit.undrained_shear_strength, lit.undrainedShearStrength, lit.su, lit.s_u);
-            return {
-                code: codeBase || code || 'SM',
-                type,
-                depth,
-                gamma: isFinite(gamma) ? gamma : (unitSystem === 'imperial' ? 120 : 18.5),
-                c: cVal != null ? cVal : '',
-                phi: phiVal != null ? phiVal : '',
-                su: suVal != null ? suVal : ''
-            };
-        }).filter(l => l.depth > 0);
-
-        if (layers.length === 0) {
-            setStatus('No valid lithology intervals to import.', 'error');
-            return;
-        }
-        const filled = fillDiaphragmStratigraphicTableFromLayers(layers);
-        if (filled) {
-            setStatus(`Imported ${layers.length} layer(s) to Supported Diaphragm from ${boreholeName || featureId}.`, 'success');
-            const table = document.getElementById('diaphragm-stratigraphic-table');
-            if (table) table.scrollIntoView({ behavior: 'smooth', block: 'start' });
-        } else {
-            setStatus('Diaphragm stratigraphic table not found.', 'error');
-        }
-    } catch (err) {
-        console.error('[DIGGS] importDiggsStratigraphyToDiaphragmFromPopup failed:', err);
-        setStatus('Import failed: ' + (err?.message || String(err)), 'error');
-    }
-}
-window.importDiggsStratigraphyToDiaphragmFromPopup = importDiggsStratigraphyToDiaphragmFromPopup;
+// DIGGS -> soil tables: see static/js/diggs_input.js
 
 function fillShallowFoundationLayersFromImported(layers) {
     const tbody = document.getElementById('sf-layers-body');
@@ -7345,123 +7130,6 @@ function fillShallowFoundationLayersFromImported(layers) {
     });
     return true;
 }
-
-async function importDiggsStratigraphyToShallowFromPopup(featureId, boreholeName) {
-    if (!featureId) return;
-    const xmlSelect = document.getElementById('diggs-xml-select-shallow') || document.getElementById('diggs-xml-select');
-    const xmlFile = xmlSelect ? (xmlSelect.value || 'DIGGS_Student_Hackathon_large.XML') : 'DIGGS_Student_Hackathon_large.XML';
-    const statusEl = document.getElementById('diggs-status-shallow');
-    const setStatus = function(msg, type) {
-        if (!statusEl) return;
-        statusEl.style.display = 'block';
-        statusEl.textContent = msg;
-        if (type === 'success') {
-            statusEl.style.background = 'rgba(255, 193, 7, 0.1)';
-            statusEl.style.border = '1px solid rgba(255, 193, 7, 0.3)';
-        } else if (type === 'error') {
-            statusEl.style.background = 'rgba(200, 0, 0, 0.08)';
-            statusEl.style.border = '1px solid rgba(200, 0, 0, 0.3)';
-        } else {
-            statusEl.style.background = 'rgba(0, 217, 255, 0.08)';
-            statusEl.style.border = '1px solid rgba(0, 217, 255, 0.25)';
-        }
-    };
-
-    if (typeof window.changeTab === 'function') {
-        window.changeTab('Shallow Foundation');
-    }
-    await new Promise(function(resolve) {
-        if (typeof requestAnimationFrame !== 'undefined') {
-            requestAnimationFrame(function() {
-                requestAnimationFrame(function() {
-                    setTimeout(resolve, 250);
-                });
-            });
-        } else {
-            setTimeout(resolve, 300);
-        }
-    });
-
-    setStatus('Importing stratigraphy…', 'info');
-    try {
-        const detail = await fetchDiggsBoreholeDetail(featureId, xmlFile);
-        if (!detail) {
-            setStatus('Could not load borehole detail.', 'error');
-            return;
-        }
-        const lithRows = detail.lithology_rows_for_import || detail.lithology_uscs || [];
-        if (!lithRows.length) {
-            setStatus('This borehole has no lithology data.', 'error');
-            return;
-        }
-
-        const COHESIVE = new Set(['CL', 'CH', 'ML', 'MH', 'OL', 'OH', 'SC']);
-        const FT_TO_M = 0.3048;
-        const TF_TO_KN = 9.80665;
-        const TFM3_TO_PCF = 1.0 / 0.01601846337396014;
-        const TFM2_TO_KSF = 1.0 / 4.88242763638305;
-        const unitSystem = ((document.querySelector('input[name="sf-unit-system"]:checked') || {}).value || 'metric').toLowerCase();
-        const isMetric = unitSystem === 'metric';
-        const pickNum = function(...vals) {
-            for (const v of vals) {
-                const n = parseFloat(v);
-                if (Number.isFinite(n)) return n;
-            }
-            return null;
-        };
-        const phiDefaultBySoil = { CL: 0, CH: 0, ML: 28, MH: 28, SM: 32, SC: 30, SP: 33, SW: 35, GP: 34, GW: 36, GM: 30, GC: 30, SF: 30 };
-        const typicalGamma = { CL: 1.9, CH: 1.8, ML: 1.85, MH: 1.75, SM: 1.9, SC: 1.95, SP: 1.7, SW: 1.8, GP: 1.75, GW: 1.85, GM: 1.9, GC: 1.95, SF: 1.85, TOPSOIL: 1.7 };
-
-        const layers = lithRows.map((lit) => {
-            const fromFt = parseFloat(lit.from ?? lit.depth_from ?? 0);
-            const toFt = parseFloat(lit.to ?? lit.depth_to ?? 0);
-            const codeRaw = (lit.soil_class || lit.legend_code || lit.legendCode || lit.classification_name || lit.classificationName || '').toString().trim().toUpperCase();
-            const code = (codeRaw.split(/[\s/-]/)[0] || 'SM').replace(/[^A-Z]/g, '') || 'SM';
-            const isCohesive = COHESIVE.has(code);
-            const drainageType = isCohesive ? 'U' : 'D';
-            const gammaMetric = pickNum(lit.unit_weight, lit.gamma_t, lit.gamma, lit.total_unit_weight) ?? (typicalGamma[code] || 1.9);
-            const suMetric = pickNum(lit.undrained_shear_strength, lit.undrainedShearStrength, lit.su, lit.s_u);
-            const cMetric = pickNum(lit.cohesion, lit.c, lit.c_prime, lit.cPrime, lit.effective_cohesion);
-            const phi = pickNum(lit.friction_angle, lit.frictionAngle, lit.phi, lit.phi_prime, lit.phiPrime);
-
-            const zTop = isMetric ? (fromFt * FT_TO_M) : fromFt;
-            const zBot = isMetric ? (toFt * FT_TO_M) : toFt;
-            const gammaOut = isMetric ? (gammaMetric * TF_TO_KN) : (gammaMetric * TFM3_TO_PCF);
-            const suOut = suMetric == null ? 0 : (isMetric ? suMetric * TF_TO_KN : suMetric * TFM2_TO_KSF);
-            const cOut = cMetric == null ? 0 : (isMetric ? cMetric * TF_TO_KN : cMetric * TFM2_TO_KSF);
-
-            return {
-                z_top: zTop,
-                z_bot: zBot,
-                gamma_t: gammaOut,
-                soil: code,
-                drainage_type: drainageType,
-                Su: drainageType === 'U' ? suOut : 0,
-                c_prime: drainageType === 'D' ? cOut : 0,
-                phi_prime: drainageType === 'D' ? (phi != null ? phi : (phiDefaultBySoil[code] || 30)) : 0
-            };
-        }).filter(l => Number.isFinite(l.z_top) && Number.isFinite(l.z_bot) && l.z_bot > l.z_top);
-
-        if (!layers.length) {
-            setStatus('No valid lithology intervals to import.', 'error');
-            return;
-        }
-
-        const ok = fillShallowFoundationLayersFromImported(layers);
-        if (!ok) {
-            setStatus('Shallow Foundation soil layers table not found.', 'error');
-            return;
-        }
-
-        setStatus(`Imported ${layers.length} layer(s) to Shallow Foundation from ${boreholeName || featureId}.`, 'success');
-        const table = document.getElementById('sf-layers-table');
-        if (table) table.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    } catch (err) {
-        console.error('[DIGGS] importDiggsStratigraphyToShallowFromPopup failed:', err);
-        setStatus('Import failed: ' + (err?.message || String(err)), 'error');
-    }
-}
-window.importDiggsStratigraphyToShallowFromPopup = importDiggsStratigraphyToShallowFromPopup;
 
 //  borehole 
 async function importSelectedBoreholesData() {
@@ -7923,133 +7591,78 @@ function renderDiggsGeoJSON(geojson, opts = {}) {
     return featureCount;
 }
 
-function populateDiggsXmlDropdowns() {
-    fetch('/api/diggs/list-xml')
-        .then(r => r.json())
-        .then(function(d) {
-            if (!d || d.status !== 'success' || !d.data || !d.data.files) return;
-            const files = (d.data.files || []).filter(function(f) {
-                const n = String((f && f.name) || '').trim();
-                if (!n) return false;
-                if (!/\.xml$/i.test(n)) return false;
-                if (n.startsWith('.') || n.startsWith('._')) return false;
-                if (n.indexOf('/._') !== -1 || n.indexOf('\\._') !== -1) return false;
-                return true;
-            });
-            if (!files.length) return;
-            const selLiq = document.getElementById('diggs-xml-select');
-            const selExc = document.getElementById('diggs-xml-select-excavation');
-            const selDia = document.getElementById('diggs-xml-select-diaphragm');
-            const selShallow = document.getElementById('diggs-xml-select-shallow');
-            const currentLiq = selLiq ? selLiq.value : '';
-            const currentExc = selExc ? selExc.value : '';
-            const currentDia = selDia ? selDia.value : '';
-            const currentShallow = selShallow ? selShallow.value : '';
-            function fill(sel) {
-                if (!sel) return;
-                const cur = sel === selLiq
-                    ? currentLiq
-                    : (sel === selExc
-                        ? currentExc
-                        : (sel === selDia ? currentDia : currentShallow));
-                sel.innerHTML = '';
-                files.forEach(function(f) {
-                    const opt = document.createElement('option');
-                    opt.value = f.name;
-                    const label = (f.display_name || f.name) + (f.source === 'upload' ? ' (uploaded)' : '');
-                    opt.textContent = label;
-                    sel.appendChild(opt);
-                });
-                if (cur && files.some(function(x) { return x.name === cur; })) {
-                    sel.value = cur;
-                } else if (files.length > 0) {
-                    var v1 = files.find(function(x) { return x.name && x.name.indexOf('V1') !== -1; });
-                    sel.value = (v1 && v1.name) ? v1.name : files[0].name;
-                }
-            }
-            fill(selLiq);
-            fill(selExc);
-            fill(selDia);
-            fill(selShallow);
-        })
-        .catch(function() {});
+// This browser's own uploads (kept while the tab is open)
+function myDiggsUploads() {
+    try { return JSON.parse(sessionStorage.getItem('diggsUploads') || '[]'); } catch (_) { return []; }
+}
+
+// Fills every DIGGS file list. Resolves when the lists are ready, so a new upload can be selected.
+async function populateDiggsXmlDropdowns() {
+    try {
+        const resp = await fetch('/api/diggs/list-xml?mine=' + encodeURIComponent(myDiggsUploads().join('|')));
+        const d = await resp.json();
+        const files = ((d && d.data && d.data.files) || []).filter(f => /\.xml$/i.test(f.name || '') && !f.name.startsWith('.'));
+        if (!files.length) return;
+        document.querySelectorAll('select[id^="diggs-xml-select"]').forEach(function(sel) {
+            const cur = sel.value;
+            sel.innerHTML = '';
+            files.forEach(f => sel.add(new Option((f.display_name || f.name) + (f.source === 'upload' ? ' (uploaded)' : ''), f.name)));
+            const keep = files.find(f => f.name === cur) || files.find(f => f.name.indexOf('V1') !== -1) || files[0];
+            sel.value = keep.name;
+        });
+    } catch (err) {
+        console.error('[DIGGS] file list failed:', err);
+    }
+}
+
+// Sends one file to the server and adds it to every file list. Returns the server name of the file.
+async function uploadDiggsXml(file) {
+    if (!file || !/\.xml$/i.test(file.name || '') || file.name.startsWith('.')) throw new Error('Please choose a DIGGS file that ends in .xml.');
+    if (file.size > 60 * 1024 * 1024) throw new Error('The file is too large. The limit is 60 MB.');
+    const overlay = document.getElementById('xml-processing-overlay');
+    if (overlay) overlay.style.display = 'block';
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 300000); // large files need several minutes
+    try {
+        const fd = new FormData();
+        fd.append('file', file);
+        const resp = await fetch('/api/diggs/upload-xml', { method: 'POST', body: fd, signal: controller.signal });
+        const data = await resp.json().catch(() => null);
+        if (!data) throw new Error(`The server could not read this file (HTTP ${resp.status}). It may be too large for the server; please try a smaller file.`);
+        if (!resp.ok || data.status !== 'success' || !data.data || !data.data.filename) throw new Error(data.message || 'Upload failed');
+        try { sessionStorage.setItem('diggsUploads', JSON.stringify([...myDiggsUploads(), data.data.filename].slice(-20))); } catch (_) {}
+        await populateDiggsXmlDropdowns();
+        return data.data.filename;
+    } catch (err) {
+        if (err.name === 'AbortError') throw new Error('Reading took more than 5 minutes. Please try a smaller file.');
+        throw err;
+    } finally {
+        clearTimeout(timer);
+        if (overlay) overlay.style.display = 'none';
+    }
 }
 
 async function handleDiggsXmlUpload(file, target) {
-    if (file && file.name) {
-        const n = String(file.name).trim();
-        if (n.startsWith('.') || n.startsWith('._')) {
-            const statusEl0 = target === 'liquefaction'
-                ? document.getElementById('diggs-status')
-                : (target === 'diaphragm'
-                    ? document.getElementById('diggs-status-diaphragm')
-                    : (target === 'shallow' ? document.getElementById('diggs-status-shallow') : document.getElementById('diggs-status-excavation')));
-            if (statusEl0) {
-                statusEl0.style.display = 'block';
-                statusEl0.textContent = 'Hidden/system XML files (e.g., ._*.xml) are not supported.';
-                statusEl0.style.background = 'rgba(244,67,54,0.1)';
-                statusEl0.style.border = '1px solid rgba(244,67,54,0.4)';
-            }
-            return;
-        }
-    }
-    const statusEl = target === 'liquefaction'
-        ? document.getElementById('diggs-status')
-        : (target === 'diaphragm'
-            ? document.getElementById('diggs-status-diaphragm')
-            : (target === 'shallow' ? document.getElementById('diggs-status-shallow') : document.getElementById('diggs-status-excavation')));
-    const setStatus = function(msg, type) {
-        if (statusEl) {
-            statusEl.style.display = 'block';
-            statusEl.textContent = msg;
-            statusEl.style.background = type === 'error' ? 'rgba(244,67,54,0.1)' : type === 'success' ? 'rgba(255, 193, 7, 0.1)' : 'rgba(0,217,255,0.06)';
-            statusEl.style.border = type === 'error' ? '1px solid rgba(244,67,54,0.4)' : '1px solid rgba(0,217,255,0.25)';
-        }
+    const suffix = target === 'liquefaction' ? '' : '-' + target;
+    const statusEl = document.getElementById('diggs-status' + suffix);
+    const setStatus = function(msg, isError) {
+        if (!statusEl) return;
+        statusEl.style.display = 'block';
+        statusEl.textContent = msg;
+        statusEl.style.background = isError ? 'rgba(244,67,54,0.1)' : 'rgba(0,217,255,0.06)';
+        statusEl.style.border = isError ? '1px solid rgba(244,67,54,0.4)' : '1px solid rgba(0,217,255,0.25)';
     };
-    const overlay = document.getElementById('xml-processing-overlay');
-    if (overlay) overlay.style.display = 'block';
-    setStatus('Uploading and processing XML…', 'info');
-    const fd = new FormData();
-    fd.append('file', file);
-    const uploadTimeoutMs = 300000; // 5 min for large XML preprocess
-    const controller = new AbortController();
-    let timeoutId = setTimeout(function() {
-        controller.abort(new DOMException('Request timed out. Large XML may need several minutes. Please try again or use a smaller file.', 'AbortError'));
-    }, uploadTimeoutMs);
+    setStatus('Uploading and reading the file…');
     try {
-        const resp = await fetch('/api/diggs/upload-xml', { method: 'POST', body: fd, signal: controller.signal });
-        clearTimeout(timeoutId);
-        const data = await resp.json();
-        if (!resp.ok) {
-            throw new Error(data.message || 'Upload failed');
-        }
-        if (data.status !== 'success' || !data.data || !data.data.filename) {
-            throw new Error(data.message || 'Upload failed');
-        }
-        setStatus(data.data.message || 'XML imported successfully.', 'success');
-        populateDiggsXmlDropdowns();
-        const sel = target === 'liquefaction'
-            ? document.getElementById('diggs-xml-select')
-            : (target === 'diaphragm'
-                ? document.getElementById('diggs-xml-select-diaphragm')
-                : (target === 'shallow' ? document.getElementById('diggs-xml-select-shallow') : document.getElementById('diggs-xml-select-excavation')));
-        if (sel) {
-            sel.value = data.data.filename;
-            if (target === 'liquefaction') {
-                fetchDiggsBoreholes({ zoomToResults: true });
-            } else if (target === 'diaphragm') {
-                fetchDiggsBoreholesForDiaphragm({ zoomToResults: true });
-            } else if (target === 'shallow') {
-                fetchDiggsBoreholesForShallow({ zoomToResults: true });
-            } else {
-                fetchDiggsBoreholesForExcavation({ zoomToResults: true });
-            }
-        }
+        const name = await uploadDiggsXml(file);
+        const sel = document.getElementById('diggs-xml-select' + suffix);
+        if (sel) sel.value = name;
+        setStatus('File read. Loading boreholes…');
+        const load = { liquefaction: fetchDiggsBoreholes, diaphragm: fetchDiggsBoreholesForDiaphragm, shallow: fetchDiggsBoreholesForShallow, excavation: fetchDiggsBoreholesForExcavation }[target];
+        await load({ zoomToResults: true });
+        if (target === 'liquefaction') setStatus(`${file.name} is loaded. Pick boreholes on the map.`);
     } catch (e) {
-        setStatus('Import failed: ' + (e.message || String(e)), 'error');
-    } finally {
-        clearTimeout(timeoutId);
-        if (overlay) overlay.style.display = 'none';
+        setStatus('Import failed: ' + (e.message || String(e)), true);
     }
 }
 
@@ -10204,8 +9817,7 @@ function fillStratigraphicTableFromLayers(layers) {
         console.warn('[Stratigraphy] excavation-num-strata or stratigraphic-table-body not found');
         return false;
     }
-    const n = Math.min(Math.max(layers.length, 1), 10);
-    numSelect.value = String(n);
+    setLayerCount(numSelect, layers.length);
     updateStratigraphicTable(layers);
     return true;
 }
@@ -10287,7 +9899,7 @@ function updateStratigraphicTable(customLayers) {
     
     // 
     const layersToUse = Array.isArray(customLayers) && customLayers.length > 0 ? customLayers : null;
-    const effectiveNum = layersToUse ? Math.min(layersToUse.length, 10) : numStrata;
+    const effectiveNum = layersToUse ? layersToUse.length : numStrata;
     
     for (let i = 0; i < effectiveNum; i++) {
         const row = document.createElement('tr');
@@ -11443,7 +11055,7 @@ function changeDiaphragmUnitSystem(unitSystem) {
     });
     
     // 
-    const inputsToConvert = ['diaphragm-ds', 'diaphragm-de', 'diaphragm-dl', 'diaphragm-dw-ret', 'diaphragm-dw-exc', 'diaphragm-width'];
+    const inputsToConvert = ['diaphragm-ds', 'diaphragm-d1', 'diaphragm-de', 'diaphragm-dl', 'diaphragm-dw-ret', 'diaphragm-dw-exc', 'diaphragm-width'];
     inputsToConvert.forEach(inputId => {
         const input = document.getElementById(inputId);
         if (input && input.value) {
@@ -11788,10 +11400,15 @@ function fillDiaphragmStratigraphicTableFromLayers(layers) {
         console.warn('[Diaphragm Stratigraphy] controls not found');
         return false;
     }
-    const n = Math.min(Math.max(layers.length, 1), 10);
-    numSelect.value = String(n);
+    setLayerCount(numSelect, layers.length);
     updateDiaphragmStratigraphicTable(layers);
     return true;
+}
+
+// Sets a "number of layers" list, adding the choice if it is missing
+function setLayerCount(select, n) {
+    if (![...select.options].some(o => o.value === String(n))) select.add(new Option(n, n));
+    select.value = String(n);
 }
 
 //  Diaphragm Wall 
@@ -11819,7 +11436,7 @@ function updateDiaphragmStratigraphicTable(customLayers) {
     
     tbody.innerHTML = '';
     const layersToUse = Array.isArray(customLayers) && customLayers.length > 0 ? customLayers : null;
-    const effectiveNum = layersToUse ? Math.min(layersToUse.length, 10) : numLayers;
+    const effectiveNum = layersToUse ? layersToUse.length : numLayers;
 
     for (let i = 0; i < effectiveNum; i++) {
         const layerData = layersToUse ? layersToUse[i] : (defaultLayers[i] || {
@@ -11835,7 +11452,9 @@ function updateDiaphragmStratigraphicTable(customLayers) {
             dw_ret: '',
             seepage: ''
         });
-        const convert = unitSystem === 'imperial' && !layersToUse; // imported layers are already in the user's units
+        const convert = unitSystem === 'imperial';
+        const round = v => (v === '' ? '' : Number(Number(v).toFixed(3)));
+        const displaySu = convert && layersToUse && layerData.su !== '' ? layerData.su * KPA_TO_KSF : layerData.su; // the built-in example has Su/σv'
         const displayDepth = convert ? (Number(layerData.depth) * M_TO_FT) : Number(layerData.depth);
         const displayGamma = convert ? (Number(layerData.gamma) * KN_M3_TO_PCF) : Number(layerData.gamma);
         const displayC = layerData.c === '' ? '' : (convert ? (Number(layerData.c) * KPA_TO_KSF) : Number(layerData.c));
@@ -11855,19 +11474,19 @@ function updateDiaphragmStratigraphicTable(customLayers) {
                 </select>
             </td>
             <td style="padding: 8px;">
-                <input type="number" class="diaphragm-layer-depth" value="${displayDepth}" step="0.1" style="width: 100%; padding: 5px; border: 1px solid #e2e8f0; border-radius: 4px;">
+                <input type="number" class="diaphragm-layer-depth" value="${round(displayDepth)}" step="0.1" style="width: 100%; padding: 5px; border: 1px solid #e2e8f0; border-radius: 4px;">
             </td>
             <td style="padding: 8px;">
-                <input type="number" class="diaphragm-layer-gamma" value="${displayGamma}" step="0.01" style="width: 100%; padding: 5px; border: 1px solid #e2e8f0; border-radius: 4px;">
+                <input type="number" class="diaphragm-layer-gamma" value="${round(displayGamma)}" step="0.01" style="width: 100%; padding: 5px; border: 1px solid #e2e8f0; border-radius: 4px;">
             </td>
             <td style="padding: 8px;">
-                <input type="number" class="diaphragm-layer-c" value="${displayC}" step="0.1" style="width: 100%; padding: 5px; border: 1px solid #e2e8f0; border-radius: 4px;">
+                <input type="number" class="diaphragm-layer-c" value="${round(displayC)}" step="0.1" style="width: 100%; padding: 5px; border: 1px solid #e2e8f0; border-radius: 4px;">
             </td>
             <td style="padding: 8px;">
                 <input type="number" class="diaphragm-layer-phi" value="${layerData.phi}" step="0.1" style="width: 100%; padding: 5px; border: 1px solid #e2e8f0; border-radius: 4px;">
             </td>
             <td style="padding: 8px;">
-                <input type="number" class="diaphragm-layer-su" value="${layerData.su}" step="0.1" style="width: 100%; padding: 5px; border: 1px solid #e2e8f0; border-radius: 4px;" placeholder="-">
+                <input type="number" class="diaphragm-layer-su" value="${round(displaySu)}" step="0.1" style="width: 100%; padding: 5px; border: 1px solid #e2e8f0; border-radius: 4px;" placeholder="-">
             </td>
             <td style="padding: 8px;">
                 <input type="number" class="diaphragm-layer-spt" value="${layerData.spt}" step="1" style="width: 100%; padding: 5px; border: 1px solid #e2e8f0; border-radius: 4px;" placeholder="-">
@@ -11972,8 +11591,10 @@ function drawWallProfile(prefix) {
 }
 
 //  Cantilever 
-function updateCantileverStratigraphicTable() {
+function updateCantileverStratigraphicTable(customLayers) { // imported layers are in SI units
+    if (Array.isArray(customLayers) && customLayers.length) setLayerCount(document.getElementById('cantilever-num-layers'), customLayers.length);
     const numLayers = parseInt(document.getElementById('cantilever-num-layers')?.value || 3);
+    const round = v => (v === '' ? '' : Number(Number(v).toFixed(3)));
     const tbody = document.getElementById('cantilever-stratigraphic-table-body');
     const unitSystem = (document.querySelector('input[name="cantilever-unit-system"]:checked') || {}).value || 'metric';
     const M_TO_FT = 3.28084;
@@ -11983,7 +11604,7 @@ function updateCantileverStratigraphicTable() {
     if (!tbody) return;
     
     // 
-    const defaultLayers = [
+    const defaultLayers = Array.isArray(customLayers) && customLayers.length ? customLayers : [
         { code: 'SF', type: 'D', depth: 1.2, gamma: 18.14, c: 0, phi: 28, su: '', spt: '' },
         { code: 'CL', type: 'D', depth: 4.1, gamma: 17.26, c: 0, phi: 29, su: '', spt: '' },
         { code: 'SM', type: 'D', depth: 15.0, gamma: 18.83, c: 0, phi: 30, su: '', spt: '' }
@@ -12020,19 +11641,19 @@ function updateCantileverStratigraphicTable() {
                 </select>
             </td>
             <td style="padding: 8px;">
-                <input type="number" class="cantilever-layer-depth" value="${displayDepth}" step="0.1" style="width: 100%; padding: 5px; border: 1px solid #e2e8f0; border-radius: 4px;">
+                <input type="number" class="cantilever-layer-depth" value="${round(displayDepth)}" step="0.1" style="width: 100%; padding: 5px; border: 1px solid #e2e8f0; border-radius: 4px;">
             </td>
             <td style="padding: 8px;">
-                <input type="number" class="cantilever-layer-gamma" value="${displayGamma}" step="0.01" style="width: 100%; padding: 5px; border: 1px solid #e2e8f0; border-radius: 4px;">
+                <input type="number" class="cantilever-layer-gamma" value="${round(displayGamma)}" step="0.01" style="width: 100%; padding: 5px; border: 1px solid #e2e8f0; border-radius: 4px;">
             </td>
             <td style="padding: 8px;">
-                <input type="number" class="cantilever-layer-c" value="${displayC}" step="0.1" style="width: 100%; padding: 5px; border: 1px solid #e2e8f0; border-radius: 4px;">
+                <input type="number" class="cantilever-layer-c" value="${round(displayC)}" step="0.1" style="width: 100%; padding: 5px; border: 1px solid #e2e8f0; border-radius: 4px;">
             </td>
             <td style="padding: 8px;">
                 <input type="number" class="cantilever-layer-phi" value="${layerData.phi}" step="0.1" style="width: 100%; padding: 5px; border: 1px solid #e2e8f0; border-radius: 4px;">
             </td>
             <td style="padding: 8px;">
-                <input type="number" class="cantilever-layer-su" value="${displaySu}" step="0.1" style="width: 100%; padding: 5px; border: 1px solid #e2e8f0; border-radius: 4px;" placeholder="-">
+                <input type="number" class="cantilever-layer-su" value="${round(displaySu)}" step="0.1" style="width: 100%; padding: 5px; border: 1px solid #e2e8f0; border-radius: 4px;" placeholder="-">
             </td>
             <td style="padding: 8px;">
                 <input type="number" class="cantilever-layer-spt" value="${layerData.spt}" step="1" style="width: 100%; padding: 5px; border: 1px solid #e2e8f0; border-radius: 4px;" placeholder="-">
@@ -12507,7 +12128,7 @@ document.addEventListener('DOMContentLoaded', function() {
     }
     
     // 
-    const diaphragmInputs = ['diaphragm-dw-ret', 'diaphragm-dw-exc', 'diaphragm-de', 'diaphragm-dl', 'diaphragm-ds'];
+    const diaphragmInputs = ['diaphragm-dw-ret', 'diaphragm-dw-exc', 'diaphragm-de', 'diaphragm-dl', 'diaphragm-ds', 'diaphragm-d1'];
     diaphragmInputs.forEach(id => {
         const input = document.getElementById(id);
         if (input) {

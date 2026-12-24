@@ -122,6 +122,10 @@
         'retaining-wall': {
             page: 'retaining-wall-page', title: 'Retaining Wall', note: 'Concrete cantilever wall: overturning, sliding and bearing, with optional water and earthquake.',
             sections: [
+                ['Earth pressure', [
+                    ['pressure_method', 'Method for the checks (all methods are compared)', null, 'Rankine', [['Rankine', 'Rankine'], ['Coulomb', 'Coulomb'], ['Caquot-Kerisel', 'Caquot-Kerisel (log spiral)'], ['At-rest', 'At-rest K0 (wall cannot move)'], ['IBC active', 'IBC table, active'], ['IBC at-rest', 'IBC table, at-rest']]],
+                    ['delta_ratio', "Wall friction δ/φ' (Coulomb, Caquot-Kerisel)", 'none', 0.667], ['ocr', 'Overconsolidation ratio OCR (at-rest)', 'none', 1],
+                    ['soil_class', 'Backfill class for the IBC table', null, '', [['', 'Not given'], ...['GW', 'GP', 'GM', 'GC', 'SW', 'SP', 'SM', 'SM-SC', 'SC', 'ML', 'ML-CL', 'CL'].map((c) => [c, c])]]]],
                 ['Wall size', [
                     ['stem_height', 'Stem height (above base)', 'length', 6], ['stem_top', 'Stem thickness, top', 'length', 0.5], ['stem_bottom', 'Stem thickness, bottom', 'length', 0.7],
                     ['base_thickness', 'Base thickness', 'length', 0.7], ['toe', 'Toe length', 'length', 0.7], ['heel', 'Heel length', 'length', 3.2],
@@ -282,7 +286,7 @@
     window.runDiaphragmWallAnalysis = function () {
         const strips = document.querySelector('input[name="diaphragm-surcharge-mode"]:checked')?.value === 'sub';
         run('supported-wall', 'Supported Diaphragm Wall Depth', {
-            ...wallPayload('diaphragm'), ds: valueOf('diaphragm-ds'), ms: valueOf('diaphragm-ms'), width: valueOf('diaphragm-width'), wall_type: valueOf('diaphragm-wall-type'),
+            ...wallPayload('diaphragm'), ds: valueOf('diaphragm-ds'), d1: valueOf('diaphragm-d1'), ocr: valueOf('diaphragm-ocr'), k0_clay: valueOf('diaphragm-k0-clay'), ms: valueOf('diaphragm-ms'), width: valueOf('diaphragm-width'), wall_type: valueOf('diaphragm-wall-type'),
             clay_method: valueOf('diaphragm-clay-method'), su_mode: valueOf('diaphragm-su-mode'), cw_c: ratioOf('diaphragm-cw-c'), cw_su: ratioOf('diaphragm-cw-su'),
             fss_required: valueOf('diaphragm-fss-r'), fsh_required: valueOf('diaphragm-fsh-r'),
             surcharge_q: strips ? 0 : valueOf('diaphragm-surcharge-q'), surcharge_sh: strips ? 0 : valueOf('diaphragm-surcharge-sh'),
@@ -325,6 +329,11 @@
         }
     }
 
-    window.designTools = { figuresHtml, loadKb, run };
+    // Replaces the soil layers of a form. Rows follow the columns of the form and use its current units.
+    function setLayers(tool, rows) {
+        byId(FORMS[tool].page).querySelector('.dt-layers tbody').innerHTML = rows.map((r) => layerRow(FORMS[tool].layers.columns, r)).join('');
+    }
+
+    window.designTools = { figuresHtml, loadKb, run, setLayers };
     document.addEventListener('DOMContentLoaded', () => Object.keys(FORMS).forEach(buildForm));
 })();

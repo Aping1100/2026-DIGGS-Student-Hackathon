@@ -18,6 +18,8 @@ Current completed modules used for submission:
 - Pile foundation (capacity, group, settlement, uplift, lateral load, downdrag)
 - Retaining wall (overturning, sliding, bearing, optional water and earthquake)
 - Knowledge Base page: the methods, formulas, limits and sources behind the design tools
+- Soil data by hand or from a DIGGS file on every soil tool (preset file or your own upload, up to 60 MB). Imported values stay editable. φ' and Su are estimates from SPT N and are marked as such
+- Earth pressure by several methods, side by side: Rankine, Coulomb, Caquot-Kerisel (log spiral) and at-rest; the IBC Table 1610.1 loads for retaining walls; Terzaghi-Peck, FHWA and Henkel diagrams for struts and anchors
 
 Design basis: IBC 2024 with ASCE 7-22, OSHA 29 CFR 1926 Subpart P, and FHWA / UFC guidance where the IBC gives no number (embedded walls, basal heave, piping). Each new design report lists the source of every required value and marks it as code or practice. The locally adopted edition and amendments govern, and a licensed Professional Engineer must review the design. AASHTO LRFD design is not included.
 

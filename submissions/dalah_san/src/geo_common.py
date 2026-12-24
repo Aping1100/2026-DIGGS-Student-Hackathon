@@ -13,6 +13,7 @@ from __future__ import annotations
 import base64
 import io
 import math
+from functools import lru_cache
 from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
 
 GAMMA_W = 9.81  # kN/m3
@@ -172,6 +173,8 @@ def coulomb_kp(phi: float, delta: float = 0.0) -> float:
     """Coulomb Kp, vertical face, level ground."""
     p, d = math.radians(phi), math.radians(delta)
     root = math.sqrt(math.sin(p + d) * math.sin(p) / math.cos(d))
+    if p + d > math.pi / 2 or root > 0.98:
+        raise InputError("Coulomb passive pressure has no usable value for this friction angle and wall friction. Use Caquot-Kerisel.")
     denom = math.cos(d) * (1.0 - root) ** 2
     return math.cos(p) ** 2 / denom
 
@@ -189,19 +192,10 @@ def mononobe_okabe_ka(phi: float, delta: float, alpha: float, kh: float, kv: flo
     return math.cos(p - psi) ** 2 / (math.cos(psi) * math.cos(d + psi) * (1.0 + root) ** 2)
 
 
-# Caquot-Kerisel reduction factors R'(phi, delta/phi) for passive pressure
-_CK_PHI = [10, 15, 20, 25, 30, 35, 40, 45]
-_CK_RATIO = [0.0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 1.0]
-_CK_R = [
-    [0.864, 0.881, 0.898, 0.912, 0.929, 0.946, 0.962, 0.978, 1.0],
-    [0.775, 0.803, 0.830, 0.854, 0.881, 0.907, 0.934, 0.961, 1.0],
-    [0.678, 0.716, 0.752, 0.787, 0.824, 0.862, 0.901, 0.939, 1.0],
-    [0.574, 0.620, 0.666, 0.711, 0.759, 0.808, 0.860, 0.912, 1.0],
-    [0.467, 0.520, 0.574, 0.627, 0.686, 0.746, 0.811, 0.878, 1.0],
-    [0.362, 0.417, 0.475, 0.536, 0.603, 0.674, 0.752, 0.836, 1.0],
-    [0.262, 0.316, 0.375, 0.439, 0.512, 0.592, 0.682, 0.783, 1.0],
-    [0.174, 0.221, 0.276, 0.339, 0.414, 0.500, 0.600, 0.718, 1.0],
-]
+# Colour and line style of each earth pressure method, the same in every figure
+METHOD_STYLE = {
+    "Rankine": ("#257de0", "-"), "Coulomb": ("#f47230", "-"), "Caquot-Kerisel": ("#00b894", (0, (4, 2))), "At-rest": ("#6a4ce2", "-"),
+}
 
 
 def interp(x: float, xs: Sequence[float], ys: Sequence[float]) -> float:
@@ -214,24 +208,67 @@ def interp(x: float, xs: Sequence[float], ys: Sequence[float]) -> float:
     return ys[-1]
 
 
-def caquot_kerisel_kp(phi: float, ratio: float) -> float:
-    """
-    Log-spiral passive coefficient, vertical face, level ground.
+def log_spiral_kp(phi: float, ratio: float) -> float:
+    """Passive coefficient, vertical face, level ground, delta = ratio·phi: UFC 3-220-20 (2025) Eq. 4-12."""
+    if phi <= 0:
+        return 1.0
+    s = math.sin(math.radians(phi))
+    return math.exp(math.log((1 + s) / (1 - s)) * (1.443 * min(max(ratio, 0.0), 1.0) * s + 1))
 
-    The published reduction factors R' are relative to Kp at delta = phi, and for
-    delta = 0 the solution must equal Rankine.  So Kp(delta) = Kp_rankine * R'(ratio) / R'(0),
-    which avoids reading a chart.
+
+@lru_cache(maxsize=512)
+def log_spiral_ka(phi: float, ratio: float) -> float:
     """
+    Active coefficient, vertical face, level ground, delta = ratio·phi.
+
+    Largest thrust over all log-spiral failure surfaces through the wall base (moment
+    equilibrium about the pole, thrust at the lower third). The friction on the spiral
+    points at the pole, so it drops out. A straight surface is the Coulomb wedge.
+    """
+    import numpy as np
+
     if phi <= 0:
         return 1.0
     ratio = min(max(ratio, 0.0), 1.0)
+    d, t = math.radians(phi * ratio), math.tan(math.radians(phi))
+    n = np.linspace(0, 1, 41)[:, None, None]
 
-    def mult(row: List[float]) -> float:
-        return interp(ratio, _CK_RATIO, row) / row[0]
+    def k(w, th):  # wall height 1; exit point at distance w; th = angle of the spiral at its pole
+        w, th = np.meshgrid(w, th, indexing="ij")
+        end = np.exp(-th * t)
+        chord = np.hypot(w, 1.0)
+        ra = chord / np.sqrt(1 + end ** 2 - 2 * end * np.cos(th))
+        ang = np.arctan2(1.0, w) + np.arccos(np.clip((ra ** 2 + chord ** 2 - (end * ra) ** 2) / (2 * ra * chord), -1, 1))
+        x0, y0 = ra * np.cos(ang), ra * np.sin(ang)
+        r, a = ra * np.exp(-n * th * t), np.arctan2(-y0, -x0) + n * th
+        zero = np.zeros_like(w)[None]
+        x = np.concatenate([x0 + r * np.cos(a), zero, zero])
+        y = np.concatenate([y0 + r * np.sin(a), zero + 1, zero])
+        c = x[:-1] * y[1:] - x[1:] * y[:-1]
+        moment = ((x[:-1] + x[1:]) * c).sum(axis=0) / 6 - 0.5 * c.sum(axis=0) * x0
+        arm = (y0 - 1 / 3) * math.cos(d) - x0 * math.sin(d)
+        ok = (arm > 1e-6) & (moment > 0)
+        return np.where(ok, 2 * moment / np.where(ok, arm, 1.0), 0.0)
 
-    mults = [mult(r) for r in _CK_R]
-    m = interp(phi, [0.0] + [float(v) for v in _CK_PHI], [1.0] + mults)
-    return rankine_kp(phi) * m
+    w0, w1, t0, t1, best = 0.05, 3.0, 1e-3, 1.5, 0.0
+    for _ in range(4):
+        ws, ts = np.linspace(w0, w1, 41), np.linspace(t0, t1, 41)
+        grid = k(ws, ts)
+        i, j = np.unravel_index(int(np.argmax(grid)), grid.shape)
+        best = max(best, float(grid[i, j]))
+        dw, dt = (w1 - w0) / 20, (t1 - t0) / 20
+        w0, w1, t0, t1 = max(0.01, ws[i] - dw), ws[i] + dw, max(1e-3, ts[j] - dt), ts[j] + dt
+    return best
+
+
+def at_rest_k0(phi: float, ocr: float = 1.0) -> float:
+    """K0 = (1 - sin phi)·OCR^sin phi, not more than Rankine Kp: UFC 3-220-20 (2025) Eq. 4-2."""
+    s = math.sin(math.radians(phi))
+    return min((1 - s) * max(ocr, 1.0) ** s, rankine_kp(phi))
+
+
+# Coulomb overestimates passive resistance above this delta/phi: UFC 3-220-20 (2025) p. 190
+COULOMB_KP_LIMIT = 0.4
 
 
 def horizontal_ka(phi: float, method: str, delta_ratio: float) -> float:
@@ -241,7 +278,8 @@ def horizontal_ka(phi: float, method: str, delta_ratio: float) -> float:
     if method == "Rankine":
         return rankine_ka(phi)
     d = phi * delta_ratio
-    return coulomb_ka(phi, d) * math.cos(math.radians(d))
+    k = coulomb_ka(phi, d) if method == "Coulomb" else log_spiral_ka(phi, delta_ratio)
+    return k * math.cos(math.radians(d))
 
 
 def horizontal_kp(phi: float, method: str, delta_ratio: float) -> float:
@@ -250,7 +288,7 @@ def horizontal_kp(phi: float, method: str, delta_ratio: float) -> float:
     if method == "Rankine":
         return rankine_kp(phi)
     d = phi * delta_ratio
-    k = coulomb_kp(phi, d) if method == "Coulomb" else caquot_kerisel_kp(phi, delta_ratio)
+    k = coulomb_kp(phi, d) if method == "Coulomb" else log_spiral_kp(phi, delta_ratio)
     return k * math.cos(math.radians(d))
 
 

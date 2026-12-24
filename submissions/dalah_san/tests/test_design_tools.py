@@ -15,12 +15,14 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 import openpyxl
 from flask import Flask
 
+import diggs_layers
 import embedded_wall as ew
+import geo_common as gc
 import pile_foundation as pf
 import retaining_wall as rw
 import shallow_foundation as sf
 import usgs_mw
-from routes import usgs_routes
+from routes import diggs_routes, usgs_routes
 from routes.design_routes import design_bp
 
 FT, PSF, KIP = 0.3048, 0.0478803, 4.44822
@@ -103,6 +105,109 @@ class EmbeddedWall(Base):
         self.assertEqual(ew.heave(g, 12, 30, False)["B1"], 4)
         self.assertTrue(math.isinf(ew.heave(g, 16, 30, True)["fs"]))
         self.assertIsNone(ew.heave(ew.Ground([sand(0, 50, 18, 30)], 10, 99, 99), 16, 30, True))
+
+
+class EarthPressure(Base):
+    WALL = dict(de=12, dl=26, ds=9.5, d1=2, dw_ret=30, dw_exc=30, width=20, delta_a=1 / 3, delta_p=1 / 2, cw_c=2 / 3, cw_su=2 / 3)
+
+    def test_log_spiral_against_ufc_table_4_2(self):
+        for phi, ka, kp in ((30, 0.31, 6.5), (35, 0.26, 10.5), (40, 0.22, 18), (45, 0.19, 35)):  # delta = phi
+            with self.subTest(phi):
+                self.near(gc.log_spiral_ka(phi, 1), ka, 5.5)
+                self.near(gc.log_spiral_kp(phi, 1), kp, 6)
+        self.near(gc.log_spiral_ka(30, 0), 1 / 3, 1)
+        self.near(gc.log_spiral_kp(30, 0), 3, 0.1)
+
+    def test_at_rest(self):
+        self.near(gc.at_rest_k0(30), 0.5, 0.01)
+        self.near(gc.at_rest_k0(30, 4), 1.0, 0.01)
+
+    def envelopes(self, layers):
+        rep = ew.supported_report(dict(self.WALL, layers=layers))
+        table = next(t for t in rep.tables if t["title"].startswith("Soil load on the wall"))
+        return {r[0]: r for r in table["rows"]}, table["note"]
+
+    def test_apparent_pressure(self):
+        # hand values: sand 0.65*Ka*gamma*H, stiff clay 0.4*gamma*H
+        rows, _ = self.envelopes([dict(code="SM", type="D", bottom=60, gamma=18, c=0, phi=30)])
+        self.near(float(rows["Braced (Terzaghi-Peck)"][1]), 0.65 / 3 * 18 * 12, 0.5)
+        self.near(float(rows["Braced (Terzaghi-Peck)"][2]), float(rows["Anchored (FHWA)"][2]), 0.5)
+        rows, note = self.envelopes([dict(code="CL", type="U", bottom=60, gamma=18, su=90)])
+        self.assertIn("stiff clay", note)
+        self.near(float(rows["Anchored (FHWA)"][1]), 0.4 * 18 * 12, 0.5)
+        rows, _ = self.envelopes([dict(code="CL", type="U", bottom=60, gamma=18, su=45)])
+        self.near(float(rows["Anchored (FHWA, Henkel)"][1]), 0.22 * 18 * 12, 0.5)  # 4 < N < 5.14
+
+    def test_every_method_changes_the_retaining_wall(self):
+        fs = {}
+        for m in rw.METHODS:
+            fs[m] = rw.analyse(dict(stem_height=6, stem_top=.5, stem_bottom=.7, base_thickness=.7, toe=.7, heel=3.2, embedment=1.5, backfill_slope=0, gamma_c=23.6,
+                                    gamma1=18, phi1=30, gamma2=19, phi2=20, c2=40, surcharge=10, pressure_method=m, soil_class="SM")).raw["static"]["FSs"]
+        self.assertGreater(fs["Rankine"], fs["At-rest"])
+        self.assertGreater(fs["Rankine"], fs["IBC active"])
+        self.assertGreater(fs["IBC active"], fs["IBC at-rest"])
+
+
+class Diggs(Base):
+    DATA = dict(borehole_name="B-1", location=dict(total_depth_uom="ft"), spt_raw=[dict(depth_from=5, depth_to=6.5, spt_n=20), dict(depth_from=22, depth_to=24, spt_n=10)],
+                layers=[dict(depth_from=0, depth_to=10, soil_class="SM", unit_weight_tf_m3=1.9), dict(depth_from=10, depth_to=20, soil_class="SM"),
+                        dict(depth_from=20, depth_to=30, soil_class="CL"), dict(depth_from=30, depth_to=40, soil_class="CH")])
+
+    def test_layers_are_si_and_estimates_are_marked(self):
+        r = diggs_layers.design_layers(self.DATA)
+        sm, cl, ch = r["layers"]
+        self.near(sm["bottom"], 6.096, 0.01)
+        self.near(sm["gamma"], 1.9 * 9.80665, 0.1)
+        self.near(cl["su"], 60, 0.1)  # 6 kPa per blow
+        n1 = 20 * math.sqrt(101.325 / (sm["gamma"] * 3.048))
+        self.near(sm["phi"], 27.1 + 0.3 * n1 - 0.00054 * n1 ** 2, 0.5)
+        self.assertIsNone(ch["su"])
+        text = " ".join(r["notes"])
+        self.assertIn("clay layer 3", text)
+        self.assertIn("estimates", text)
+
+    def test_pocket_penetrometer_only_when_asked(self):
+        pen = ([(32, 2 * 95.7605), (36, 95.7605)], "tsf", True)
+        r = diggs_layers.design_layers(self.DATA, pen)
+        self.assertIsNone(r["layers"][2]["su"])
+        self.assertIn("layer 3", r["pocket_pen"])
+        r = diggs_layers.design_layers(self.DATA, pen, True)
+        self.near(r["layers"][2]["su"], 1.5 * 95.7605 / 2, 0.1)
+        self.near(r["layers"][1]["su"], 60, 0.1)  # SPT keeps priority
+        self.assertIn("14 times lower", " ".join(r["notes"]))
+
+    def test_upload_import_and_other_visitors_files(self):
+        app = Flask(__name__)
+        app.register_blueprint(diggs_routes.diggs_bp)
+        client = app.test_client()
+        source = Path(__file__).resolve().parents[3] / "data" / "DIGGS_Student_Hackathon_small.XML"
+        if not source.exists():
+            self.skipTest("sample file not here")
+        done = client.post("/api/diggs/upload-xml", data={"file": (io.BytesIO(source.read_bytes()), "my site.xml")}).get_json()
+        name = done["data"]["filename"]
+        folder = Path(diggs_routes.__file__).resolve().parents[1] / ".diggs_cache"
+        try:
+            client.post("/api/diggs/clear-uploads")  # another visitor opens an old copy of the page
+            listed = lambda q: [f["name"] for f in client.get("/api/diggs/list-xml" + q).get_json()["data"]["files"]]
+            self.assertIn(name, listed("?mine=" + name))
+            self.assertNotIn(name, listed(""))
+            holes = client.get("/api/diggs/borehole-names?xml_file=" + name).get_json()["data"]["boreholes"]
+            self.assertTrue(holes)
+            got = client.post("/api/diggs/soil-layers", json=dict(xml_file=name, feature_id=holes[0]["id"])).get_json()
+            self.assertTrue(got["data"]["layers"])
+        finally:
+            (folder / "uploads" / name).unlink(missing_ok=True)
+            (folder / name).with_suffix(".db").unlink(missing_ok=True)
+
+    def test_wrong_files_give_a_message(self):
+        app = Flask(__name__)
+        app.register_blueprint(diggs_routes.diggs_bp)
+        client = app.test_client()
+        for body, word in ((b"<a><b></a>", "not valid XML"), (b"<a><b/></a>", "No borehole")):
+            res = client.post("/api/diggs/upload-xml", data={"file": (io.BytesIO(body), "x.xml")})
+            self.assertEqual(res.status_code, 400)
+            self.assertIn(word, res.get_json()["message"])
+        self.assertEqual(client.get("/api/diggs/borehole-names?xml_file=upload_gone.xml").status_code, 404)
 
 
 class Pile(Base):

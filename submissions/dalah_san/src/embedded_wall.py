@@ -15,8 +15,8 @@ Pressures are horizontal, in kPa.
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass, field
-from typing import Any, Dict, List, Optional, Tuple
+from dataclasses import dataclass, field, replace
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 import numpy as np
 
@@ -25,7 +25,8 @@ from geo_common import GAMMA_W, InputError, Reader, Report
 
 # Minimum safety factors, see the "wall-safety-us" entry of the knowledge base
 FS_PASSIVE, FS_HEAVE, FS_PIPING = 1.5, 1.5, 1.5
-KA_METHODS = ["Rankine", "Coulomb"]
+KA_METHODS = ["Rankine", "Coulomb", "Caquot-Kerisel"]
+AT_REST = "At-rest"  # supported walls only: a cantilever wall moves enough for active pressure
 KP_METHODS = ["Caquot-Kerisel", "Rankine", "Coulomb"]
 WATER_MODES = ["static-no-seepage", "static-with-seepage", "layered"]
 
@@ -63,6 +64,9 @@ class Ground:
     lateral_extra: float = 0.0  # user-given uniform lateral pressure
     strips: List[Dict[str, float]] = field(default_factory=list)
     min_fluid: float = 0.0  # minimum active pressure in undrained soil above excavation level, kN/m3
+    ocr: float = 1.0  # at-rest pressure in sand
+    k0_clay: float = 0.6  # at-rest pressure in clay (U) layers, on effective stress
+    dz: float = 0.05  # depth step
     allow_tension: bool = False  # only for reproducing textbook net-pressure solutions
 
     # -- stresses ----------------------------------------------------------
@@ -120,21 +124,22 @@ class Ground:
     def coefficients(self, ly: Layer) -> Dict[str, float]:
         if ly.drained:
             phi = ly.phi
-            ka = gc.horizontal_ka(phi, self.ka_method, self.delta_a)
+            ka = gc.at_rest_k0(phi, self.ocr) if self.ka_method == AT_REST else gc.horizontal_ka(phi, self.ka_method, self.delta_a)
             kp = gc.horizontal_kp(phi, self.kp_method, self.delta_p)
             adh = self.cw_c
         else:
             phi, ka, kp, adh = 0.0, 1.0, 1.0, self.cw_su
         wa = 0.0 if self.ka_method == "Rankine" else adh
         wp = 0.0 if self.kp_method == "Rankine" else adh
-        return dict(phi=phi, ka=ka, kp=kp, kac=2 * math.sqrt(ka * (1 + wa)), kpc=2 * math.sqrt(kp * (1 + wp)))
+        kac = 0.0 if self.ka_method == AT_REST else 2 * math.sqrt(ka * (1 + wa))  # cohesion does not reduce at-rest pressure
+        return dict(phi=phi, ka=ka, kp=kp, kac=kac, kpc=2 * math.sqrt(kp * (1 + wp)))
 
     def strength(self, ly: Layer, sv_eff):
         if ly.drained:
             return np.full_like(sv_eff, ly.c)
         return ly.su * np.clip(sv_eff, 0.0, None) if ly.su_ratio else np.full_like(sv_eff, ly.su)
 
-    def pressures(self, L: float, fs: float = 1.0, dz: float = 0.05) -> Dict[str, np.ndarray]:
+    def pressures(self, L: float, fs: float = 1.0) -> Dict[str, np.ndarray]:
         """
         Arrays over short intervals [z1, z2]; every quantity has shape (2, n) for the
         two ends of each interval, so that jumps at layer boundaries stay sharp.
@@ -150,7 +155,7 @@ class Ground:
         for a, b in zip(pts[:-1], pts[1:]):
             if b - a < 1e-9:
                 continue
-            zs.extend(np.linspace(a, b, max(1, math.ceil((b - a) / dz)) + 1)[1:])
+            zs.extend(np.linspace(a, b, max(1, math.ceil((b - a) / self.dz)) + 1)[1:])
         zs = np.array(zs)
         z = np.vstack([zs[:-1], zs[1:]])
         mid = z.mean(axis=0)
@@ -176,6 +181,8 @@ class Ground:
             else:  # total stress: water is already inside the total overburden
                 vr, vx, wr, wx = sv, svx, np.zeros_like(ur), np.zeros_like(ux)
             a_ret = k["ka"] * (vr + self.q) - k["kac"] * sr
+            if self.ka_method == AT_REST and not ly.drained:
+                a_ret = np.maximum(self.k0_clay * (eff_r + self.q) + ur, a_ret)  # never below active
             a_exc = k["ka"] * vx - k["kac"] * sx
             if not self.allow_tension:
                 floor = np.zeros_like(zz)
@@ -363,13 +370,14 @@ def read_ground(data: Dict[str, Any], supported: bool) -> Tuple[Ground, Reader]:
         dw_ret=r.num("dw_ret", "Retained side water level", "length", lo=0),
         dw_exc=r.num("dw_exc", "Excavation side water level", "length", lo=0),
         water_mode=mode,
-        ka_method=r.choice("ka_method", "Ka method", KA_METHODS, "Rankine"),
+        ka_method=r.choice("ka_method", "Ka method", KA_METHODS + ([AT_REST] if supported else []), "Rankine"),
         kp_method=r.choice("kp_method", "Kp method", KP_METHODS, "Caquot-Kerisel"),
         delta_a=r.num("delta_a", "δa/φ'", "coef", 0.0, lo=0, hi=1), delta_p=r.num("delta_p", "δp/φ'", "coef", 0.0, lo=0, hi=1),
         cw_c=r.num("cw_c", "cw/c'", "coef", 0.0, lo=0, hi=1), cw_su=r.num("cw_su", "cw/Su", "coef", 0.0, lo=0, hi=1),
         q=r.num("surcharge_q", "Surcharge q", "stress", 0.0, lo=0),
         lateral_extra=r.num("surcharge_sh", "Lateral surcharge pressure", "stress", 0.0, lo=0),
         strips=strips,
+        ocr=r.num("ocr", "Overconsolidation ratio OCR", "coef", 1.0, lo=1, hi=20), k0_clay=r.num("k0_clay", "K0 of clay", "coef", 0.6, lo=0.3, hi=2),
         min_fluid=r.num("min_fluid", "Minimum active pressure", "gamma", 5.0, lo=0, hi=15),
     )
     if g.dw_exc < g.dw_ret:
@@ -524,6 +532,208 @@ def _draw_pressures(ax, g: Ground, p: Dict[str, np.ndarray], us: str, title: str
 
 
 # ---------------------------------------------------------------------------
+# Earth pressure methods side by side
+# ---------------------------------------------------------------------------
+PRESSURE_REFS = ["earth-pressure-methods", "rankine", "coulomb", "caquot-kerisel"]
+
+
+def _compare_methods(rep: Report, g: Ground, L: float, actives: List[str], required: float,
+                     fs_of: Callable[[Ground], Optional[float]], need_of: Callable[[Ground], Optional[float]]) -> None:
+    """The same wall with every active and passive method; the checks use the method chosen in the form."""
+    us = rep.units
+    over = g.delta_p > gc.COULOMB_KP_LIMIT and any(ly.drained and ly.phi > 0 for ly in g.layers)
+    rows, found = [], []
+    for ka in actives:
+        for kp in KP_METHODS:
+            gr = replace(g, ka_method=ka, kp_method=kp, dz=0.25)
+            chosen = (ka, kp) == (g.ka_method, g.kp_method)
+            use = ["Chosen"] if chosen else []
+            if kp == "Coulomb" and over:
+                use.append("not for design: passive too high")
+            try:
+                fs = fs_of(gr) or 0.0
+                need = need_of(gr)
+            except InputError:
+                rows.append([ka, kp, "-", "-", "-", "no solution"])
+                continue
+            found.append((ka, kp, fs, need))
+            rows.append([ka, kp, fs, "none" if need is None else need, "OK" if fs >= required - 5e-4 else "NG", "; ".join(use)])
+    rep.table("Result with each earth pressure method",
+              [("Active side", "text"), ("Passive side", "text"), ("FS", "factor"), (f"Wall length needed, FS = {required:g}", "length"), ("Result", "text"), ("Note", "text")],
+              rows, note="Lateral stability of the same wall. The checks above use the row marked Chosen.")
+
+    sand = [ly for ly in g.layers if ly.drained and ly.phi > 0]
+    if sand:
+        def kp_text(ly, method):
+            try:
+                return gc.horizontal_kp(ly.phi, method, g.delta_p)
+            except InputError:
+                return "-"
+        rep.table("Earth pressure coefficients with each method (horizontal)",
+                  [("Layer", "text"), ("φ'", "angle"), *[(f"Ka {m}", "coef") for m in KA_METHODS], ("K0 at rest", "coef"), *[(f"Kp {m}", "coef") for m in KP_METHODS]],
+                  [[ly.code, ly.phi, *[gc.horizontal_ka(ly.phi, m, g.delta_a) for m in KA_METHODS], gc.at_rest_k0(ly.phi, g.ocr), *[kp_text(ly, m) for m in KP_METHODS]] for ly in sand],
+                  note=f"Sand (D) layers. Wall friction δa/φ' = {g.delta_a:.2f}, δp/φ' = {g.delta_p:.2f}; Rankine ignores wall friction.")
+
+    if g.kp_method == "Coulomb" and over:
+        rep.warnings.append("Coulomb passive pressure is too high when δp/φ' is above 0.4. UFC 3-220-20 (2025) asks for the log spiral method: choose Caquot-Kerisel for design.")
+    safe = [f for f in found if not (f[1] == "Coulomb" and over) and (f[0] == AT_REST) == (g.ka_method == AT_REST)]
+    if safe:
+        lo, hi = min(safe, key=lambda f: f[2]), max(safe, key=lambda f: f[2])
+        if lo[2] < required - 5e-4 <= hi[2]:
+            rep.warnings.append(f"The result depends on the earth pressure method: FS is {lo[2]:.2f} with {lo[0]} active and {lo[1]} passive pressure, below the required {required:g}. See the figure and table that compare the methods.")
+
+    fig, ax = gc.new_figure(11.5, 5.8, 2)
+    z_, s_ = (lambda v: gc.from_si(v, "length", us)), (lambda v: gc.from_si(v, "stress", us))
+    for a, methods, key, title in ((ax[0], actives, "a_ret", "Active side, soil only"), (ax[1], KP_METHODS, "p_exc", "Passive side, soil only, before FS")):
+        for m in methods:
+            try:
+                p = replace(g, **{"ka_method" if key == "a_ret" else "kp_method": m}).pressures(L)
+            except InputError:
+                continue
+            col, dash = gc.METHOD_STYLE[m]
+            keep = np.ones(p["z"].shape[1], bool) if key == "a_ret" else p["z"][0] >= g.De - 1e-9
+            a.plot(s_(p[key][:, keep].T.reshape(-1)), z_(p["z"][:, keep].T.reshape(-1)), color=col, ls=dash, lw=2.6 if m in (g.ka_method, g.kp_method) else 1.8,
+                   label=m + (" (chosen)" if m == (g.ka_method if key == "a_ret" else g.kp_method) else ""))
+        a.axhline(z_(g.De), color=gc.MUTED, lw=0.9, ls=(0, (4, 3)))
+        a.text(1.0, z_(g.De), "excavation bottom ", transform=a.get_yaxis_transform(), fontsize=8.5, ha="right", va="bottom", color=gc.MUTED)
+        a.set_ylim(z_(L), 0)
+        a.set_xlim(left=0)
+        a.set_xlabel(f"Pressure ({gc.unit_label('stress', us)})")
+        a.grid(color=gc.GRID, lw=0.8)
+        a.set_axisbelow(True)
+        a.legend(loc="upper right", fontsize=8.5, frameon=True, framealpha=0.9, edgecolor="none")
+        a.set_title(title, fontsize=10.5, loc="left", fontweight="bold")
+    ax[0].set_ylabel(f"Depth ({gc.unit_label('length', us)})")
+    fig.tight_layout()
+    note = "Clay (U) layers show total pressure, which includes water." if any(not ly.drained for ly in g.layers) else ""
+    rep.figure("Earth pressure by method", fig, note)
+    rep.raw["methods"] = found
+
+
+def apparent_pressure(g: Ground, L: float, B: Optional[float], d1: float, ds: float) -> Dict[str, Any]:
+    """
+    Apparent (empirical) pressure envelopes over the excavated height, soil only.
+    UFC 3-220-20 (2025) Figures 4-51 to 4-53; FHWA GEC-4 §5.2.4 to §5.2.7.
+    Each envelope: name, largest pressure p, points (depth, pressure), total load, source.
+    """
+    H = g.De
+    bare = replace(g, q=0.0, strips=[], lateral_extra=0.0, ka_method="Rankine")
+    cut = [(ly, min(ly.bot if ly is not g.layers[-1] else math.inf, H) - ly.top) for ly in g.layers if ly.top < H - 1e-9]
+    sand = sum(t for ly, t in cut if ly.drained)
+    H1, Hn = d1, H - ds  # ground surface to top support; lowest support to excavation bottom
+    z = np.linspace(0, H, 401)
+    z = 0.5 * (z[1:] + z[:-1])
+    out: List[Dict[str, Any]] = []
+
+    def add(name, pts, source):
+        total = sum(0.5 * (a[1] + b[1]) * (b[0] - a[0]) for a, b in zip(pts[:-1], pts[1:]))
+        out.append(dict(name=name, p=max(v for _, v in pts), pts=pts, total=total, source=source))
+
+    def anchored(name, total, source):
+        if Hn >= H - 1e-9 or abs(d1 - ds) < 1e-9:  # one support level
+            p = total / (2 * H / 3)
+            pts = [(0, 0), (2 * H1 / 3, p), (2 * H1 / 3 + H / 3, p), (H, 0)]
+        else:
+            p = total / (H - H1 / 3 - Hn / 3)
+            pts = [(0, 0), (2 * H1 / 3, p), (H - 2 * Hn / 3, p), (H, 0)]
+        add(name, pts, source)
+
+    if sand > H - 1e-6:
+        base = g.layer_at(H - 1e-6)
+        sv = float(g.sigma_v(np.array([H]))[0]) - float(g.pore(base, np.array([H]), L)[0][0])
+        phi = sum(ly.phi * t for ly, t in cut) / H
+        p = 0.65 * gc.rankine_ka(phi) * sv
+        add("Braced (Terzaghi-Peck)", [(0, 0), (0, p), (H, p), (H, 0)], "UFC Fig. 4-51")
+        anchored("Anchored (FHWA)", p * H, "UFC Fig. 4-51; GEC-4 §5.2.4")
+        return dict(kind=f"sand, average φ' = {phi:.0f}°", rows=out, N=None)
+    if sand < 1e-6:
+        gh = float(g.sigma_v(np.array([H]))[0])
+        su = 0.0
+        for ly, t in cut:
+            m = (z >= ly.top) & (z < ly.top + t)
+            su += float(g.strength(ly, np.clip(g.sigma_v(z[m]) - g.pore(ly, z[m], L)[0], 0, None)).mean()) * t / H if m.any() else 0.0
+        N = gh / su
+        if N <= 4:
+            p = 0.4 * gh
+            add("Braced (Terzaghi-Peck)", [(0, 0), (H / 4, p), (3 * H / 4, p), (H, 0)], "UFC Fig. 4-53, upper value 0.4·γ·H")
+            H1_, Hn_ = H1, Hn
+            top, low = (2 * H1_ / 3, H - 2 * Hn_ / 3) if abs(d1 - ds) > 1e-9 else (2 * H1_ / 3, 2 * H1_ / 3 + H / 3)
+            add("Anchored (FHWA)", [(0, 0), (top, p), (low, p), (H, 0)], "UFC Fig. 4-53; GEC-4 §5.2.5, upper value 0.4·γ·H")
+            return dict(kind=f"stiff clay, γ·H/Su = {N:.1f}", rows=out, N=N)
+        hv = heave(replace(g, q=0.0, strips=[]), L, B, False)
+        m = min(1.0, 0.4 * hv["fs"]) if hv else 1.0
+        p = max(1 - 4 * m / N, 0.3) * gh
+        soft = lambda v: [(0, 0), (H / 4, v), (H, v), (H, 0)]
+        add("Braced (Terzaghi-Peck)", soft(p), f"UFC Fig. 4-52 with m = {m:.2f}; not less than 0.3·γ·H")
+        ka = 0.22
+        if N > 5.14 and hv:
+            if math.isinf(hv["B1"]):
+                ka = None
+            else:
+                ka = max(ka, 1 - 4 / N + 2 * math.sqrt(2) * hv["B1"] / H * (1 - 5.14 * hv["sub"] / gh))
+        elif N > 5.14:
+            ka = max(ka, 1 - 4 / N)
+        if ka is not None:
+            add("Anchored (FHWA, Henkel)", soft(ka * gh), "UFC Fig. 4-52; GEC-4 §5.2.6")
+        return dict(kind=f"soft to medium clay, γ·H/Su = {N:.1f}", rows=out, N=N, no_width=ka is None)
+    p = bare.pressures(L)
+    m = p["z"][1] <= H + 1e-9
+    active = float(_force(p["a_ret"][:, m], p["h"][m]).sum())
+    anchored("Layered ground (FHWA)", 1.3 * active, "GEC-4 §5.2.7: 1.3 × active load")
+    return dict(kind="sand and clay layers", rows=out, N=None, layered=True)
+
+
+def _support_loads(rep: Report, g: Ground, L: float, B: Optional[float], d1: float, ds: float, low_heave: bool) -> None:
+    us, H = rep.units, g.De
+    ap = apparent_pressure(g, L, B, d1, ds)
+    bare = replace(g, q=0.0, strips=[], lateral_extra=0.0)
+    lines, rows = {}, []
+    for m in KA_METHODS + [AT_REST]:
+        p = replace(bare, ka_method=m).pressures(L)
+        k = p["z"][1] <= H + 1e-9
+        lines[m] = (p["z"][:, k].T.reshape(-1), p["a_ret"][:, k].T.reshape(-1), float(_force(p["a_ret"][:, k], p["h"][k]).sum()))
+        rows.append([m, float(p["a_ret"][:, k].max()), lines[m][2], "Theory" if m != AT_REST else "Theory: wall that cannot move"])
+    rows += [[a["name"], a["p"], a["total"], a["source"]] for a in ap["rows"]]
+    rep.table("Soil load on the wall above the excavation bottom, by method",
+              [("Method", "text"), ("Largest pressure", "stress"), ("Total load", "force_m"), ("Basis", "text")], rows,
+              note=f"Cut in {ap['kind']}. Soil only: add water pressure in sand, and surcharge. "
+                   "Use the apparent pressure diagrams (braced or anchored) for struts, anchors and the wall above the excavation bottom, not for the wall depth.")
+    rep.rule("Load on struts and anchors", "Apparent pressure diagram for the soil and support type", "UFC 3-220-20 (2025) §4-8.3; FHWA GEC-4 §5.2", False)
+    if ap.get("no_width"):
+        rep.warnings.append("The anchored-wall pressure in this soft clay depends on the excavation width. Enter the width to get it.")
+    if ap.get("layered") and low_heave:
+        rep.warnings.append("The FHWA method for layered ground does not cover failure below the excavation bottom. Basal heave is too low here, so do not use that load.")
+    if H < 6.1:
+        rep.notes.append("The apparent pressure diagrams come from cuts deeper than about 6 m (20 ft). For a shallower cut compare them with the active pressure.")
+    if ap["N"] and ap["N"] <= 4:
+        rep.notes.append("Stiff clay: the diagram uses the upper value 0.4·γ·H; 0.2·γ·H is allowed for small movement and a short construction time. For a permanent wall also compare with 0.65·Ka·γ·H² using the drained friction angle (GEC-4 §5.2.5).")
+
+    z_, s_ = (lambda v: gc.from_si(v, "length", us)), (lambda v: gc.from_si(v, "stress", us))
+    n = len(ap["rows"])
+    fig, ax = gc.new_figure(5.6 * n + (1.2 if n == 1 else 0), 5.0, n)
+    axes = list(np.atleast_1d(ax))
+    right = 1.12 * max([a["p"] for a in ap["rows"]] + [float(v[1].max()) for v in lines.values()] + [1e-6])
+    for a, env in zip(axes, ap["rows"]):
+        zz, pp = z_(np.array([q[0] for q in env["pts"]])), s_(np.array([q[1] for q in env["pts"]]))
+        a.fill_betweenx(zz, 0, pp, color=gc.C_ACTIVE, alpha=0.28, lw=0)
+        a.plot(pp, zz, color=gc.C_ACTIVE, lw=2.4, label="Apparent pressure")
+        a.plot(s_(lines["Rankine"][1]), z_(lines["Rankine"][0]), color=gc.INK, lw=1.4, label="Rankine active")
+        a.plot(s_(lines[AT_REST][1]), z_(lines[AT_REST][0]), color=gc.MUTED, lw=1.4, ls=(0, (4, 3)), label="At-rest")
+        a.text(0.03, 0.03, f"p = {gc.show_text(env['p'], 'stress', us)}\ntotal {gc.show_text(env['total'], 'force_m', us)}", transform=a.transAxes, fontsize=9, va="bottom", bbox=gc.label_box())
+        a.set_xlim(0, s_(right))
+        a.set_ylim(z_(H), 0)
+        a.set_xlabel(f"Pressure ({gc.unit_label('stress', us)})")
+        a.grid(color=gc.GRID, lw=0.8)
+        a.set_axisbelow(True)
+        a.set_title(env["name"], fontsize=10.5, loc="left", fontweight="bold")
+        a.legend(loc="upper right", fontsize=8.5, frameon=True, framealpha=0.9, edgecolor="none")
+    axes[0].set_ylabel(f"Depth ({gc.unit_label('length', us)})")
+    fig.tight_layout()
+    rep.figure("Pressure for struts and anchors", fig, "Soil only. Water and surcharge are added separately.")
+    rep.raw["apparent"] = ap
+
+
+# ---------------------------------------------------------------------------
 # Tool 1: cantilever excavation
 # ---------------------------------------------------------------------------
 def cantilever_report(data: Dict[str, Any]) -> Report:
@@ -581,13 +791,9 @@ def cantilever_report(data: Dict[str, Any]) -> Report:
     p = g.pressures(L, fs_tab)
     _pressure_table(rep, g, p, fs_tab)
     _common_notes(rep, g, L)
-    rep.refs += ["wall-safety-us", "cantilever-wall", "rankine"]
+    rep.refs += ["wall-safety-us", "cantilever-wall", *PRESSURE_REFS]
     if hv:
         rep.refs.append("basal-heave-us")
-    if "Coulomb" in (g.ka_method, g.kp_method):
-        rep.refs.append("coulomb")
-    if g.kp_method == "Caquot-Kerisel":
-        rep.refs.append("caquot-kerisel")
     if g.q or g.strips:
         rep.refs.append("surcharge")
     rep.refs += ["seepage-wall", "piping", "osha-excavation"]
@@ -616,6 +822,7 @@ def cantilever_report(data: Dict[str, Any]) -> Report:
         a.set_ylim(ax[0].get_ylim())
     fig.tight_layout()
     rep.figure("Section, wall pressures and bending moment", fig)
+    _compare_methods(rep, g, L, KA_METHODS, fs_req, lambda x: cantilever_fs(x, L), lambda x: cantilever_length(x, fs_req))
     if hv and not hv["keyed"]:
         _heave_table(rep, g, hv)
         rep.figure("Basal heave in clay", _draw_heave(g, L, B, hv, us), "Orange: soil weight and surcharge that push down. Red: surface where the clay resists.")
@@ -750,10 +957,10 @@ def _basis(rep: Report, g: Ground, fs: float, fsh: float) -> None:
         rep.notes.append("Earthquake pressure is not included. A permanent wall in Seismic Design Category D, E or F holding more than 6 ft needs it (IBC 2024 §1803.5.12).")
 
 
-def _needed(fn, De: float, L0: float) -> Optional[float]:
+def _needed(fn, De: float, step: float = 1.0) -> Optional[float]:
     """Shortest wall length for which fn(L) >= 0 and stays there."""
     hi = De + max(6 * De, 20.0)
-    grid = np.arange(De + 0.25, hi, max(0.25, De / 40))
+    grid = np.arange(De + 0.25, hi, max(0.25, De / 40) * step)
     ok = [fn(float(x)) >= 0 for x in grid]
     if not ok[-1]:
         return None
@@ -764,6 +971,8 @@ def _needed(fn, De: float, L0: float) -> Optional[float]:
         return float(grid[0])
     lo, up = float(grid[i - 1]), float(grid[i])
     for _ in range(12):
+        if up - lo < 2e-3:
+            break
         mid = 0.5 * (lo + up)
         lo, up = (lo, mid) if fn(mid) >= 0 else (mid, up)
     return up
@@ -774,6 +983,7 @@ def supported_report(data: Dict[str, Any]) -> Report:
     L = r.num("dl", "Wall length", "length", positive=True, hi=150)
     ds = r.num("ds", "Lowest support depth", "length", lo=0)
     Ms = r.num("ms", "Allowable wall moment Ms", "moment_m", 0.0, lo=0)
+    dtop = r.opt("d1", "Top support depth", "length", lo=0)
     fss = r.num("fss_required", "Required FS, lateral", "factor", FS_PASSIVE, lo=1, hi=5)
     fsh = r.num("fsh_required", "Required FS, heave", "factor", FS_HEAVE, lo=1, hi=5)
     B = r.opt("width", "Excavation width", "length", positive=True)
@@ -782,6 +992,8 @@ def supported_report(data: Dict[str, Any]) -> Report:
         raise InputError("Wall length must be greater than the excavation depth.")
     if ds >= g.De:
         raise InputError("The lowest support must be above the excavation bottom.")
+    if dtop is not None and dtop > ds + 1e-9:
+        raise InputError("The top support must not be deeper than the lowest support.")
     us = r.units
 
     rep = Report("supported-wall", "Supported Diaphragm Wall Depth", us)
@@ -799,12 +1011,14 @@ def supported_report(data: Dict[str, Any]) -> Report:
     _heave_check(rep, hv, B, fsh)
     rep.check("Piping at excavation base, FS", pip["fs"] if pip else None, FS_PIPING, detail=pip["text"] if pip else "No upward seepage through sandy soil")
 
-    def kick_ok(x):
-        d, rr = _drive_resist(kickout(g, x, ds, fss, Ms))
-        return rr - d
+    def kick_need(gr: Ground) -> Optional[float]:
+        def spare(x):
+            d, rr = _drive_resist(kickout(gr, x, ds, fss, Ms))
+            return rr - d
+        return _needed(spare, g.De, 1.0 if gr.dz <= 0.05 else 3.0)
 
-    need_k = _needed(kick_ok, g.De, L)
-    need_h = _needed(lambda x: heave(g, x, B, stiff)["fs"] - fsh, g.De, L) if hv and stiff else None
+    need_k = kick_need(g)
+    need_h = _needed(lambda x: heave(g, x, B, stiff)["fs"] - fsh, g.De) if hv and stiff else None
     if need_k:
         rep.value(f"Wall length needed: kick-out (FS = {fss:g})", need_k, "length")
     else:
@@ -822,6 +1036,8 @@ def supported_report(data: Dict[str, Any]) -> Report:
     rep.value("Kick-out FS as a moment ratio", r1 / d1 if d1 > 0 else math.inf, "factor", "Full strength: resisting / driving moment")
 
     _inputs(rep, g, L)
+    if dtop is not None:
+        rep.input("Top support depth", dtop, "length")
     rep.input("Lowest support depth Ds", ds, "length")
     rep.input("Wall moment counted, Ms", Ms, "moment_m")
     rep.input("Wall type for heave", "Very stiff (concrete)" if stiff else "Flexible (sheet pile)", "text")
@@ -847,11 +1063,7 @@ def supported_report(data: Dict[str, Any]) -> Report:
     rep.refs += ["wall-safety-us", "toe-kickout"]
     if hv:
         rep.refs.append("basal-heave-us")
-    rep.refs.append("rankine")
-    if "Coulomb" in (g.ka_method, g.kp_method):
-        rep.refs.append("coulomb")
-    if g.kp_method == "Caquot-Kerisel":
-        rep.refs.append("caquot-kerisel")
+    rep.refs += [*PRESSURE_REFS, "at-rest", "apparent-pressure"]
     if g.q or g.strips:
         rep.refs.append("surcharge")
     rep.refs += ["seepage-wall", "piping", "osha-excavation"]
@@ -865,6 +1077,8 @@ def supported_report(data: Dict[str, Any]) -> Report:
     ax[1].set_ylim(ax[0].get_ylim())
     fig.tight_layout()
     rep.figure("Section and wall pressures", fig)
+    _compare_methods(rep, g, L, KA_METHODS + [AT_REST], fss, lambda x: kickout_fs(x, L, ds, Ms), kick_need)
+    _support_loads(rep, g, L, B, ds if dtop is None else dtop, ds, bool(hv) and hv["fs"] < fsh)
     if hv and not hv["keyed"]:
         rep.figure("Basal heave in clay", _draw_heave(g, L, B, hv, us, ds), "Orange: soil weight and surcharge that push down. Red: surface where the clay resists.")
     rep.raw.update(fs=fs, ratio=r1 / d1 if d1 > 0 else math.inf, heave=hv, piping=pip, need_k=need_k, need_h=need_h, kick=k1)

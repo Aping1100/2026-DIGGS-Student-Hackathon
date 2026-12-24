@@ -126,6 +126,18 @@
       "sources": [["NCEES", "§3.1"]]
     },
     {
+      "id": "earth-pressure-methods",
+      "topic": "Earth pressure",
+      "title": "Earth pressure: which method to use",
+      "title_zh": "土壓力方法怎麼選",
+      "tools": ["retaining-wall", "cantilever-excavation", "supported-wall"],
+      "summary": "The tools calculate every method side by side. The method you choose is used for the checks; the others show how much the answer depends on that choice.",
+      "summary_zh": "工具會同時列出各種方法的結果。檢核採用你選的方法，其他方法用來看答案受方法影響多少。",
+      "formulas": ["Active side: Rankine ≥ log spiral ≈ Coulomb", "Passive side: Rankine < log spiral < Coulomb"],
+      "limits": ["Active: the wall must be able to move. If it cannot, use at-rest pressure.", "Passive: with wall friction use the log spiral; Coulomb is too high.", "IBC table values are a minimum when no geotechnical report gives other values."],
+      "sources": [["UFC20", "§4-2, Table 4-2, p. 190"], ["IBC24", "§1610.1"]]
+    },
+    {
       "id": "rankine",
       "topic": "Earth pressure",
       "title": "Rankine earth pressure",
@@ -142,24 +154,60 @@
       "topic": "Earth pressure",
       "title": "Coulomb earth pressure",
       "title_zh": "Coulomb 土壓力",
-      "tools": ["cantilever-excavation", "supported-wall"],
+      "tools": ["retaining-wall", "cantilever-excavation", "supported-wall"],
       "summary": "Plane wedge with wall friction δ. Good for active pressure; overestimates passive resistance when δ is large.",
       "summary_zh": "平面破壞楔體並考慮牆面摩擦 δ。主動側適用；被動側在 δ 較大時會高估抵抗力。",
       "formulas": ["Ka = cos²φ / {cosδ·[1 + √(sin(φ+δ)·sinφ / cosδ)]²}", "Kp = cos²φ / {cosδ·[1 − √(sin(φ+δ)·sinφ / cosδ)]²}", "Horizontal part = K·cosδ"],
-      "limits": ["For passive pressure with δ > φ/3 prefer the Caquot-Kerisel option."],
-      "sources": [["NCEES", "§3.1, p. 75"], ["DAS_FE", "§12.6, §12.12-12.13, p. 641"]]
+      "limits": ["Do not use for passive pressure when δ/φ is above 0.4: the result is too high. Use the log spiral."],
+      "sources": [["UFC20", "p. 190"], ["NCEES", "§3.1, p. 75"], ["DAS_FE", "§12.6, §12.12-12.13, p. 641"]]
     },
     {
       "id": "caquot-kerisel",
       "topic": "Earth pressure",
-      "title": "Caquot-Kerisel passive pressure (log spiral)",
-      "title_zh": "Caquot-Kerisel 被動土壓力（對數螺線）",
-      "tools": ["cantilever-excavation", "supported-wall"],
-      "summary": "Curved failure surface, so passive resistance with wall friction is not overestimated. Here Kp is scaled from Rankine with the published reduction factors.",
-      "summary_zh": "採曲線破壞面，考慮牆面摩擦時不會高估被動抵抗。本程式以公開的折減係數由 Rankine Kp 換算。",
-      "formulas": ["Kp(δ) = Kp,Rankine · R'(φ, δ/φ) / R'(φ, 0)"],
-      "limits": ["Vertical wall, level ground.", "δ/φ between 0.7 and 1.0 is interpolated linearly."],
-      "sources": [["DAS_FE", "§12.14, Table 12.12, pp. 642-645"]]
+      "title": "Log spiral earth pressure (Caquot-Kerisel)",
+      "title_zh": "Caquot-Kerisel 土壓力（對數螺線）",
+      "tools": ["retaining-wall", "cantilever-excavation", "supported-wall"],
+      "summary": "Curved failure surface with wall friction. This is the recommended method for passive pressure. Passive Kp uses the formula in UFC 3-220-20 (2025); active Ka is found by a numerical search for the worst log spiral.",
+      "summary_zh": "採曲線破壞面並考慮牆面摩擦，是被動土壓力建議採用的方法。被動 Kp 用 UFC 3-220-20（2025）公式；主動 Ka 由程式搜尋最不利的對數螺線。",
+      "formulas": ["ln Kp = ln[(1 + sinφ)/(1 − sinφ)]·[1.443·(δ/φ)·sinφ + 1]", "Ka: largest thrust of all log spirals through the wall base (moment balance)"],
+      "limits": ["Vertical wall, level ground.", "The older charts with reduction factors R are no longer used: UFC 3-220-20 (2025) reports that they are inaccurate."],
+      "sources": [["UFC20", "Eq. 4-12, p. 191; Table 4-2"], ["DAS_FE", "§12.14"]]
+    },
+    {
+      "id": "at-rest",
+      "topic": "Earth pressure",
+      "title": "At-rest earth pressure K0",
+      "title_zh": "靜止土壓力 K0",
+      "tools": ["retaining-wall", "supported-wall"],
+      "summary": "Pressure on a wall that cannot move, for example a basement wall held at the top. It is higher than active pressure.",
+      "summary_zh": "牆體不能位移時的土壓力，例如頂部被樓板撐住的地下室外牆。數值大於主動土壓力。",
+      "formulas": ["K0 = (1 − sinφ')·OCR^sinφ'", "σh = K0·σ'v (+ water pressure)"],
+      "limits": ["For level ground.", "Clay has no simple value here: the wall tool asks for K0 and never goes below the active pressure."],
+      "sources": [["UFC20", "Eq. 4-2"], ["IBC24", "§1610.1"]]
+    },
+    {
+      "id": "apparent-pressure",
+      "topic": "Earth pressure",
+      "title": "Apparent pressure for struts and anchors",
+      "title_zh": "支撐與地錨的視土壓力分布",
+      "tools": ["supported-wall"],
+      "summary": "Measured strut loads do not follow a triangle, so struts and anchors are sized with an envelope over the excavation height. Braced walls use Terzaghi-Peck; anchored walls use the FHWA shapes; soft clay above N = 5.14 uses Henkel.",
+      "summary_zh": "實測支撐力不是三角形分布，所以支撐與地錨以開挖深度範圍內的包絡圖設計。內支撐用 Terzaghi-Peck，地錨用 FHWA 圖形，軟弱黏土（N 大於 5.14）用 Henkel 式。",
+      "formulas": ["Sand: p = 0.65·Ka·σ'v(H)", "Stiff clay (N = γH/Su ≤ 4): p = 0.4·γ·H (upper value)", "Soft clay (N > 4): p = (1 − 4m/N)·γ·H, not less than 0.3·γ·H", "FHWA sand: same total load as 0.65·Ka·γ·H², trapezoid shape", "Sand and clay layers: total load = 1.3 × active load"],
+      "limits": ["Soil only: add water and surcharge.", "Not for the wall depth below the excavation."],
+      "sources": [["UFC20", "§4-8.3, Figs. 4-51 to 4-53"], ["GEC4", "§5.2.4 to §5.2.7"]]
+    },
+    {
+      "id": "ibc-lateral-load",
+      "topic": "Earth pressure",
+      "title": "IBC minimum lateral soil load",
+      "title_zh": "IBC 最小側向土壓力",
+      "tools": ["retaining-wall"],
+      "summary": "Without a geotechnical report, walls below grade are designed for the lateral loads of IBC Table 1610.1: an active and an at-rest value for each soil class. The tool checks the chosen method against this table.",
+      "summary_zh": "沒有大地工程報告時，地下牆須用 IBC 表 1610.1 的側向荷重，每種土類各有主動值與靜止值。工具會拿所選方法與此表比較。",
+      "formulas": ["Pressure at depth z = table value × z"],
+      "limits": ["Walls held at the top use the at-rest value.", "MH, CH, OL and OH are not suitable as backfill.", "The table is for moist soil, not for soil under water."],
+      "sources": [["IBC24", "§1610.1, Table 1610.1"]]
     },
     {
       "id": "seismic-mo",

@@ -8,6 +8,7 @@ import io
 import sys
 import os
 import json
+import re
 import xml.etree.ElementTree as ET
 import xml.sax
 from datetime import datetime, timezone
@@ -327,6 +328,17 @@ def extract_uscs_lithology(xml_path, xml_source=None):
     return lith_by_loc
 
 
+def _split_after(pattern, text, flags=0):
+    """Like re.split(pattern, text)[1:], one block at a time, so the text is not copied as a whole."""
+    start = None
+    for m in re.finditer(pattern, text, flags):
+        if start is not None:
+            yield text[start:m.start()]
+        start = m.end()
+    if start is not None:
+        yield text[start:]
+
+
 def _extract_pi_fc_lookup_from_xml(xml_path, xml_text=None):
     """
     Extract PI (Plasticity Index) and FC (Fines Content %) by (location_key, depth_ft) from XML.
@@ -354,8 +366,7 @@ def _extract_pi_fc_lookup_from_xml(xml_path, xml_text=None):
 
     # AtterbergLimitsTest: use a bounded search to avoid catastrophic backtracking
     # Split by <Test to process each block separately instead of .*? across whole file
-    test_blocks = re.split(r'<\s*Test\s+', xml_text, flags=re.IGNORECASE)
-    for i, block in enumerate(test_blocks[1:], 1):  # skip first (content before first Test)
+    for block in _split_after(r'<\s*Test\s+', xml_text, re.IGNORECASE):
         if 'AtterbergLimitsTest' not in block and 'atterberglimitstest' not in block.lower():
             continue
         test_section = '<Test ' + block[:15000]  # limit size per block
@@ -383,7 +394,7 @@ def _extract_pi_fc_lookup_from_xml(xml_path, xml_text=None):
         lookup[key]["pi"] = pi_val
 
     # ParticleSizeTest / sieveAnalysis: same bounded approach
-    for i, block in enumerate(test_blocks[1:], 1):
+    for block in _split_after(r'<\s*Test\s+', xml_text, re.IGNORECASE):
         if 'sieveAnalysis' not in block and 'sieveanalysis' not in block.lower():
             continue
         if '0.075' not in block:
@@ -475,8 +486,7 @@ def _extract_bulk_density_by_sample(xml_path, xml_text=None):
         with open(xml_path, 'r', encoding='utf-8') as f:
             xml_text = f.read()
     # Split by Test blocks to avoid slow DOTALL regex on huge files
-    test_blocks = re.split(r'<Test\s', xml_text)
-    for block in test_blocks[1:]:  # skip part before first Test
+    for block in _split_after(r'<Test\s', xml_text):
         if 'bulk_density' not in block or 'dataValues' not in block:
             continue
         loc_m = re.search(r'samplingFeatureRef[^>]*xlink:href=["\']#?([^"\']+)["\']', block)
@@ -552,13 +562,16 @@ def preprocess_diggs_to_db(xml_path, output_path=None, save_json=True):
     output_path: path for JSON output (used when save_json=True)
     save_json: if True, write to output_path; if False, skip file write (for SQLite pipeline)
     """
+    with open(xml_path, 'rb') as xml_io:
+        return _preprocess(xml_path, xml_io, output_path, save_json)
+
+
+def _preprocess(xml_path, xml_io, output_path, save_json):
     print(f"Preprocessing {os.path.basename(xml_path)}...")
     
-    # Read file once to avoid repeated disk I/O (major speedup for large XML)
-    with open(xml_path, 'rb') as f:
-        xml_bytes = f.read()
-    xml_io = io.BytesIO(xml_bytes)
-    xml_text = xml_bytes.decode('utf-8', errors='replace')
+    # One copy of the text in memory; the parsers read from disk (the free server has 512 MB)
+    with open(xml_path, encoding='utf-8', errors='replace', newline='') as f:
+        xml_text = f.read()
     
     locations = {}  # {location_id: location_info}
     spt_data = []  # [{location_id, activity_id, depth_range, ...}]
@@ -619,6 +632,8 @@ def preprocess_diggs_to_db(xml_path, output_path=None, save_json=True):
                         locations[info["id"]] = info
                 del pending_locations[elem]
                 elem.clear()
+        elif event == "end" and not pending_locations:
+            elem.clear()  # outside a location: keep memory low
     
     print(f"    Found {len(locations)} locations with coordinates")
 
