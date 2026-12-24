@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -14,8 +14,10 @@
     <script id="MathJax-script" async src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
     <!-- Leaflet CSS (local, to satisfy strict CSP that blocks external CDNs) -->
     <link rel="stylesheet" href="{{ url_for('static', filename='vendor/leaflet/leaflet.css') }}">
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}?v=4">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}?v=5">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/design_tools.css') }}?v=4">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/theme.css') }}?v=3">
+    <script src="{{ url_for('static', filename='js/theme.js') }}?v=1"></script>
 </head>
 <body>
 
@@ -25,6 +27,10 @@
             <div class="logo-area">
                 <p class="logo-text">Dalah San</p>
                 <span class="logo-sub">GEOTECHNICAL HUB</span>
+                <div class="theme-switch" role="group" aria-label="Page colours">
+                    <button type="button" data-set-theme="light"><i class="material-icons" aria-hidden="true">light_mode</i>Light</button>
+                    <button type="button" data-set-theme="dark"><i class="material-icons" aria-hidden="true">dark_mode</i>Dark</button>
+                </div>
             </div>
             <ul class="menu-list">
                 <li class="menu-item active" data-tab="Welcome"><i data-lucide="layout-dashboard"></i> Welcome</li>
@@ -83,14 +89,16 @@
       layer.addEventListener('mouseleave',clearHoverPress);
       layer.addEventListener('mousedown',function(e){ var item=getItemAt(e.clientX,e.clientY); if(item)item.classList.add('sidebar-press'); });
       layer.addEventListener('mouseup',clearHoverPress);
-      layer.addEventListener('click',function(e){
+      var onMenuClick=function(e){
         var item=getItemAt(e.clientX,e.clientY);
         if(!item)return;
         var name=item.getAttribute('data-tab')||'';
         if(name=== 'Feedback'){ e.preventDefault(); e.stopPropagation(); if(typeof openFeedbackModal==='function')openFeedbackModal(); clearHoverPress(); return; }
         if(name){ e.preventDefault(); e.stopPropagation(); if(typeof closeFeedbackModal==='function')closeFeedbackModal(); (window.changeTab||doChangeTab)(name); }
         clearHoverPress();
-      });
+      };
+      layer.addEventListener('click',onMenuClick);
+      sidebar.querySelector('.menu-list').addEventListener('click',onMenuClick); // items below the layer on short screens
     })();
     </script>
 
@@ -104,7 +112,7 @@
         
         <!-- Welcome Content - Directly on page, no card wrapper -->
         <div class="welcome-content" style="text-align: center; padding: 16px 50px 40px; width: 100%; max-width: 100%; margin: 0; position: relative; z-index: 100 !important;">
-            <h1 style="font-size: 52px; margin-bottom: 12px; font-weight: 300; letter-spacing: 8px; text-transform: uppercase; color: white; text-shadow: 0 0 20px rgba(255, 255, 255, 0.8), 0 0 40px rgba(255, 255, 255, 0.6), 0 0 60px rgba(255, 255, 255, 0.5), 0 0 80px rgba(255, 255, 255, 0.4), 0 0 100px rgba(255, 255, 255, 0.3), 0 0 120px rgba(255, 255, 255, 0.2); font-family: 'Cinzel', serif;">Welcome to Dalah San!</h1>
+            <h1 style="font-size: 52px; margin-bottom: 12px; font-weight: 300; letter-spacing: 8px; text-transform: uppercase; color: var(--text-heading); text-shadow: 0 0 20px rgba(255, 255, 255, 0.8), 0 0 40px rgba(255, 255, 255, 0.6), 0 0 60px rgba(255, 255, 255, 0.5), 0 0 80px rgba(255, 255, 255, 0.4), 0 0 100px rgba(255, 255, 255, 0.3), 0 0 120px rgba(255, 255, 255, 0.2); font-family: 'Cinzel', serif;">Welcome to Dalah San!</h1>
             <p style="font-size: 24px; color: var(--text-primary); margin-bottom: 10px; line-height: 1.4; font-weight: 300; letter-spacing: 3px; text-shadow: 0 0 20px rgba(255, 255, 255, 0.3), 0 0 40px rgba(184, 169, 201, 0.2); font-family: 'Cinzel', serif;">
                 Everything Geotechnical.
             </p>
@@ -140,7 +148,7 @@
                     </div>
                 </div>
                 <p style="margin-top: 28px; position: relative; z-index: 100;">
-                    <button type="button" onclick="openFeedbackModal()" style="padding: 10px 20px; font-size: 14px; background: rgba(255,255,255,0.15); border: 1px solid rgba(255,255,255,0.5); border-radius: 10px; color: white; cursor: pointer; transition: all 0.2s;">
+                    <button type="button" onclick="openFeedbackModal()" style="padding: 10px 20px; font-size: 14px; background: rgba(255,255,255,0.15); border: 1px solid rgba(255,255,255,0.5); border-radius: 10px; color: var(--text-heading); cursor: pointer; transition: all 0.2s;">
                         <i class="material-icons" style="font-size: 18px; vertical-align: middle;">feedback</i> Feedback
                     </button>
                 </p>
@@ -165,11 +173,11 @@
                     <input type="text" id="feedback-profession" name="profession" placeholder="e.g. Engineer, Student">
                 </div>
                 <div class="form-group">
-                    <label for="feedback-email">Email <span style="color: #e57373;">*</span></label>
+                    <label for="feedback-email">Email <span style="color: var(--c-danger);">*</span></label>
                     <input type="email" id="feedback-email" name="email" required placeholder="your@email.com">
                 </div>
                 <div class="form-group">
-                    <label for="feedback-message">Message <span style="color: #e57373;">*</span></label>
+                    <label for="feedback-message">Message <span style="color: var(--c-danger);">*</span></label>
                     <textarea id="feedback-message" name="message" required rows="4" placeholder="Your feedback..."></textarea>
                 </div>
                 <div id="feedback-status"></div>
@@ -378,43 +386,43 @@
                         </div>
                     </div>
                     <div id="usgs-results" style="display: none; margin-top: 15px; padding: 15px; background: linear-gradient(135deg, rgba(0, 217, 255, 0.15) 0%, rgba(123, 104, 238, 0.15) 100%); border-radius: 6px; border: 1px solid rgba(0, 217, 255, 0.5); box-shadow: 0 2px 8px rgba(0, 217, 255, 0.2);">
-                        <div style="font-weight: bold; color: #00B8D4; margin-bottom: 10px; text-shadow: 0 0 5px rgba(0, 217, 255, 0.5);">
-                            <i class="material-icons" style="font-size: 18px; vertical-align: middle; color: #00B8D4;">check_circle</i>
+                        <div style="font-weight: bold; color: var(--c-info); margin-bottom: 10px; text-shadow: 0 0 5px rgba(0, 217, 255, 0.5);">
+                            <i class="material-icons" style="font-size: 18px; vertical-align: middle; color: var(--c-info);">check_circle</i>
                             USGS Data Retrieved
                         </div>
 
                         <div style="font-size: 12px; color: var(--text-primary);">
                             <!-- Common fields -->
                             <div style="display: flex; flex-wrap: wrap; gap: 10px 16px; margin-bottom: 10px;">
-                                <div><strong style="color: #00B8D4;">PGA<sub>M</sub>:</strong> <span id="result-pgam" style="color: var(--text-primary);">-</span> g</div>
-                                <div><strong style="color: #00B8D4;">S<sub>DS</sub>:</strong> <span id="result-sds" style="color: var(--text-primary);">-</span></div>
-                                <div><strong style="color: #00B8D4;">S<sub>D1</sub>:</strong> <span id="result-sd1" style="color: var(--text-primary);">-</span></div>
-                                <div><strong style="color: #00B8D4;">T<sub>L</sub>:</strong> <span id="result-tl" style="color: var(--text-primary);">-</span> sec</div>
+                                <div><strong style="color: var(--c-info);">PGA<sub>M</sub>:</strong> <span id="result-pgam" style="color: var(--text-primary);">-</span> g</div>
+                                <div><strong style="color: var(--c-info);">S<sub>DS</sub>:</strong> <span id="result-sds" style="color: var(--text-primary);">-</span></div>
+                                <div><strong style="color: var(--c-info);">S<sub>D1</sub>:</strong> <span id="result-sd1" style="color: var(--text-primary);">-</span></div>
+                                <div><strong style="color: var(--c-info);">T<sub>L</sub>:</strong> <span id="result-tl" style="color: var(--text-primary);">-</span> sec</div>
                         </div>
 
                             <div style="display: flex; flex-wrap: wrap; gap: 10px 16px; margin-bottom: 12px;">
-                                <div><strong style="color: #00B8D4;">Model:</strong> <span id="result-deagg-model" style="color: var(--text-primary);">-</span></div>
-                                <div><strong style="color: #00B8D4;">Vs30:</strong> <span id="result-deagg-vs30" style="color: var(--text-primary);">-</span> m/s</div>
-                                <div><strong style="color: #00B8D4;">Site Class:</strong> <span id="result-site-class-used" style="color: var(--text-primary);">-</span></div>
+                                <div><strong style="color: var(--c-info);">Model:</strong> <span id="result-deagg-model" style="color: var(--text-primary);">-</span></div>
+                                <div><strong style="color: var(--c-info);">Vs30:</strong> <span id="result-deagg-vs30" style="color: var(--text-primary);">-</span> m/s</div>
+                                <div><strong style="color: var(--c-info);">Site Class:</strong> <span id="result-site-class-used" style="color: var(--text-primary);">-</span></div>
                     </div>
 
                             <!-- 475 / 2475 split -->
                             <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
                                 <div style="padding: 10px; border-radius: 8px; background: rgba(26, 31, 58, 0.25); border: 1px solid rgba(0, 217, 255, 0.25);">
                                     <div style="font-weight: 800; color: var(--text-primary); margin-bottom: 8px;">475 yr (DBE)</div>
-                                    <div style="margin-bottom: 6px;"><strong style="color: #00B8D4;">Mean Mw:</strong> <span id="result-mean-mw-475" style="color: var(--text-primary);">-</span></div>
-                                    <div style="margin-bottom: 6px;"><strong style="color: #00B8D4;">Mean r:</strong> <span id="result-mean-r-475" style="color: var(--text-primary);">-</span> km</div>
-                                    <div><strong style="color: #00B8D4;">Mean ε<sub>0</sub>:</strong> <span id="result-mean-eps-475" style="color: var(--text-primary);">-</span></div>
+                                    <div style="margin-bottom: 6px;"><strong style="color: var(--c-info);">Mean Mw:</strong> <span id="result-mean-mw-475" style="color: var(--text-primary);">-</span></div>
+                                    <div style="margin-bottom: 6px;"><strong style="color: var(--c-info);">Mean r:</strong> <span id="result-mean-r-475" style="color: var(--text-primary);">-</span> km</div>
+                                    <div><strong style="color: var(--c-info);">Mean ε<sub>0</sub>:</strong> <span id="result-mean-eps-475" style="color: var(--text-primary);">-</span></div>
                 </div>
                                 <div style="padding: 10px; border-radius: 8px; background: rgba(26, 31, 58, 0.25); border: 1px solid rgba(0, 217, 255, 0.25);">
                                     <div style="font-weight: 800; color: var(--text-primary); margin-bottom: 8px;">2475 yr (MCE)</div>
-                                    <div style="margin-bottom: 6px;"><strong style="color: #00B8D4;">Mean Mw:</strong> <span id="result-mean-mw-2475" style="color: var(--text-primary);">-</span></div>
-                                    <div style="margin-bottom: 6px;"><strong style="color: #00B8D4;">Mean r:</strong> <span id="result-mean-r-2475" style="color: var(--text-primary);">-</span> km</div>
-                                    <div><strong style="color: #00B8D4;">Mean ε<sub>0</sub>:</strong> <span id="result-mean-eps-2475" style="color: var(--text-primary);">-</span></div>
+                                    <div style="margin-bottom: 6px;"><strong style="color: var(--c-info);">Mean Mw:</strong> <span id="result-mean-mw-2475" style="color: var(--text-primary);">-</span></div>
+                                    <div style="margin-bottom: 6px;"><strong style="color: var(--c-info);">Mean r:</strong> <span id="result-mean-r-2475" style="color: var(--text-primary);">-</span> km</div>
+                                    <div><strong style="color: var(--c-info);">Mean ε<sub>0</sub>:</strong> <span id="result-mean-eps-2475" style="color: var(--text-primary);">-</span></div>
                                 </div>
                             </div>
 
-                            <div class="mw-note" style="margin-top: 10px; padding: 6px 8px; background-color: rgba(0, 217, 255, 0.1); border-radius: 6px; font-size: 11px; color: #00B8D4; border: 1px solid rgba(0, 217, 255, 0.3); display: none;">
+                            <div class="mw-note" style="margin-top: 10px; padding: 6px 8px; background-color: rgba(0, 217, 255, 0.1); border-radius: 6px; font-size: 11px; color: var(--c-info); border: 1px solid rgba(0, 217, 255, 0.3); display: none;">
                                 <i class="material-icons" style="font-size: 14px; vertical-align: middle;">info</i>
                                 <span id="mw-note-text"></span>
                             </div>
@@ -444,7 +452,7 @@
                 <label style="display: flex; align-items: center; cursor: pointer;">
                     <input type="radio" name="test-type" value="SPT" checked style="margin-right: 6px; width: 16px; height: 16px;" onchange="switchTestType('SPT')">
                     <span style="font-size: 13px;">SPT-based</span>
-                    <button type="button" id="spt-diggs-notice-btn" onclick="openSptDiggsNoticeModal()" title="Important Notice Regarding SPT Data from DIGGS Boreholes" style="display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; margin-left: 8px; border-radius: 50%; border: 1px solid rgba(255, 193, 7, 0.6); background: rgba(255, 193, 7, 0.2); color: #b8860b; cursor: pointer; flex-shrink: 0;">
+                    <button type="button" id="spt-diggs-notice-btn" onclick="openSptDiggsNoticeModal()" title="Important Notice Regarding SPT Data from DIGGS Boreholes" style="display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; margin-left: 8px; border-radius: 50%; border: 1px solid rgba(255, 193, 7, 0.6); background: rgba(255, 193, 7, 0.2); color: var(--c-warn); cursor: pointer; flex-shrink: 0;">
                         <i class="material-icons" style="font-size: 18px;">warning</i>
                     </button>
                 </label>
@@ -459,7 +467,7 @@
         <div id="spt-mode-controls" class="test-type-controls">
             <div style="display: flex; gap: 20px; align-items: flex-end; margin-bottom: 15px; flex-wrap: wrap; justify-content: space-between;">
                 <div class="form-group" style="max-width: 200px; display: none;">
-                    <label for="num-holes-select" style="font-weight: bold; font-size: 13px; color: #333; display: block; margin-bottom: 8px;">Select Number of Holes:</label>
+                    <label for="num-holes-select" style="font-weight: bold; font-size: 13px; color: var(--text-primary); display: block; margin-bottom: 8px;">Select Number of Holes:</label>
                     <select id="num-holes-select" style="width: 100%; padding: 8px; border-radius: 4px; border: 1px solid #ddd; font-size: 13px;" onchange="generateBoreholeTables()">
                 <option value="1" selected>1 Hole</option>
                 <option value="2">2 Holes</option>
@@ -639,7 +647,7 @@
                 <div style="display: flex; gap: 12px; align-items: center; flex-wrap: wrap; flex: 1;">
                     <label style="font-size: 12px; font-weight: 600; color: var(--text-primary); white-space: nowrap;">Selected Boreholes:</label>
                     <div id="diggs-selected-boreholes-list" style="display: flex; flex-wrap: wrap; gap: 8px; align-items: center;">
-                        <span style="font-size: 13px; color: #666; font-style: italic;">None selected</span>
+                        <span style="font-size: 13px; color: var(--text-secondary); font-style: italic;">None selected</span>
                     </div>
                 </div>
                 <button type="button" id="diggs-import-data-btn" style="padding: 8px 18px; background: linear-gradient(135deg, rgba(0, 217, 255, 0.28), rgba(123, 104, 238, 0.22)); color: var(--text-primary); border: 1px solid rgba(0, 217, 255, 0.35); border-radius: 10px; font-size: 13px; cursor: pointer; font-weight: 800; white-space: nowrap; display: none; transition: transform 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease; box-shadow: 0 10px 22px rgba(0, 217, 255, 0.10);">
@@ -655,7 +663,7 @@
                 <div style="display: flex; gap: 12px; align-items: center; flex-wrap: wrap;">
                     <div style="display: flex; gap: 8px; align-items: center; flex: 1; min-width: 200px;">
                         <label style="font-size: 12px; font-weight: 600; color: var(--text-primary); white-space: nowrap;">Test Type:</label>
-                        <select id="diggs-test-type-select" style="flex: 1; padding: 6px 10px; font-size: 12px; border: 1px solid rgba(255, 193, 7, 0.5); border-radius: 4px; background: white; min-width: 120px; color: #333;" onchange="updateDiggsBoreholeDropdown()">
+                        <select id="diggs-test-type-select" style="flex: 1; padding: 6px 10px; font-size: 12px; border: 1px solid rgba(255, 193, 7, 0.5); border-radius: 4px; background: var(--option-bg); min-width: 120px; color: var(--text-primary);" onchange="updateDiggsBoreholeDropdown()">
                             <option value="" style="color: #666;">-- Select Test Type --</option>
                             <option value="cpt" style="color: #333;">CPT</option>
                             <option value="spt" style="color: #333;">SPT</option>
@@ -663,7 +671,7 @@
                     </div>
                     <div style="display: flex; gap: 8px; align-items: center; flex: 1; min-width: 200px;">
                         <label style="font-size: 12px; font-weight: 600; color: var(--text-primary); white-space: nowrap;">Borehole:</label>
-                        <select id="diggs-borehole-select" style="flex: 1; padding: 6px 10px; font-size: 12px; border: 1px solid rgba(255, 193, 7, 0.5); border-radius: 4px; background: white; min-width: 200px; color: #333;" onchange="selectDiggsBoreholeFromDropdown()">
+                        <select id="diggs-borehole-select" style="flex: 1; padding: 6px 10px; font-size: 12px; border: 1px solid rgba(255, 193, 7, 0.5); border-radius: 4px; background: var(--option-bg); min-width: 200px; color: var(--text-primary);" onchange="selectDiggsBoreholeFromDropdown()">
                             <option value="" style="color: #666;">-- Select Borehole --</option>
                         </select>
                     </div>
@@ -672,7 +680,7 @@
             <div id="diggs-selected-tests-container" style="display: none; margin-top: 12px; padding-top: 12px; border-top: 1px solid rgba(255, 193, 7, 0.3);">
                 <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
                     <label style="font-size: 12px; font-weight: 600; color: var(--text-primary);">Selected Tests:</label>
-                    <button type="button" onclick="importAllSelectedDiggsTests()" style="padding: 6px 16px; background: rgba(255, 193, 7, 0.8); color: #5D4037; border: none; border-radius: 4px; font-size: 12px; cursor: pointer; font-weight: bold;">
+                    <button type="button" onclick="importAllSelectedDiggsTests()" style="padding: 6px 16px; background: #ffc107; color: #3e2a22; border: none; border-radius: 4px; font-size: 12px; cursor: pointer; font-weight: bold;">
                         Import All Selected
                     </button>
                 </div>
@@ -745,7 +753,7 @@
     </div>
     
     <!-- Result Display Area -->
-    <div id="liquefaction-result-area" style="margin-top: 20px; padding: 20px; background-color: #f8f9fa; border-radius: 8px; display: none;"></div>
+    <div id="liquefaction-result-area" class="paper" style="margin-top: 20px; padding: 20px; background-color: #f8f9fa; border-radius: 8px; display: none;"></div>
     </div>
     <!-- End of Liquefaction Page -->
 
@@ -757,13 +765,13 @@
 
         <!-- Tab Navigation -->
         <div style="display: flex; gap: 8px; margin-bottom: 25px; border-bottom: 2px solid #e0e0e0;">
-            <button class="excavation-tab-btn active" onclick="switchExcavationTab('uplift-sand-boil')" style="padding: 12px 24px; background-color: transparent; color: #FF6B9D; border: none; border-bottom: 3px solid #FF6B9D; cursor: pointer; font-size: 14px; font-weight: bold; transition: all 0.3s ease;">
+            <button class="excavation-tab-btn active" onclick="switchExcavationTab('uplift-sand-boil')" style="padding: 12px 24px; background-color: transparent; color: var(--c-tab); border: none; border-bottom: 3px solid var(--c-tab); cursor: pointer; font-size: 14px; font-weight: bold; transition: all 0.3s ease;">
                 Uplift/Sand Boil
             </button>
-            <button class="excavation-tab-btn" onclick="switchExcavationTab('supported-diaphragm-wall')" style="padding: 12px 24px; background-color: transparent; color: #666; border: none; border-bottom: 3px solid transparent; cursor: pointer; font-size: 14px; font-weight: bold; transition: all 0.3s ease;">
+            <button class="excavation-tab-btn" onclick="switchExcavationTab('supported-diaphragm-wall')" style="padding: 12px 24px; background-color: transparent; color: var(--text-secondary); border: none; border-bottom: 3px solid transparent; cursor: pointer; font-size: 14px; font-weight: bold; transition: all 0.3s ease;">
                 Supported Diaphragm Wall Depth
             </button>
-            <button class="excavation-tab-btn" onclick="switchExcavationTab('cantilever-excavation')" style="padding: 12px 24px; background-color: transparent; color: #666; border: none; border-bottom: 3px solid transparent; cursor: pointer; font-size: 14px; font-weight: bold; transition: all 0.3s ease;">
+            <button class="excavation-tab-btn" onclick="switchExcavationTab('cantilever-excavation')" style="padding: 12px 24px; background-color: transparent; color: var(--text-secondary); border: none; border-bottom: 3px solid transparent; cursor: pointer; font-size: 14px; font-weight: bold; transition: all 0.3s ease;">
                 Cantilever Excavation
             </button>
         </div>
@@ -849,13 +857,13 @@
                     <div style="border: 1px solid rgba(0, 217, 255, 0.35); border-radius: 8px; padding: 15px; background-color: var(--card-bg);">
                         <div style="font-weight: bold; margin-bottom: 10px; text-align: center; color: var(--text-primary);">Uplift</div>
                         <img src="{{ url_for('static', filename='images/uplift.png') }}" alt="Uplift" style="width: 100%; height: auto; max-height: 300px; object-fit: contain;" onerror="this.style.display='none'; this.nextElementSibling.style.display='block';">
-                        <div style="display: none; padding: 20px; text-align: center; color: #999; font-size: 12px;">Please place `uplift.png` in `static/images/`.</div>
+                        <div style="display: none; padding: 20px; text-align: center; color: var(--text-secondary); font-size: 12px;">Please place `uplift.png` in `static/images/`.</div>
                     </div>
                     <!-- Sand Boil Diagram -->
                     <div style="border: 1px solid rgba(0, 217, 255, 0.35); border-radius: 8px; padding: 15px; background-color: var(--card-bg);">
                         <div style="font-weight: bold; margin-bottom: 10px; text-align: center; color: var(--text-primary);">Sand Boil</div>
                         <img src="{{ url_for('static', filename='images/sandboil.png') }}" alt="Sand Boil" style="width: 100%; height: auto; max-height: 300px; object-fit: contain;" onerror="this.style.display='none'; this.nextElementSibling.style.display='block';">
-                        <div style="display: none; padding: 20px; text-align: center; color: #999; font-size: 12px;">Please place `sandboil.png` in `static/images/`.</div>
+                        <div style="display: none; padding: 20px; text-align: center; color: var(--text-secondary); font-size: 12px;">Please place `sandboil.png` in `static/images/`.</div>
                     </div>
                 </div>
             </div>
@@ -876,7 +884,7 @@
                             <span>(m)</span>
                             <button type="button" class="info-btn" onclick="showGWTConfig()" style="padding: 5px 10px;">?</button>
                         </div>
-                        <p style="font-size: 11px; color: #666; margin-top: 5px;">Multiple levels separated by commas</p>
+                        <p style="font-size: 11px; color: var(--text-secondary); margin-top: 5px;">Multiple levels separated by commas</p>
                     </div>
                 <div class="form-group">
                     <label>Number of strata</label>
@@ -963,7 +971,7 @@
                         <select id="diggs-borehole-select-excavation" style="flex: 1; padding: 8px 10px; font-size: 13px; border: 1px solid rgba(0, 217, 255, 0.35); border-radius: 6px; background-color: var(--card-bg); color: var(--text-primary); min-width: 180px;">
                             <option value="">-- Select Borehole --</option>
                         </select>
-                        <button type="button" id="diggs-import-stratigraphy-excavation-btn" style="padding: 8px 16px; font-size: 12px; cursor: pointer; background: rgba(123, 104, 238, 0.25); border: 1px solid rgba(123, 104, 238, 0.5); border-radius: 6px; color: #4a148c; font-weight: 600; white-space: nowrap;" disabled>
+                        <button type="button" id="diggs-import-stratigraphy-excavation-btn" style="padding: 8px 16px; font-size: 12px; cursor: pointer; background: rgba(123, 104, 238, 0.25); border: 1px solid rgba(123, 104, 238, 0.5); border-radius: 6px; color: var(--c-violet); font-weight: 600; white-space: nowrap;" disabled>
                             Import to table
                         </button>
                     </div>
@@ -1027,7 +1035,7 @@
         </div>
 
         <!-- Results Display Area -->
-        <div id="excavation-result-area" style="margin-top: 20px; padding: 20px; background-color: #f8f9fa; border-radius: 8px; display: none;"></div>
+        <div id="excavation-result-area" class="paper" style="margin-top: 20px; padding: 20px; background-color: #f8f9fa; border-radius: 8px; display: none;"></div>
         </div>
 
         <!-- Supported Diaphragm Wall Depth Tab Content -->
@@ -1404,7 +1412,7 @@
                             <i class="material-icons">map</i>
                             Import from DIGGS Map
                         </div>
-                        <button type="button" id="diaphragm-diggs-soil-notice-btn" onclick="openDiaphragmDiggsSoilNoticeModal()" title="DIGGS XML may not include soil strength parameters (c, φ, Su)" style="display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: 50%; border: 1px solid rgba(255, 193, 7, 0.6); background: rgba(255, 193, 7, 0.2); color: #b8860b; cursor: pointer; flex-shrink: 0;">
+                        <button type="button" id="diaphragm-diggs-soil-notice-btn" onclick="openDiaphragmDiggsSoilNoticeModal()" title="DIGGS XML may not include soil strength parameters (c, φ, Su)" style="display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: 50%; border: 1px solid rgba(255, 193, 7, 0.6); background: rgba(255, 193, 7, 0.2); color: var(--c-warn); cursor: pointer; flex-shrink: 0;">
                             <i class="material-icons" style="font-size: 20px;">warning</i>
                         </button>
                     </div>
@@ -1445,7 +1453,7 @@
                                 <select id="diggs-borehole-select-diaphragm" style="flex: 1; padding: 8px 10px; font-size: 13px; border: 1px solid rgba(0, 217, 255, 0.35); border-radius: 6px; background-color: var(--card-bg); color: var(--text-primary); min-width: 180px;">
                                     <option value="">-- Select Borehole --</option>
                                 </select>
-                                <button type="button" id="diggs-import-stratigraphy-diaphragm-btn" style="padding: 8px 16px; font-size: 12px; cursor: pointer; background: rgba(123, 104, 238, 0.25); border: 1px solid rgba(123, 104, 238, 0.5); border-radius: 6px; color: #4a148c; font-weight: 600; white-space: nowrap;" disabled>
+                                <button type="button" id="diggs-import-stratigraphy-diaphragm-btn" style="padding: 8px 16px; font-size: 12px; cursor: pointer; background: rgba(123, 104, 238, 0.25); border: 1px solid rgba(123, 104, 238, 0.5); border-radius: 6px; color: var(--c-violet); font-weight: 600; white-space: nowrap;" disabled>
                                     Import to table
                                 </button>
                             </div>
@@ -1859,13 +1867,13 @@
                     <i class="material-icons">image</i>
                     Schematic
                 </div>
-                <div class="sf-schematic-box" style="background: #ffffff; padding: 16px; border-radius: 8px; display: flex; flex-direction: column; gap: 24px; align-items: stretch; isolation: isolate; position: relative; z-index: 2;">
+                <div class="sf-schematic-box paper" style="background: #ffffff; padding: 16px; border-radius: 8px; display: flex; flex-direction: column; gap: 24px; align-items: stretch; isolation: isolate; position: relative; z-index: 2;">
                     <!-- Side View: separate block with header -->
                     <div class="sf-schematic-block">
                         <div class="sf-schematic-block-header">Side View</div>
                         <div class="sf-schematic-block-img-wrap">
                             <img src="{{ url_for('static', filename='images/shallow1.png') }}" alt="Shallow foundation side view" class="sf-schematic-img" onerror="this.style.display='none'; this.nextElementSibling.style.display='block';">
-                            <div style="display: none; padding: 20px; color: #666; font-size: 13px;">Place shallow1.png in static/images/</div>
+                            <div style="display: none; padding: 20px; color: var(--text-secondary); font-size: 13px;">Place shallow1.png in static/images/</div>
                         </div>
                     </div>
                     <!-- Plan View: separate block with header -->
@@ -1873,7 +1881,7 @@
                         <div class="sf-schematic-block-header">Plan View (Top View)</div>
                         <div class="sf-schematic-block-img-wrap">
                             <img src="{{ url_for('static', filename='images/shallow2.png') }}" alt="Shallow foundation plan view" class="sf-schematic-img" onerror="this.style.display='none'; this.nextElementSibling.style.display='block';">
-                            <div style="display: none; padding: 20px; color: #666; font-size: 13px;">Place shallow2.png in static/images/</div>
+                            <div style="display: none; padding: 20px; color: var(--text-secondary); font-size: 13px;">Place shallow2.png in static/images/</div>
                         </div>
                     </div>
                 </div>
@@ -1887,7 +1895,7 @@
                     <i class="material-icons">layers</i>
                     Stratigraphic Settings
                 </div>
-                <button type="button" id="shallow-diggs-soil-notice-btn" onclick="openShallowDiggsSoilNoticeModal()" title="DIGGS boreholes may not include strength parameters" style="display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: 50%; border: 1px solid rgba(255, 193, 7, 0.6); background: rgba(255, 193, 7, 0.2); color: #b8860b; cursor: pointer; flex-shrink: 0;">
+                <button type="button" id="shallow-diggs-soil-notice-btn" onclick="openShallowDiggsSoilNoticeModal()" title="DIGGS boreholes may not include strength parameters" style="display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: 50%; border: 1px solid rgba(255, 193, 7, 0.6); background: rgba(255, 193, 7, 0.2); color: var(--c-warn); cursor: pointer; flex-shrink: 0;">
                     <i class="material-icons" style="font-size: 20px;">warning</i>
                 </button>
             </div>
@@ -1957,7 +1965,7 @@
                         <select id="diggs-borehole-select-shallow" style="flex: 1; padding: 8px 10px; font-size: 13px; border: 1px solid rgba(0, 217, 255, 0.35); border-radius: 6px; background-color: var(--card-bg); color: var(--text-primary); min-width: 180px;">
                             <option value="">-- Select Borehole --</option>
                         </select>
-                        <button type="button" id="diggs-import-stratigraphy-shallow-btn" style="padding: 8px 16px; font-size: 12px; cursor: pointer; background: rgba(123, 104, 238, 0.25); border: 1px solid rgba(123, 104, 238, 0.5); border-radius: 6px; color: #4a148c; font-weight: 600; white-space: nowrap;" disabled>
+                        <button type="button" id="diggs-import-stratigraphy-shallow-btn" style="padding: 8px 16px; font-size: 12px; cursor: pointer; background: rgba(123, 104, 238, 0.25); border: 1px solid rgba(123, 104, 238, 0.5); border-radius: 6px; color: var(--c-violet); font-weight: 600; white-space: nowrap;" disabled>
                             Import to Soil Layers
                         </button>
                     </div>
@@ -2077,7 +2085,7 @@ window.addEventListener('unhandledrejection', function(e) {
             }, 100);
         });
     </script>
-    <script src="{{ url_for('static', filename='js/script.js') }}?v=4" defer></script>
+    <script src="{{ url_for('static', filename='js/script.js') }}?v=5" defer></script>
     <script src="{{ url_for('static', filename='js/design_tools.js') }}?v=4" defer></script>
     <script src="{{ url_for('static', filename='js/diggs_input.js') }}?v=2" defer></script>
 <div id="infoPanel" class="floating-panel">
@@ -2087,11 +2095,11 @@ window.addEventListener('unhandledrejection', function(e) {
     </div>
     <div class="panel-body">
         <img src="{{ url_for('static', filename='images/calculation_points.png') }}" alt="Calculation Points Illustration" style="width: 100%;" onerror="this.style.display='none'; this.nextElementSibling.style.display='block';">
-        <div style="display: none; padding: 20px; text-align: center; color: #999; border: 2px dashed #ddd; border-radius: 4px;">
+        <div style="display: none; padding: 20px; text-align: center; color: var(--text-secondary); border: 2px dashed #ddd; border-radius: 4px;">
             <p>Image loading failed</p>
             <p style="font-size: 12px; margin-top: 10px;">Please place the image at: static/images/calculation_points.png</p>
         </div>
-        <div style="display: flex; justify-content: space-around; font-size: 13px; margin-top: 10px; color: #555;">
+        <div style="display: flex; justify-content: space-around; font-size: 13px; margin-top: 10px; color: var(--text-secondary);">
             <span>SPT Depth Bottom</span>
             <span>SPT Mid-point</span>
         </div>
@@ -2221,8 +2229,8 @@ window.addEventListener('unhandledrejection', function(e) {
 </div>
 
 <div id="gwt-config-modal" style="display: none; position: fixed; z-index: 10000; left: 0; top: 0; width: 100%; height: 100%; background-color: rgba(0,0,0,0.5);">
-    <div style="background-color: #fefefe; margin: 8% auto; padding: 0; border-radius: 10px; width: 88%; max-width: 620px; max-height: 80vh; overflow-y: auto; box-shadow: 0 4px 20px rgba(0,0,0,0.3);">
-        <div style="padding: 16px 20px; background-color: var(--primary-color); color: white; border-radius: 10px 10px 0 0; display: flex; justify-content: space-between; align-items: center;">
+    <div class="paper" style="background-color: #fefefe; margin: 8% auto; padding: 0; border-radius: 10px; width: 88%; max-width: 620px; max-height: 80vh; overflow-y: auto; box-shadow: 0 4px 20px rgba(0,0,0,0.3);">
+        <div class="paper-title" style="padding: 16px 20px; background-color: var(--primary-color); color: white; border-radius: 10px 10px 0 0; display: flex; justify-content: space-between; align-items: center;">
             <h3 style="margin: 0; font-size: 18px;">Initial Groundwater Level Input</h3>
             <span class="close-btn" onclick="closeGWTConfig()" style="cursor: pointer; font-size: 24px; font-weight: bold; color: white;">&times;</span>
         </div>
@@ -2243,8 +2251,8 @@ window.addEventListener('unhandledrejection', function(e) {
 
 <!-- Water Pressure Analysis Mode Modal -->
 <div id="water-pressure-modal" style="display: none; position: fixed; z-index: 10000; left: 0; top: 0; width: 100%; height: 100%; background-color: rgba(0,0,0,0.5);">
-    <div style="background-color: #fefefe; margin: 5% auto; padding: 0; border-radius: 10px; width: 80%; max-width: 700px; max-height: 80vh; overflow-y: auto; box-shadow: 0 4px 20px rgba(0,0,0,0.3);">
-        <div style="padding: 20px; background-color: var(--primary-color); color: white; border-radius: 10px 10px 0 0; display: flex; justify-content: space-between; align-items: center;">
+    <div class="paper" style="background-color: #fefefe; margin: 5% auto; padding: 0; border-radius: 10px; width: 80%; max-width: 700px; max-height: 80vh; overflow-y: auto; box-shadow: 0 4px 20px rgba(0,0,0,0.3);">
+        <div class="paper-title" style="padding: 20px; background-color: var(--primary-color); color: white; border-radius: 10px 10px 0 0; display: flex; justify-content: space-between; align-items: center;">
             <h3 style="margin: 0; font-size: 20px;">Water Pressure Analysis Mode</h3>
             <span class="close-btn" onclick="closeWaterPressureModal()" style="cursor: pointer; font-size: 28px; font-weight: bold; color: white;">&times;</span>
         </div>
@@ -2281,8 +2289,8 @@ window.addEventListener('unhandledrejection', function(e) {
 
 <!-- Shallow Foundation: Service Loads Info Modal -->
 <div id="sf-service-loads-info-modal" style="display: none; position: fixed; z-index: 10000; left: 0; top: 0; width: 100%; height: 100%; background-color: rgba(0,0,0,0.5);">
-    <div style="background-color: #fefefe; margin: 5% auto; padding: 0; border-radius: 10px; width: 90%; max-width: 560px; max-height: 85vh; overflow-y: auto; box-shadow: 0 4px 20px rgba(0,0,0,0.3);">
-        <div style="padding: 16px 20px; background-color: var(--primary-color); color: white; border-radius: 10px 10px 0 0; display: flex; justify-content: space-between; align-items: center;">
+    <div class="paper" style="background-color: #fefefe; margin: 5% auto; padding: 0; border-radius: 10px; width: 90%; max-width: 560px; max-height: 85vh; overflow-y: auto; box-shadow: 0 4px 20px rgba(0,0,0,0.3);">
+        <div class="paper-title" style="padding: 16px 20px; background-color: var(--primary-color); color: white; border-radius: 10px 10px 0 0; display: flex; justify-content: space-between; align-items: center;">
             <h3 style="margin: 0; font-size: 18px;">Service Loads</h3>
             <span class="close-btn" onclick="closeSfServiceLoadsInfoModal()" style="cursor: pointer; font-size: 24px; font-weight: bold; color: white;">&times;</span>
         </div>
@@ -2299,8 +2307,8 @@ window.addEventListener('unhandledrejection', function(e) {
 
 <!-- Seepage and Sand Boil Safety Factor Formulations Modal -->
 <div id="seepage-fs-modal" style="display: none; position: fixed; z-index: 10000; left: 0; top: 0; width: 100%; height: 100%; background-color: rgba(0,0,0,0.5);">
-    <div style="background-color: #fefefe; margin: 3% auto; padding: 0; border-radius: 10px; width: 90%; max-width: 800px; max-height: 90vh; overflow-y: auto; box-shadow: 0 4px 20px rgba(0,0,0,0.3);">
-        <div style="padding: 20px; background-color: var(--primary-color); color: white; border-radius: 10px 10px 0 0; display: flex; justify-content: space-between; align-items: center;">
+    <div class="paper" style="background-color: #fefefe; margin: 3% auto; padding: 0; border-radius: 10px; width: 90%; max-width: 800px; max-height: 90vh; overflow-y: auto; box-shadow: 0 4px 20px rgba(0,0,0,0.3);">
+        <div class="paper-title" style="padding: 20px; background-color: var(--primary-color); color: white; border-radius: 10px 10px 0 0; display: flex; justify-content: space-between; align-items: center;">
             <h3 style="margin: 0; font-size: 20px;">Seepage and Sand Boil Safety Factor Formulations</h3>
             <span class="close-btn" onclick="closeSeepageFSModal()" style="cursor: pointer; font-size: 28px; font-weight: bold; color: white;">&times;</span>
         </div>
@@ -2518,7 +2526,7 @@ window.addEventListener('unhandledrejection', function(e) {
 <!-- CPT Workflow / Formulas Modal (white background) -->
 <div id="cpt-workflow-modal" class="modal-overlay" style="display: none;">
     <div class="modal-content" style="max-width: 980px; max-height: 90vh; overflow-y: auto;">
-        <div class="panel-header" style="position: sticky; top: 0; z-index: 10; background-color: #4F81BD; color: white;">
+        <div class="panel-header" style="position: sticky; top: 0; z-index: 10; background-color: #3a689f; color: white;">
             <span style="font-size: 16px; font-weight: bold;">CPT Liquefaction Workflow & Formulas (Boulanger & Idriss, 2014)</span>
             <span class="close-btn" onclick="closeCptWorkflowModal()" style="color: white;">&times;</span>
         </div>
@@ -3030,8 +3038,8 @@ function submitFeedback(e) {
   var message = document.getElementById('feedback-message').value.trim();
   var statusEl = document.getElementById('feedback-status');
   var btn = document.getElementById('feedback-submit-btn');
-  if (!email) { statusEl.textContent = 'Please enter your email.'; statusEl.style.color = '#e11'; return false; }
-  if (!message) { statusEl.textContent = 'Please enter your message.'; statusEl.style.color = '#e11'; return false; }
+  if (!email) { statusEl.textContent = 'Please enter your email.'; statusEl.style.color = 'var(--c-danger)'; return false; }
+  if (!message) { statusEl.textContent = 'Please enter your message.'; statusEl.style.color = 'var(--c-danger)'; return false; }
   btn.disabled = true;
   statusEl.textContent = 'Sending...';
   statusEl.style.color = '';
@@ -3091,13 +3099,13 @@ function submitFeedback(e) {
     } else {
       statusEl.classList.remove('feedback-success');
       statusEl.textContent = o.data.error || (o.status === 503 ? 'Feedback is not configured (missing GOOGLE_FEEDBACK_SCRIPT_URL).' : o.status === 502 ? 'Could not reach Google Sheet. Check GOOGLE_FEEDBACK_SCRIPT_URL.' : 'Failed to send. Please try again.');
-      statusEl.style.color = '#e11';
+      statusEl.style.color = 'var(--c-danger)';
     }
   })
   .catch(function(err) {
     btn.disabled = false;
     statusEl.textContent = 'Cannot reach server. Make sure the app is running (e.g. python app.py) and you open the site at http://127.0.0.1:5001';
-    statusEl.style.color = '#e11';
+    statusEl.style.color = 'var(--c-danger)';
   });
   return false;
 }
