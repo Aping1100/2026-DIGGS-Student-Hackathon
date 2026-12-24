@@ -13,6 +13,13 @@ Current completed modules used for submission:
 - Liquefaction analysis
 - Shallow foundation analysis
 - Deep excavation safety checks (uplift and sand boil)
+- Supported diaphragm wall depth (toe kick-out, basal heave, piping)
+- Cantilever excavation (wall length, moment, shear)
+- Pile foundation (capacity, group, settlement, uplift, lateral load, downdrag)
+- Retaining wall (overturning, sliding, bearing, optional water and earthquake)
+- Knowledge Base page: the methods, formulas, limits and sources behind the design tools
+
+Results and figures are shown on the web page. The Excel report is optional and holds the same figures.
 
 The application includes DIGGS import/processing, engineering parameter handling, calculation pipelines, and result visualization to support applied geotechnical practice.
 
@@ -29,6 +36,12 @@ The application includes DIGGS import/processing, engineering parameter handling
 ## Setup Instructions
 Dalah San is a web-based tool.
 https://dalah-san.onrender.com/
+
+To run the checks against published worked examples:
+
+```bash
+python -m unittest discover tests
+```
 
 ## Demo
 
@@ -49,8 +62,10 @@ dalah_san/
 ├── LICENSE
 ├── docs/              # Documentation
 ├── demo/              # Demo materials
+├── tests/             # Checks against published examples
 └── src/               # Application source
     ├── app.py         # Flask entry
+    ├── knowledge/     # Knowledge base for the design tools
     ├── routes/        # API routes (feedback, diggs, excavation, shallow, etc.)
     ├── templates/     # index.html (single-page UI)
     ├── static/        # CSS, JS, images, Leaflet

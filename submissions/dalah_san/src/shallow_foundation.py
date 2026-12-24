@@ -890,6 +890,74 @@ def _rich_sup(txt: str):
     return TextBlock(InlineFont(vertAlign="superscript"), txt)
 
 
+def foundation_figure(result: Dict[str, Any]) -> Optional[bytes]:
+    """Section and plan (with the effective area) for the governing load case, in the result's own units."""
+    import geo_common as gc
+    from matplotlib.patches import Rectangle
+
+    meta = result["metadata"]
+    rows = [r for r in result.get("bearing_rows", []) if not r.get("error")]
+    if not rows:
+        return None
+    gov = min(rows, key=lambda r: r["Pa1"] / r["Psz"])
+    imperial = str(meta.get("unit_system")) == "imperial"
+    lu, pu, fu = ("ft", "ksf", "kip") if imperial else ("m", "kPa", "kN")
+    df, dw, lx, ly = (float(meta[k]) for k in ("Df", "Dw", "Lx", "Ly"))
+    ex, ey, bp = float(gov["ex"]), float(gov["ey"]), float(gov["Bprime"])
+
+    fig, (a, b) = gc.new_figure(11.5, 5.2, 2, (1.2, 1.0))
+    # Section
+    half = 1.5 * lx
+    deep = df + 1.6 * max(bp, 0.5 * min(lx, ly))
+    layers = result.get("layers", [])
+    for i, s in enumerate(layers):
+        top = 0.0 if i == 0 else float(s["z_top"])
+        bot = deep if i == len(layers) - 1 else min(float(s["z_bot"]), deep)
+        if top >= deep:
+            break
+        a.fill_between([-half, half], top, bot, color=gc.C_CLAY if s["drainage_type"] == "U" else gc.C_SAND, lw=0)
+        a.plot([-half, half], [bot, bot], color="#a08c6c", lw=0.8)
+        txt = f"Su={s['Su']:.4g} {pu}" if s["drainage_type"] == "U" else f"φ'={s['phi_prime']:g}°"
+        if bot - top > 0.05 * deep:
+            a.text(0.97 * half, (top + bot) / 2, f"{s['soil']}  {txt}", fontsize=8.5, ha="right", va="center")
+    t = 0.16 * df
+    a.fill_between([-lx / 2, lx / 2], df - t, df, color=gc.C_CONCRETE, ec=gc.INK, lw=1.2, zorder=4)
+    col = float(meta.get("cx") or 0) or 0.15 * lx
+    xc = float(meta.get("ecx") or 0)
+    a.fill_between([xc - col / 2, xc + col / 2], -0.12 * deep, df - t, color=gc.C_CONCRETE, ec=gc.INK, lw=1.2, zorder=4)
+    a.plot([-half, half], [0, 0], color=gc.INK, lw=1.6, zorder=3)
+    if dw < deep:
+        a.plot([-half, half], [dw, dw], color=gc.C_WATER, lw=1.6, ls=(0, (6, 3)), zorder=3)
+        a.text(-0.97 * half, dw, f"water {dw:.2f} {lu}", fontsize=8.5, va="bottom", bbox=gc.label_box(), zorder=5)
+    a.text(0, df + 0.02 * deep, f"Lx = {lx:.2f} {lu}", fontsize=9, ha="center", va="top", bbox=gc.label_box(), zorder=5)
+    a.annotate("", (-0.72 * lx, df), (-0.72 * lx, 0), arrowprops=dict(arrowstyle="<->", color=gc.INK, lw=1))
+    a.text(-0.74 * lx, 0.22 * df, f"Df = {df:.2f} {lu}", fontsize=9, ha="right", va="center", bbox=gc.label_box(), zorder=5)
+    a.set_xlim(-half, half)
+    a.set_ylim(deep, -0.16 * deep)
+    a.set_xticks([])
+    a.spines["bottom"].set_visible(False)
+    a.set_ylabel(f"Depth ({lu})")
+    a.set_title("Section", fontsize=10.5, loc="left", fontweight="bold")
+    # Plan
+    b.add_patch(Rectangle((-lx / 2, -ly / 2), lx, ly, fc="#f4f5f7", ec=gc.INK, lw=1.6))
+    lxp, lyp = lx - 2 * abs(ex), ly - 2 * abs(ey)
+    b.add_patch(Rectangle((ex - lxp / 2, ey - lyp / 2), lxp, lyp, fc=gc.C_PASSIVE, alpha=0.25, lw=0))
+    b.add_patch(Rectangle((ex - lxp / 2, ey - lyp / 2), lxp, lyp, fill=False, ec=gc.C_PASSIVE, lw=1.8))
+    b.plot([0], [0], "+", ms=12, color=gc.MUTED, mew=1.6)
+    b.plot([ex], [ey], "o", ms=8, color=gc.C_ACTIVE, mec="white", mew=1.5)
+    b.text(ex, ey - 0.05 * ly, "load", fontsize=9, ha="center", va="top")
+    b.text(ex, ey + 0.32 * lyp, f"effective area {lxp:.2f} × {lyp:.2f} {lu}", fontsize=9, ha="center", bbox=gc.label_box())
+    b.set_xlim(-0.6 * lx, 0.6 * lx)
+    b.set_ylim(-0.6 * ly, 0.6 * ly)
+    b.set_aspect("equal")
+    b.set_xlabel(f"x ({lu})")
+    b.set_ylabel(f"y ({lu})")
+    b.set_title(f"Plan, {gov['load_case']} (governing for FSb1)", fontsize=10.5, loc="left", fontweight="bold")
+    fig.suptitle(f"{gov['load_case']}: P = {gov['Psz']:.1f} {fu}, Pa1 = {gov['Pa1']:.1f} {fu}, qa1 = {gov['qa1']:.4g} {pu}", fontsize=11, color=gc.INK)
+    fig.tight_layout()
+    return gc.figure_png(fig)
+
+
 def generate_shallow_foundation_excel(result: Dict[str, Any]) -> io.BytesIO:
     from openpyxl import Workbook
     from openpyxl.styles import Font, Alignment, PatternFill
@@ -1287,6 +1355,16 @@ def generate_shallow_foundation_excel(result: Dict[str, Any]) -> io.BytesIO:
     ws_sy.column_dimensions["A"].width = 22
     ws_sy.column_dimensions["B"].width = 70
     ws_sy.column_dimensions["C"].width = 12
+
+    png = foundation_figure(result)
+    if png:
+        from openpyxl.drawing.image import Image
+
+        ws_fig = wb.create_sheet("Figure")
+        ws_fig.sheet_view.showGridLines = False
+        img = Image(io.BytesIO(png))
+        img.width, img.height = 0.75 * img.width, 0.75 * img.height
+        ws_fig.add_image(img, "A1")
 
     out = io.BytesIO()
     wb.save(out)

@@ -1852,14 +1852,12 @@ input[type="radio"]:checked {
 /* White-body modals: ensure readable dark text on white background */
 #analysisSummaryModal .panel-body,
 #excavationAnalysisModal .panel-body,
-#supportedTagAnalysisModal .panel-body,
 #sf-analysis-summary-modal .panel-body {
     color: #111 !important;
 }
 
 #analysisSummaryModal .panel-body a,
 #excavationAnalysisModal .panel-body a,
-#supportedTagAnalysisModal .panel-body a,
 #sf-analysis-summary-modal .panel-body a {
     color: #0b57d0;
 }
