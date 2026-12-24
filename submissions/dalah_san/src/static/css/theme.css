@@ -154,4 +154,6 @@ html[data-theme="light"] .source-tab[aria-selected="true"] { background: var(--g
 html[data-theme="light"] .site-class-footer { background: var(--green-soft); border-color: var(--green-line); }
 html[data-theme="light"] #welcome-page .feature-card { background: linear-gradient(135deg, #e3efea 0%, #ebe6f3 100%) !important; }
 html[data-theme="light"] #welcome-page .feature-card:nth-child(even) { background: linear-gradient(135deg, #ebe6f3 0%, #e3efea 100%) !important; }
-html[data-theme="light"] #welcome-page .feature-card:nth-child(odd) .feature-star-icon { color: var(--green) !important; }
+/* Yellow stars; the dark gold edge keeps them visible on white */
+html[data-theme="light"] :is(#sidebar .module-star-icon, #welcome-page .feature-star-icon) svg { color: #ffc91f !important; stroke: #9a6a00; stroke-width: 1.3; }
+html[data-theme="light"] :is(#sidebar .module-star-icon, #welcome-page .feature-star-icon) svg .star-outline-only { fill: #fff6d6; stroke: #b88200; stroke-width: 2; }
