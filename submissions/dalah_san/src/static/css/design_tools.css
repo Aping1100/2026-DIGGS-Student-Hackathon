@@ -57,7 +57,9 @@
 .dt-entry { margin-bottom: 14px; padding: 14px 18px; border: 1px solid #e2e8f0; border-radius: 8px; background: #fff; color: #191919; font-size: 14px; line-height: 1.6; }
 .dt-entry h5 { margin: 0 0 6px; font-size: 15px; color: #1e293b; }
 .dt-entry p { margin: 0 0 6px; color: inherit; }
-.dt-formulas { list-style: none; margin: 8px 0; padding: 10px 14px; background: #f1f5f9; border-radius: 6px; font-family: ui-monospace, Consolas, monospace; font-size: 13px; }
+.dt-formulas { list-style: none; margin: 8px 0; padding: 10px 14px; background: #f1f5f9; border-radius: 6px; font-size: 14px; color: #1e293b; }
+.dt-formulas li { padding: 5px 0; overflow-x: auto; overflow-y: hidden; }
+.dt-formulas mjx-container[display="true"] { margin: 4px 0 !important; text-align: left !important; }
 .dt-entry .dt-label { font-weight: 600; }
 .dt-entry .dt-source { font-size: 12px; color: #64748b; }
 .dt-side-by-side { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px; }
