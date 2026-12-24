@@ -8,3 +8,4 @@ pandas
 matplotlib
 XlsxWriter
 openpyxl
+gunicorn

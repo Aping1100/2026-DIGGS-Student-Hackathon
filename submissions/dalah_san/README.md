@@ -28,7 +28,7 @@ The application includes DIGGS import/processing, engineering parameter handling
 
 ## Setup Instructions
 Dalah San is a web-based tool.
-https://dalah-san.zeabur.app/
+https://dalah-san.onrender.com/
 
 ## Demo
 
