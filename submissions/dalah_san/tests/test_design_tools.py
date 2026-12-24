@@ -372,7 +372,7 @@ class Api(Base):
         names = ["text-heading", "text-body", "text-primary", "text-secondary", "primary-color",
                  "c-info", "c-warn", "c-violet", "c-good", "c-danger", "c-tab", "c-placeholder"]
         for theme, css, pages in [("dark", {**colours(base), **colours(dark_css)}, ["#1a1f2c", "#3d2b1f"]),
-                                  ("light", colours(light_css), ["#ffffff", "#f1f4f9"])]:
+                                  ("light", colours(light_css), ["#ffffff", "#f1f5f3", "#e7f1ed", "#dcebe5"])]:
             for name in names:
                 for page in pages:
                     with self.subTest(theme=theme, colour=name, page=page):

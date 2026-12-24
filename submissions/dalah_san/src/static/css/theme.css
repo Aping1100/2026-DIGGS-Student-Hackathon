@@ -45,7 +45,7 @@ html[data-theme="light"],
     --c-good: #04724d;
     --c-danger: #b42318;
     --c-tab: #b0205a;
-    --c-placeholder: #5b6b80;
+    --c-placeholder: #56667a;
     --field-bg: #ffffff;
     --field-border: #8494a8;
     --option-bg: #ffffff;
@@ -135,3 +135,23 @@ html[data-theme="dark"] .sidebar-sponsor-logos { padding: 8px 10px; border-radiu
 /* An empty result box is not shown */
 #excavation-result-area:empty, #liquefaction-result-area:empty { display: none !important; }
 html[data-theme="dark"] .feedback-modal-card { background: rgba(19, 25, 41, 0.94); }
+
+/* Light page: soft ink green beside the purple */
+html[data-theme="light"] { --green: #2f5d50; --green-soft: #e7f1ed; --green-line: #a9c9bd; --c-info: #2a5c4e; --btn-bg: linear-gradient(135deg, #6a5a86 0%, #3b6b5d 100%); --btn-bg-hover: linear-gradient(135deg, #5d4a7e 0%, #2f5d50 100%); }
+html[data-theme="light"], html[data-theme="light"] body { background: #f1f5f3; }
+html[data-theme="light"] .menu-item:is(:hover, .active, .sidebar-hover) { background: var(--green-soft); box-shadow: none; }
+html[data-theme="light"] .menu-item.active { border-right-color: var(--green); }
+html[data-theme="light"] .menu-item::before { background: var(--green); }
+html[data-theme="light"] .menu-item:is(.active, .sidebar-hover) :is(.module-star-icon, i, svg),
+html[data-theme="light"] .section-header i { color: var(--green) !important; }
+html[data-theme="light"] .section-header::after { background: var(--green-line); }
+html[data-theme="light"] #main-content :is([style*="background: rgba(0, 217, 255"], [style*="background-color: rgba(0, 217, 255"]) { background: var(--green-soft) !important; }
+html[data-theme="light"] #main-content [style*="solid rgba(0, 217, 255"]:not(input, select) { border-top-color: var(--green-line) !important; border-right-color: var(--green-line) !important; border-bottom-color: var(--green-line) !important; }
+html[data-theme="light"] #main-content [style*="solid rgba(0, 217, 255"]:not(input, select, [style*="border-left"]) { border-left-color: var(--green-line) !important; }
+html[data-theme="light"] #main-content :is(.data-table, .cpt-data-table, table[id]) thead th { background: #dcebe5 !important; }
+html[data-theme="light"] .dt-diggs-status:not(.is-error) { background: var(--green-soft); border-color: var(--green-line); }
+html[data-theme="light"] .source-tab[aria-selected="true"] { background: var(--green-soft); border-color: var(--green); }
+html[data-theme="light"] .site-class-footer { background: var(--green-soft); border-color: var(--green-line); }
+html[data-theme="light"] #welcome-page .feature-card { background: linear-gradient(135deg, #e3efea 0%, #ebe6f3 100%) !important; }
+html[data-theme="light"] #welcome-page .feature-card:nth-child(even) { background: linear-gradient(135deg, #ebe6f3 0%, #e3efea 100%) !important; }
+html[data-theme="light"] #welcome-page .feature-card:nth-child(odd) .feature-star-icon { color: var(--green) !important; }
