@@ -343,6 +343,14 @@ class Api(Base):
         self.assertEqual(r.status_code, 400)
         self.assertIn("excavation depth", r.get_json()["message"])
 
+    def test_website_text_is_english(self):
+        src = Path(__file__).resolve().parents[1] / "src"
+        self.assertIn('<html lang="en">', (src / "templates/index.html").read_text(encoding="utf-8"))
+        files = [src / "templates/index.html", *(src / "static/js").glob("*.js"), *(src / "knowledge").glob("*.json"), *src.glob("*.py"), *(src / "routes").glob("*.py")]
+        for f in files:
+            with self.subTest(f.name):
+                self.assertNotRegex(f.read_text(encoding="utf-8"), r"[\u3400-\u9fff]")
+
     def test_every_knowledge_entry_names_its_source(self):
         entries = self.http.get("/api/kb").get_json()["entries"]
         self.assertGreaterEqual(len(entries), 20)

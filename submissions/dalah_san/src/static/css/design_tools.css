@@ -56,7 +56,6 @@
 .dt-block details[open] { padding-bottom: 12px; }
 .dt-entry { margin-bottom: 14px; padding: 14px 18px; border: 1px solid #e2e8f0; border-radius: 8px; background: #fff; color: #191919; font-size: 14px; line-height: 1.6; }
 .dt-entry h5 { margin: 0 0 6px; font-size: 15px; color: #1e293b; }
-.dt-entry h5 span { font-weight: 400; color: #475569; margin-left: 6px; }
 .dt-entry p { margin: 0 0 6px; color: inherit; }
 .dt-formulas { list-style: none; margin: 8px 0; padding: 10px 14px; background: #f1f5f9; border-radius: 6px; font-family: ui-monospace, Consolas, monospace; font-size: 13px; }
 .dt-entry .dt-label { font-weight: 600; }
@@ -75,8 +74,11 @@ input[name="diaphragm-surcharge-mode"] { width: 18px; height: 18px; flex: none; 
 [id^="diggs-source-"][hidden], .dt-diggs[hidden] { display: none !important; }
 .dt-diggs:not(.card) { margin-bottom: 20px; padding: 16px; border: 1px solid rgba(184, 169, 201, 0.4); border-radius: 8px; }
 .dt-diggs-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; align-items: end; }
-.dt-diggs-row label { display: block; margin: 0 0 6px; font-size: 13px; }
-.dt-diggs-row select, .dt-diggs-row input { width: 100%; margin: 0; }
+.dt-diggs-row label:not(.diggs-file-upload-btn), .dt-diggs-label { display: block; margin: 0 0 6px; font-size: 13px; font-weight: 600; }
+.dt-diggs-row > div { position: relative; }
+.dt-diggs-row .diggs-file-upload-btn { display: flex; justify-content: center; margin: 0; }
+.dt-diggs-row > div:focus-within .diggs-file-upload-btn { outline: 2px solid currentColor; outline-offset: 2px; }
+.dt-diggs-row select { width: 100%; margin: 0; }
 .dt-diggs-status { margin-top: 12px; padding: 10px 14px; border-radius: 6px; font-size: 14px; background: rgba(184, 169, 201, 0.15); border: 1px solid rgba(184, 169, 201, 0.4); color: var(--text-body); }
 .dt-diggs-status ul { margin: 6px 0 0; padding-left: 20px; }
 .dt-diggs-status.is-error { background: rgba(200, 0, 0, 0.08); border-color: rgba(200, 0, 0, 0.35); }

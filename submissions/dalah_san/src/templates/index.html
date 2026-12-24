@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="zh-TW">
+<html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -15,7 +15,7 @@
     <!-- Leaflet CSS (local, to satisfy strict CSP that blocks external CDNs) -->
     <link rel="stylesheet" href="{{ url_for('static', filename='vendor/leaflet/leaflet.css') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}?v=4">
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/design_tools.css') }}?v=2">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/design_tools.css') }}?v=3">
 </head>
 <body>
 
@@ -2077,9 +2077,9 @@ window.addEventListener('unhandledrejection', function(e) {
             }, 100);
         });
     </script>
-    <script src="{{ url_for('static', filename='js/script.js') }}?v=3" defer></script>
-    <script src="{{ url_for('static', filename='js/design_tools.js') }}?v=2" defer></script>
-    <script src="{{ url_for('static', filename='js/diggs_input.js') }}?v=1" defer></script>
+    <script src="{{ url_for('static', filename='js/script.js') }}?v=4" defer></script>
+    <script src="{{ url_for('static', filename='js/design_tools.js') }}?v=3" defer></script>
+    <script src="{{ url_for('static', filename='js/diggs_input.js') }}?v=2" defer></script>
 <div id="infoPanel" class="floating-panel">
     <div class="panel-header">
         <span>Calculation points illustration</span>

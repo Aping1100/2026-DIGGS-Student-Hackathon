@@ -152,7 +152,7 @@
         box.className = 'dt-diggs';
         box.innerHTML = `<div class="dt-diggs-row">
                 <div><label for="diggs-xml-select-${tool}">DIGGS file</label><select id="diggs-xml-select-${tool}"></select></div>
-                <div><label for="diggs-xml-upload-${tool}">Or use your own file (.xml, up to 60 MB)</label><input type="file" id="diggs-xml-upload-${tool}" accept=".xml,.XML"></div>
+                <div><span class="dt-diggs-label">Or use your own file (.xml, up to 60 MB)</span><label class="diggs-file-upload-btn" for="diggs-xml-upload-${tool}">Choose XML file</label><input type="file" id="diggs-xml-upload-${tool}" accept=".xml,.XML" class="diggs-file-input"></div>
                 <div><label for="diggs-borehole-select-${tool}">Borehole</label><select id="diggs-borehole-select-${tool}"></select></div>
                 <button type="button" class="btn-run" id="diggs-import-${tool}">Import soil layers</button></div>
             <div id="diggs-status-${tool}" role="status"></div>`;
@@ -212,9 +212,9 @@
         const anchor = t.before();
         const bar = document.createElement('div');
         bar.className = `dt-units dt-source-choice${t.card ? ' card dt-card' : ''}`;
-        bar.innerHTML = `<strong>Soil data 土層資料</strong>
-            <label><input type="radio" name="soil-source-${tool}" value="manual" checked> Type by hand 手動輸入</label>
-            <label><input type="radio" name="soil-source-${tool}" value="diggs"> Import a DIGGS file 匯入 DIGGS 檔</label>`;
+        bar.innerHTML = `<strong>Soil data</strong>
+            <label><input type="radio" name="soil-source-${tool}" value="manual" checked> Type by hand</label>
+            <label><input type="radio" name="soil-source-${tool}" value="diggs"> Import a DIGGS file</label>`;
         t.panel = t.section ? byId(t.section) : buildPanel(tool);
         if (!t.section && t.card) t.panel.classList.add('card', 'dt-card');
         t.panel.hidden = true;
