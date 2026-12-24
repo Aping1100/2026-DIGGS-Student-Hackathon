@@ -945,14 +945,7 @@ document.addEventListener("DOMContentLoaded", function() {
             fetchDiggsBoreholesForShallow({ zoomToResults: true });
         });
     }
-    // Clear user uploads on refresh, then populate XML dropdowns (preset only)
-    fetch('/api/diggs/clear-uploads', { method: 'POST' })
-        .then(function() {
-            if (typeof populateDiggsXmlDropdowns === 'function') populateDiggsXmlDropdowns();
-        })
-        .catch(function() {
-            if (typeof populateDiggsXmlDropdowns === 'function') populateDiggsXmlDropdowns();
-        });
+    if (typeof populateDiggsXmlDropdowns === 'function') populateDiggsXmlDropdowns();
     const uploadLiq = document.getElementById('diggs-xml-upload-liquefaction');
     if (uploadLiq) {
         uploadLiq.addEventListener('change', function() {
@@ -1143,12 +1136,11 @@ document.addEventListener("DOMContentLoaded", function() {
 
 function inferSiteClassFromVs30(vs30) {
     if (vs30 === null || vs30 === undefined || isNaN(vs30)) return null;
-    // NEHRP/ASCE-style breakpoints
+    // ASCE 7-22 Table 20.2-1 (nine classes); every selectable model uses ASCE 7-22
+    const lowerLimits = [['B', 900], ['BC', 640], ['C', 440], ['CD', 300], ['D', 210], ['DE', 150]];
     if (vs30 > 1500) return 'A';
-    if (vs30 >= 760) return 'B';
-    if (vs30 >= 360) return 'C';
-    if (vs30 >= 180) return 'D';
-    return 'E';
+    const hit = lowerLimits.find(([, limit]) => vs30 > limit);
+    return hit ? hit[0] : 'E';
 }
 
 function applyAutoSiteClassFromVs30(vs30) {
@@ -1314,7 +1306,7 @@ window.changeTab = function changeTab(name) {
     // 
     const titleElement = document.getElementById('current-title');
     if (titleElement) {
-        titleElement.innerHTML = name + ' Analysis';
+        titleElement.innerHTML = name === 'Knowledge Base' ? name : name + ' Analysis';
     }
 
         //  (Highlight )
@@ -1322,7 +1314,7 @@ window.changeTab = function changeTab(name) {
         items.forEach(item => {
             item.classList.remove('active');
         // ， active
-        if(item.innerText.includes(name)) {
+        if(item.dataset.tab === name || item.innerText.includes(name)) {
                     item.classList.add('active');
                 }
             });
@@ -1349,6 +1341,9 @@ window.changeTab = function changeTab(name) {
             pageId = 'pile-foundation-page';
     } else if (name === 'Retaining Wall') {
             pageId = 'retaining-wall-page';
+    } else if (name === 'Knowledge Base') {
+            pageId = 'knowledge-base-page';
+            window.designTools?.loadKb();
     } else if (name === 'Soil Liquefaction' || name === 'Soil Mechanics') {
         pageId = 'liquefaction-page';
     }
@@ -1424,7 +1419,7 @@ window.changeTab = function changeTab(name) {
                     }
                     
                     //  DIGGS： 2 ，
-                    if (!diggsAutoLoaded && diggsMap) {
+                    if (!diggsAutoLoaded && diggsMap && diggsMapContainer.offsetHeight > 0) {
                         const diggsLoadTimer = setTimeout(() => {
                             const stillOnLiquefaction = document.getElementById('liquefaction-page') &&
                                 (document.getElementById('liquefaction-page').style.display !== 'none');
@@ -1512,33 +1507,6 @@ window.changeTab = function changeTab(name) {
 
 // ==========================================
 // 3.  ()
-// ==========================================
-function runAnalysis() {
-    //  ()，，
-    const resultArea = document.getElementById('result-area');
-    if (!resultArea) return;
-
-    // 
-    resultArea.innerHTML = '<p style="color: #a0522d; font-weight: bold;">Dalah San is calculating...</p>';
-
-    //  ()
-    const hInput = document.getElementById('wall-height');
-    const h = hInput ? hInput.value : 0;
-
-    //  1 
-    setTimeout(() => {
-        resultArea.innerHTML = `
-            <h3>Calculation Results</h3>
-            <p>Wall Height: ${h} m</p>
-            <p>Sliding Safety Factor: <strong>1.55</strong> (OK)</p>
-            <p>Overturning Safety Factor: <strong>2.10</strong> (OK)</p>
-            <p style="color: #F57F17; font-size: 12px;">✅ Meets building foundation design code requirements</p>
-        `;
-    }, 1000);
-}
-
-// ==========================================
-//  Excel
 // ==========================================
 async function runLiquefactionAnalysis() {
     console.log('Run Analysis button clicked');
@@ -2521,11 +2489,6 @@ document.addEventListener('mousedown', function(event) {
         closeExcavationAnalysisModal();
     }
     
-    const supportedTagModal = document.getElementById('supportedTagAnalysisModal');
-    if (supportedTagModal && event.target === supportedTagModal) {
-        closeSupportedTagAnalysisModal();
-    }
-
     const sfSummaryModal = document.getElementById('sf-analysis-summary-modal');
     if (sfSummaryModal && event.target === sfSummaryModal) {
         closeSfAnalysisSummaryModal();
@@ -7146,215 +7109,7 @@ async function importDiggsCptFromPopup(featureId, boreholeName) {
 }
 window.importDiggsCptFromPopup = importDiggsCptFromPopup;
 
-//  popup  Deep Excavation Stratigraphic table（depth, soil type, unit weight）
-async function importDiggsStratigraphyFromPopup(featureId, boreholeName) {
-    if (!featureId) {
-        setDiggsStatus('No borehole ID.', 'warning');
-        return;
-    }
-    // Use excavation XML select when on Deep Excavation, else Liquefaction
-    const xmlSelectExc = document.getElementById('diggs-xml-select-excavation');
-    const xmlSelectLiq = document.getElementById('diggs-xml-select');
-    const xmlSelect = xmlSelectExc || xmlSelectLiq;
-    const xmlFile = xmlSelect ? (xmlSelect.value || 'DIGGS_Student_Hackathon_large.XML') : 'DIGGS_Student_Hackathon_large.XML';
-    
-    if (typeof window.changeTab === 'function') {
-        window.changeTab('Deep Excavation');
-    }
-    await new Promise(function(resolve) {
-        if (typeof requestAnimationFrame !== 'undefined') {
-            requestAnimationFrame(function() {
-                requestAnimationFrame(function() {
-                    setTimeout(resolve, 250);
-                });
-            });
-        } else {
-            setTimeout(resolve, 300);
-        }
-    });
-    // Ensure Uplift/Sand Boil tab is active (stratigraphic table lives there)
-    if (typeof switchExcavationTab === 'function') {
-        switchExcavationTab('uplift-sand-boil');
-        await new Promise(r => setTimeout(r, 150));
-    }
-    
-    setDiggsStatus('Importing stratigraphy…', 'info');
-    try {
-        const detail = await fetchDiggsBoreholeDetail(featureId, xmlFile);
-        if (!detail) {
-            setDiggsStatus('Could not load borehole detail.', 'warning');
-            return;
-        }
-        const lithRows = detail.lithology_rows_for_import || detail.lithology_uscs || [];
-        if (!lithRows.length) {
-            setDiggsStatus('This borehole has no lithology data.', 'warning');
-            return;
-        }
-        // Cohesive (U): CL, CH, ML, MH, OL, OH, SC; Granular (D): others
-        const COHESIVE = new Set(['CL','CH','ML','MH','OL','OH','SC']);
-        const FT_TO_M = 0.3048;
-        const TF_M3_TO_KN_M3 = 9.80665;
-        const KN_M3_TO_PCF = 6.36588;
-        const TYPICAL_GAMMA = { CL: 1.9, CH: 1.8, ML: 1.85, MH: 1.75, SM: 1.9, SC: 1.95, SP: 1.7, SW: 1.8, GP: 1.75, GW: 1.85, GM: 1.9, GC: 1.95, SF: 1.85, TOPSOIL: 1.7 };
-        const unitRadio = document.querySelector('input[name="excavation-unit-system"]:checked');
-        const unitSystem = unitRadio ? unitRadio.value : 'metric';
-        const layers = lithRows.map(lit => {
-            const to = parseFloat(lit.to ?? lit.depth_to ?? 0);
-            const from = parseFloat(lit.from ?? lit.depth_from ?? 0);
-            const code = (lit.soil_class || lit.legend_code || lit.legendCode || lit.classification_name || lit.classificationName || '').toString().trim().toUpperCase().split(/[\s-]/)[0] || 'SM';
-            const codeBase = code.replace(/[^A-Z]/g, '');
-            const gammaTfM3 = lit.unit_weight != null ? parseFloat(lit.unit_weight) : (TYPICAL_GAMMA[codeBase] || TYPICAL_GAMMA[code] || 1.9);
-            const type = COHESIVE.has(codeBase) || COHESIVE.has(code) ? 'U' : 'D';
-            const depth = unitSystem === 'imperial' ? to : (to * FT_TO_M);
-            const gamma = unitSystem === 'imperial'
-                ? (gammaTfM3 * TF_M3_TO_KN_M3 * KN_M3_TO_PCF)
-                : (gammaTfM3 * TF_M3_TO_KN_M3);
-            return {
-                code: codeBase || code || 'SM',
-                type,
-                depth,
-                gamma: isFinite(gamma) ? gamma : (unitSystem === 'imperial' ? 120 : 18.5)
-            };
-        }).filter(l => l.depth > 0);
-        if (layers.length === 0) {
-            setDiggsStatus('No valid lithology intervals to import.', 'warning');
-            return;
-        }
-        const filled = fillStratigraphicTableFromLayers(layers);
-        if (filled) {
-            setDiggsStatus(`Imported ${layers.length} layer(s) to Deep Excavation from ${boreholeName || featureId}.`, 'success');
-            const stratCard = document.querySelector('#uplift-sand-boil-tab') || document.getElementById('stratigraphic-table');
-            if (stratCard) stratCard.scrollIntoView({ behavior: 'smooth', block: 'start' });
-        } else {
-            setDiggsStatus('Stratigraphic table not found. Ensure you are on the Uplift/Sand Boil tab.', 'warning');
-        }
-    } catch (err) {
-        console.error('[DIGGS] importDiggsStratigraphyFromPopup failed:', err);
-        setDiggsStatus('Import failed: ' + (err?.message || String(err)), 'error');
-    }
-}
-window.importDiggsStratigraphyFromPopup = importDiggsStratigraphyFromPopup;
-
-//  popup  Supported Diaphragm Stratigraphic table（depth, soil type, unit weight）
-async function importDiggsStratigraphyToDiaphragmFromPopup(featureId, boreholeName) {
-    if (!featureId) {
-        const statusEl = document.getElementById('diggs-status-diaphragm');
-        if (statusEl) {
-            statusEl.style.display = 'block';
-            statusEl.textContent = 'No borehole ID.';
-            statusEl.style.background = 'rgba(255, 152, 0, 0.1)';
-            statusEl.style.border = '1px solid rgba(255, 152, 0, 0.3)';
-        }
-        return;
-    }
-    const xmlSelect = document.getElementById('diggs-xml-select-diaphragm') || document.getElementById('diggs-xml-select-excavation');
-    const xmlFile = xmlSelect ? (xmlSelect.value || 'DIGGS_Student_Hackathon_large.XML') : 'DIGGS_Student_Hackathon_large.XML';
-
-    if (typeof window.changeTab === 'function') {
-        window.changeTab('Deep Excavation');
-    }
-    await new Promise(function(resolve) {
-        if (typeof requestAnimationFrame !== 'undefined') {
-            requestAnimationFrame(function() {
-                requestAnimationFrame(function() {
-                    setTimeout(resolve, 250);
-                });
-            });
-        } else {
-            setTimeout(resolve, 300);
-        }
-    });
-    if (typeof switchExcavationTab === 'function') {
-        switchExcavationTab('supported-diaphragm-wall');
-        await new Promise(r => setTimeout(r, 150));
-    }
-
-    const statusEl = document.getElementById('diggs-status-diaphragm');
-    const setStatus = function(msg, type) {
-        if (!statusEl) return;
-        statusEl.style.display = 'block';
-        statusEl.textContent = msg;
-        if (type === 'success') {
-            statusEl.style.background = 'rgba(255, 193, 7, 0.1)';
-            statusEl.style.border = '1px solid rgba(255, 193, 7, 0.3)';
-        } else if (type === 'error') {
-            statusEl.style.background = 'rgba(200, 0, 0, 0.08)';
-            statusEl.style.border = '1px solid rgba(200, 0, 0, 0.3)';
-        } else {
-            statusEl.style.background = 'rgba(0, 217, 255, 0.08)';
-            statusEl.style.border = '1px solid rgba(0, 217, 255, 0.25)';
-        }
-    };
-
-    setStatus('Importing stratigraphy…', 'info');
-    try {
-        const detail = await fetchDiggsBoreholeDetail(featureId, xmlFile);
-        if (!detail) {
-            setStatus('Could not load borehole detail.', 'error');
-            return;
-        }
-        const lithRows = detail.lithology_rows_for_import || detail.lithology_uscs || [];
-        if (!lithRows.length) {
-            setStatus('This borehole has no lithology data.', 'error');
-            return;
-        }
-        const COHESIVE = new Set(['CL', 'CH', 'ML', 'MH', 'OL', 'OH', 'SC']);
-        const FT_TO_M = 0.3048;
-        const TF_M3_TO_KN_M3 = 9.80665;
-        const KN_M3_TO_PCF = 6.36588;
-        const TYPICAL_GAMMA = { CL: 1.9, CH: 1.8, ML: 1.85, MH: 1.75, SM: 1.9, SC: 1.95, SP: 1.7, SW: 1.8, GP: 1.75, GW: 1.85, GM: 1.9, GC: 1.95, SF: 1.85, TOPSOIL: 1.7 };
-        const unitRadio = document.querySelector('input[name="diaphragm-unit-system"]:checked');
-        const unitSystem = unitRadio ? unitRadio.value : 'metric';
-        const pickNum = function(...vals) {
-            for (const v of vals) {
-                const n = parseFloat(v);
-                if (Number.isFinite(n)) return n;
-            }
-            return null;
-        };
-
-        const layers = lithRows.map(lit => {
-            const to = parseFloat(lit.to ?? lit.depth_to ?? 0);
-            const code = (lit.soil_class || lit.legend_code || lit.legendCode || lit.classification_name || lit.classificationName || '').toString().trim().toUpperCase().split(/[\s-]/)[0] || 'SM';
-            const codeBase = code.replace(/[^A-Z]/g, '');
-            const gammaTfM3 = lit.unit_weight != null ? parseFloat(lit.unit_weight) : (TYPICAL_GAMMA[codeBase] || TYPICAL_GAMMA[code] || 1.9);
-            const type = COHESIVE.has(codeBase) || COHESIVE.has(code) ? 'U' : 'D';
-            const depth = unitSystem === 'imperial' ? to : (to * FT_TO_M);
-            const gamma = unitSystem === 'imperial'
-                ? (gammaTfM3 * TF_M3_TO_KN_M3 * KN_M3_TO_PCF)
-                : (gammaTfM3 * TF_M3_TO_KN_M3);
-            const cVal = pickNum(lit.cohesion, lit.c, lit.c_prime, lit.cPrime, lit.effective_cohesion);
-            const phiVal = pickNum(lit.friction_angle, lit.frictionAngle, lit.phi, lit.phi_prime, lit.phiPrime);
-            const suVal = pickNum(lit.undrained_shear_strength, lit.undrainedShearStrength, lit.su, lit.s_u);
-            return {
-                code: codeBase || code || 'SM',
-                type,
-                depth,
-                gamma: isFinite(gamma) ? gamma : (unitSystem === 'imperial' ? 120 : 18.5),
-                c: cVal != null ? cVal : '',
-                phi: phiVal != null ? phiVal : '',
-                su: suVal != null ? suVal : ''
-            };
-        }).filter(l => l.depth > 0);
-
-        if (layers.length === 0) {
-            setStatus('No valid lithology intervals to import.', 'error');
-            return;
-        }
-        const filled = fillDiaphragmStratigraphicTableFromLayers(layers);
-        if (filled) {
-            setStatus(`Imported ${layers.length} layer(s) to Supported Diaphragm from ${boreholeName || featureId}.`, 'success');
-            const table = document.getElementById('diaphragm-stratigraphic-table');
-            if (table) table.scrollIntoView({ behavior: 'smooth', block: 'start' });
-        } else {
-            setStatus('Diaphragm stratigraphic table not found.', 'error');
-        }
-    } catch (err) {
-        console.error('[DIGGS] importDiggsStratigraphyToDiaphragmFromPopup failed:', err);
-        setStatus('Import failed: ' + (err?.message || String(err)), 'error');
-    }
-}
-window.importDiggsStratigraphyToDiaphragmFromPopup = importDiggsStratigraphyToDiaphragmFromPopup;
+// DIGGS -> soil tables: see static/js/diggs_input.js
 
 function fillShallowFoundationLayersFromImported(layers) {
     const tbody = document.getElementById('sf-layers-body');
@@ -7375,123 +7130,6 @@ function fillShallowFoundationLayersFromImported(layers) {
     });
     return true;
 }
-
-async function importDiggsStratigraphyToShallowFromPopup(featureId, boreholeName) {
-    if (!featureId) return;
-    const xmlSelect = document.getElementById('diggs-xml-select-shallow') || document.getElementById('diggs-xml-select');
-    const xmlFile = xmlSelect ? (xmlSelect.value || 'DIGGS_Student_Hackathon_large.XML') : 'DIGGS_Student_Hackathon_large.XML';
-    const statusEl = document.getElementById('diggs-status-shallow');
-    const setStatus = function(msg, type) {
-        if (!statusEl) return;
-        statusEl.style.display = 'block';
-        statusEl.textContent = msg;
-        if (type === 'success') {
-            statusEl.style.background = 'rgba(255, 193, 7, 0.1)';
-            statusEl.style.border = '1px solid rgba(255, 193, 7, 0.3)';
-        } else if (type === 'error') {
-            statusEl.style.background = 'rgba(200, 0, 0, 0.08)';
-            statusEl.style.border = '1px solid rgba(200, 0, 0, 0.3)';
-        } else {
-            statusEl.style.background = 'rgba(0, 217, 255, 0.08)';
-            statusEl.style.border = '1px solid rgba(0, 217, 255, 0.25)';
-        }
-    };
-
-    if (typeof window.changeTab === 'function') {
-        window.changeTab('Shallow Foundation');
-    }
-    await new Promise(function(resolve) {
-        if (typeof requestAnimationFrame !== 'undefined') {
-            requestAnimationFrame(function() {
-                requestAnimationFrame(function() {
-                    setTimeout(resolve, 250);
-                });
-            });
-        } else {
-            setTimeout(resolve, 300);
-        }
-    });
-
-    setStatus('Importing stratigraphy…', 'info');
-    try {
-        const detail = await fetchDiggsBoreholeDetail(featureId, xmlFile);
-        if (!detail) {
-            setStatus('Could not load borehole detail.', 'error');
-            return;
-        }
-        const lithRows = detail.lithology_rows_for_import || detail.lithology_uscs || [];
-        if (!lithRows.length) {
-            setStatus('This borehole has no lithology data.', 'error');
-            return;
-        }
-
-        const COHESIVE = new Set(['CL', 'CH', 'ML', 'MH', 'OL', 'OH', 'SC']);
-        const FT_TO_M = 0.3048;
-        const TF_TO_KN = 9.80665;
-        const TFM3_TO_PCF = 1.0 / 0.01601846337396014;
-        const TFM2_TO_KSF = 1.0 / 4.88242763638305;
-        const unitSystem = ((document.querySelector('input[name="sf-unit-system"]:checked') || {}).value || 'metric').toLowerCase();
-        const isMetric = unitSystem === 'metric';
-        const pickNum = function(...vals) {
-            for (const v of vals) {
-                const n = parseFloat(v);
-                if (Number.isFinite(n)) return n;
-            }
-            return null;
-        };
-        const phiDefaultBySoil = { CL: 0, CH: 0, ML: 28, MH: 28, SM: 32, SC: 30, SP: 33, SW: 35, GP: 34, GW: 36, GM: 30, GC: 30, SF: 30 };
-        const typicalGamma = { CL: 1.9, CH: 1.8, ML: 1.85, MH: 1.75, SM: 1.9, SC: 1.95, SP: 1.7, SW: 1.8, GP: 1.75, GW: 1.85, GM: 1.9, GC: 1.95, SF: 1.85, TOPSOIL: 1.7 };
-
-        const layers = lithRows.map((lit) => {
-            const fromFt = parseFloat(lit.from ?? lit.depth_from ?? 0);
-            const toFt = parseFloat(lit.to ?? lit.depth_to ?? 0);
-            const codeRaw = (lit.soil_class || lit.legend_code || lit.legendCode || lit.classification_name || lit.classificationName || '').toString().trim().toUpperCase();
-            const code = (codeRaw.split(/[\s/-]/)[0] || 'SM').replace(/[^A-Z]/g, '') || 'SM';
-            const isCohesive = COHESIVE.has(code);
-            const drainageType = isCohesive ? 'U' : 'D';
-            const gammaMetric = pickNum(lit.unit_weight, lit.gamma_t, lit.gamma, lit.total_unit_weight) ?? (typicalGamma[code] || 1.9);
-            const suMetric = pickNum(lit.undrained_shear_strength, lit.undrainedShearStrength, lit.su, lit.s_u);
-            const cMetric = pickNum(lit.cohesion, lit.c, lit.c_prime, lit.cPrime, lit.effective_cohesion);
-            const phi = pickNum(lit.friction_angle, lit.frictionAngle, lit.phi, lit.phi_prime, lit.phiPrime);
-
-            const zTop = isMetric ? (fromFt * FT_TO_M) : fromFt;
-            const zBot = isMetric ? (toFt * FT_TO_M) : toFt;
-            const gammaOut = isMetric ? (gammaMetric * TF_TO_KN) : (gammaMetric * TFM3_TO_PCF);
-            const suOut = suMetric == null ? 0 : (isMetric ? suMetric * TF_TO_KN : suMetric * TFM2_TO_KSF);
-            const cOut = cMetric == null ? 0 : (isMetric ? cMetric * TF_TO_KN : cMetric * TFM2_TO_KSF);
-
-            return {
-                z_top: zTop,
-                z_bot: zBot,
-                gamma_t: gammaOut,
-                soil: code,
-                drainage_type: drainageType,
-                Su: drainageType === 'U' ? suOut : 0,
-                c_prime: drainageType === 'D' ? cOut : 0,
-                phi_prime: drainageType === 'D' ? (phi != null ? phi : (phiDefaultBySoil[code] || 30)) : 0
-            };
-        }).filter(l => Number.isFinite(l.z_top) && Number.isFinite(l.z_bot) && l.z_bot > l.z_top);
-
-        if (!layers.length) {
-            setStatus('No valid lithology intervals to import.', 'error');
-            return;
-        }
-
-        const ok = fillShallowFoundationLayersFromImported(layers);
-        if (!ok) {
-            setStatus('Shallow Foundation soil layers table not found.', 'error');
-            return;
-        }
-
-        setStatus(`Imported ${layers.length} layer(s) to Shallow Foundation from ${boreholeName || featureId}.`, 'success');
-        const table = document.getElementById('sf-layers-table');
-        if (table) table.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    } catch (err) {
-        console.error('[DIGGS] importDiggsStratigraphyToShallowFromPopup failed:', err);
-        setStatus('Import failed: ' + (err?.message || String(err)), 'error');
-    }
-}
-window.importDiggsStratigraphyToShallowFromPopup = importDiggsStratigraphyToShallowFromPopup;
 
 //  borehole 
 async function importSelectedBoreholesData() {
@@ -7953,133 +7591,78 @@ function renderDiggsGeoJSON(geojson, opts = {}) {
     return featureCount;
 }
 
-function populateDiggsXmlDropdowns() {
-    fetch('/api/diggs/list-xml')
-        .then(r => r.json())
-        .then(function(d) {
-            if (!d || d.status !== 'success' || !d.data || !d.data.files) return;
-            const files = (d.data.files || []).filter(function(f) {
-                const n = String((f && f.name) || '').trim();
-                if (!n) return false;
-                if (!/\.xml$/i.test(n)) return false;
-                if (n.startsWith('.') || n.startsWith('._')) return false;
-                if (n.indexOf('/._') !== -1 || n.indexOf('\\._') !== -1) return false;
-                return true;
-            });
-            if (!files.length) return;
-            const selLiq = document.getElementById('diggs-xml-select');
-            const selExc = document.getElementById('diggs-xml-select-excavation');
-            const selDia = document.getElementById('diggs-xml-select-diaphragm');
-            const selShallow = document.getElementById('diggs-xml-select-shallow');
-            const currentLiq = selLiq ? selLiq.value : '';
-            const currentExc = selExc ? selExc.value : '';
-            const currentDia = selDia ? selDia.value : '';
-            const currentShallow = selShallow ? selShallow.value : '';
-            function fill(sel) {
-                if (!sel) return;
-                const cur = sel === selLiq
-                    ? currentLiq
-                    : (sel === selExc
-                        ? currentExc
-                        : (sel === selDia ? currentDia : currentShallow));
-                sel.innerHTML = '';
-                files.forEach(function(f) {
-                    const opt = document.createElement('option');
-                    opt.value = f.name;
-                    const label = (f.display_name || f.name) + (f.source === 'upload' ? ' (uploaded)' : '');
-                    opt.textContent = label;
-                    sel.appendChild(opt);
-                });
-                if (cur && files.some(function(x) { return x.name === cur; })) {
-                    sel.value = cur;
-                } else if (files.length > 0) {
-                    var v1 = files.find(function(x) { return x.name && x.name.indexOf('V1') !== -1; });
-                    sel.value = (v1 && v1.name) ? v1.name : files[0].name;
-                }
-            }
-            fill(selLiq);
-            fill(selExc);
-            fill(selDia);
-            fill(selShallow);
-        })
-        .catch(function() {});
+// This browser's own uploads (kept while the tab is open)
+function myDiggsUploads() {
+    try { return JSON.parse(sessionStorage.getItem('diggsUploads') || '[]'); } catch (_) { return []; }
+}
+
+// Fills every DIGGS file list. Resolves when the lists are ready, so a new upload can be selected.
+async function populateDiggsXmlDropdowns() {
+    try {
+        const resp = await fetch('/api/diggs/list-xml?mine=' + encodeURIComponent(myDiggsUploads().join('|')));
+        const d = await resp.json();
+        const files = ((d && d.data && d.data.files) || []).filter(f => /\.xml$/i.test(f.name || '') && !f.name.startsWith('.'));
+        if (!files.length) return;
+        document.querySelectorAll('select[id^="diggs-xml-select"]').forEach(function(sel) {
+            const cur = sel.value;
+            sel.innerHTML = '';
+            files.forEach(f => sel.add(new Option((f.display_name || f.name) + (f.source === 'upload' ? ' (uploaded)' : ''), f.name)));
+            const keep = files.find(f => f.name === cur) || files.find(f => f.name.indexOf('V1') !== -1) || files[0];
+            sel.value = keep.name;
+        });
+    } catch (err) {
+        console.error('[DIGGS] file list failed:', err);
+    }
+}
+
+// Sends one file to the server and adds it to every file list. Returns the server name of the file.
+async function uploadDiggsXml(file) {
+    if (!file || !/\.xml$/i.test(file.name || '') || file.name.startsWith('.')) throw new Error('Please choose a DIGGS file that ends in .xml.');
+    if (file.size > 60 * 1024 * 1024) throw new Error('The file is too large. The limit is 60 MB.');
+    const overlay = document.getElementById('xml-processing-overlay');
+    if (overlay) overlay.style.display = 'block';
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 300000); // large files need several minutes
+    try {
+        const fd = new FormData();
+        fd.append('file', file);
+        const resp = await fetch('/api/diggs/upload-xml', { method: 'POST', body: fd, signal: controller.signal });
+        const data = await resp.json().catch(() => null);
+        if (!data) throw new Error(`The server could not read this file (HTTP ${resp.status}). It may be too large for the server; please try a smaller file.`);
+        if (!resp.ok || data.status !== 'success' || !data.data || !data.data.filename) throw new Error(data.message || 'Upload failed');
+        try { sessionStorage.setItem('diggsUploads', JSON.stringify([...myDiggsUploads(), data.data.filename].slice(-20))); } catch (_) {}
+        await populateDiggsXmlDropdowns();
+        return data.data.filename;
+    } catch (err) {
+        if (err.name === 'AbortError') throw new Error('Reading took more than 5 minutes. Please try a smaller file.');
+        throw err;
+    } finally {
+        clearTimeout(timer);
+        if (overlay) overlay.style.display = 'none';
+    }
 }
 
 async function handleDiggsXmlUpload(file, target) {
-    if (file && file.name) {
-        const n = String(file.name).trim();
-        if (n.startsWith('.') || n.startsWith('._')) {
-            const statusEl0 = target === 'liquefaction'
-                ? document.getElementById('diggs-status')
-                : (target === 'diaphragm'
-                    ? document.getElementById('diggs-status-diaphragm')
-                    : (target === 'shallow' ? document.getElementById('diggs-status-shallow') : document.getElementById('diggs-status-excavation')));
-            if (statusEl0) {
-                statusEl0.style.display = 'block';
-                statusEl0.textContent = 'Hidden/system XML files (e.g., ._*.xml) are not supported.';
-                statusEl0.style.background = 'rgba(244,67,54,0.1)';
-                statusEl0.style.border = '1px solid rgba(244,67,54,0.4)';
-            }
-            return;
-        }
-    }
-    const statusEl = target === 'liquefaction'
-        ? document.getElementById('diggs-status')
-        : (target === 'diaphragm'
-            ? document.getElementById('diggs-status-diaphragm')
-            : (target === 'shallow' ? document.getElementById('diggs-status-shallow') : document.getElementById('diggs-status-excavation')));
-    const setStatus = function(msg, type) {
-        if (statusEl) {
-            statusEl.style.display = 'block';
-            statusEl.textContent = msg;
-            statusEl.style.background = type === 'error' ? 'rgba(244,67,54,0.1)' : type === 'success' ? 'rgba(255, 193, 7, 0.1)' : 'rgba(0,217,255,0.06)';
-            statusEl.style.border = type === 'error' ? '1px solid rgba(244,67,54,0.4)' : '1px solid rgba(0,217,255,0.25)';
-        }
+    const suffix = target === 'liquefaction' ? '' : '-' + target;
+    const statusEl = document.getElementById('diggs-status' + suffix);
+    const setStatus = function(msg, isError) {
+        if (!statusEl) return;
+        statusEl.style.display = 'block';
+        statusEl.textContent = msg;
+        statusEl.style.background = isError ? 'rgba(244,67,54,0.1)' : 'rgba(0,217,255,0.06)';
+        statusEl.style.border = isError ? '1px solid rgba(244,67,54,0.4)' : '1px solid rgba(0,217,255,0.25)';
     };
-    const overlay = document.getElementById('xml-processing-overlay');
-    if (overlay) overlay.style.display = 'block';
-    setStatus('Uploading and processing XML…', 'info');
-    const fd = new FormData();
-    fd.append('file', file);
-    const uploadTimeoutMs = 300000; // 5 min for large XML preprocess
-    const controller = new AbortController();
-    let timeoutId = setTimeout(function() {
-        controller.abort(new DOMException('Request timed out. Large XML may need several minutes. Please try again or use a smaller file.', 'AbortError'));
-    }, uploadTimeoutMs);
+    setStatus('Uploading and reading the file…');
     try {
-        const resp = await fetch('/api/diggs/upload-xml', { method: 'POST', body: fd, signal: controller.signal });
-        clearTimeout(timeoutId);
-        const data = await resp.json();
-        if (!resp.ok) {
-            throw new Error(data.message || 'Upload failed');
-        }
-        if (data.status !== 'success' || !data.data || !data.data.filename) {
-            throw new Error(data.message || 'Upload failed');
-        }
-        setStatus(data.data.message || 'XML imported successfully.', 'success');
-        populateDiggsXmlDropdowns();
-        const sel = target === 'liquefaction'
-            ? document.getElementById('diggs-xml-select')
-            : (target === 'diaphragm'
-                ? document.getElementById('diggs-xml-select-diaphragm')
-                : (target === 'shallow' ? document.getElementById('diggs-xml-select-shallow') : document.getElementById('diggs-xml-select-excavation')));
-        if (sel) {
-            sel.value = data.data.filename;
-            if (target === 'liquefaction') {
-                fetchDiggsBoreholes({ zoomToResults: true });
-            } else if (target === 'diaphragm') {
-                fetchDiggsBoreholesForDiaphragm({ zoomToResults: true });
-            } else if (target === 'shallow') {
-                fetchDiggsBoreholesForShallow({ zoomToResults: true });
-            } else {
-                fetchDiggsBoreholesForExcavation({ zoomToResults: true });
-            }
-        }
+        const name = await uploadDiggsXml(file);
+        const sel = document.getElementById('diggs-xml-select' + suffix);
+        if (sel) sel.value = name;
+        setStatus('File read. Loading boreholes…');
+        const load = { liquefaction: fetchDiggsBoreholes, diaphragm: fetchDiggsBoreholesForDiaphragm, shallow: fetchDiggsBoreholesForShallow, excavation: fetchDiggsBoreholesForExcavation }[target];
+        await load({ zoomToResults: true });
+        if (target === 'liquefaction') setStatus(`${file.name} is loaded. Pick boreholes on the map.`);
     } catch (e) {
-        setStatus('Import failed: ' + (e.message || String(e)), 'error');
-    } finally {
-        clearTimeout(timeoutId);
-        if (overlay) overlay.style.display = 'none';
+        setStatus('Import failed: ' + (e.message || String(e)), true);
     }
 }
 
@@ -9494,7 +9077,7 @@ async function fetchUSGSData() {
     try {
         // （30）
         const controller = new AbortController();
-        const timeoutId = setTimeout(() => controller.abort(), 30000);
+        const timeoutId = setTimeout(() => controller.abort(), 75000);
         
         //  API
         const response = await fetch('/api/usgs/seismic', {
@@ -10234,8 +9817,7 @@ function fillStratigraphicTableFromLayers(layers) {
         console.warn('[Stratigraphy] excavation-num-strata or stratigraphic-table-body not found');
         return false;
     }
-    const n = Math.min(Math.max(layers.length, 1), 10);
-    numSelect.value = String(n);
+    setLayerCount(numSelect, layers.length);
     updateStratigraphicTable(layers);
     return true;
 }
@@ -10317,7 +9899,7 @@ function updateStratigraphicTable(customLayers) {
     
     // 
     const layersToUse = Array.isArray(customLayers) && customLayers.length > 0 ? customLayers : null;
-    const effectiveNum = layersToUse ? Math.min(layersToUse.length, 10) : numStrata;
+    const effectiveNum = layersToUse ? layersToUse.length : numStrata;
     
     for (let i = 0; i < effectiveNum; i++) {
         const row = document.createElement('tr');
@@ -10896,7 +10478,6 @@ async function runExcavationAnalysis() {
         const data = await response.json();
         
         console.log('=== API Response ===');
-        console.log('Full response:', JSON.stringify(data, null, 2));
         console.log('Response status:', data.status);
         console.log('Uplift results:', data.uplift_results);
         console.log('Uplift results count:', data.uplift_results?.length || 0);
@@ -10938,7 +10519,6 @@ async function runExcavationAnalysis() {
 //  - 
 function displayExcavationResults(data) {
     console.log('=== displayExcavationResults START ===');
-    console.log('Full data:', JSON.stringify(data, null, 2));
     
     const modal = document.getElementById('excavationAnalysisModal');
     const modalContent = document.getElementById('excavation-modal-content');
@@ -10981,7 +10561,7 @@ function displayExcavationResults(data) {
                     const status = stage.Status || 'OK';
                     
                     const resultColor = (status === 'NG' || String(status).includes('NG') || String(result).includes('NG')) ? '#dc2626' : 
-                                       (String(result).toLowerCase().includes('no check') || String(result).toLowerCase().includes('')) ? '#64748b' : '#059669';
+                                       (String(result).toLowerCase().includes('no check')) ? '#64748b' : '#059669';
                     
                     html += '<tr>';
                     html += `<td>${escapeHtml(String(stageName || ''))}</td>`;
@@ -11015,7 +10595,7 @@ function displayExcavationResults(data) {
             const checkResult = result.Result || result.Note || result.Status || result.status || '';
             
             const resultColor = (checkResult === 'NG' || String(checkResult).includes('NG')) ? '#dc2626' : 
-                               (String(checkResult).toLowerCase().includes('no check') || String(checkResult).toLowerCase().includes('')) ? '#64748b' : '#059669';
+                               (String(checkResult).toLowerCase().includes('no check')) ? '#64748b' : '#059669';
             
             html += '<tr>';
             html += `<td>${escapeHtml(String(stageName || ''))}</td>`;
@@ -11031,6 +10611,7 @@ function displayExcavationResults(data) {
     }
     
     html += '</div>';
+    html += `<div class="dt-side-by-side">${window.designTools.figuresHtml(data.figures).replace('<section class="dt-block"><h4>Figures</h4>', '').replace('</section>', '')}</div>`;
     
     // （）
     if ((upliftResults && upliftResults.length > 0) || (sandBoilResults && sandBoilResults.length > 0)) {
@@ -11474,7 +11055,7 @@ function changeDiaphragmUnitSystem(unitSystem) {
     });
     
     // 
-    const inputsToConvert = ['diaphragm-ds', 'diaphragm-de', 'diaphragm-dl', 'diaphragm-dw-ret', 'diaphragm-dw-exc'];
+    const inputsToConvert = ['diaphragm-ds', 'diaphragm-d1', 'diaphragm-de', 'diaphragm-dl', 'diaphragm-dw-ret', 'diaphragm-dw-exc', 'diaphragm-width'];
     inputsToConvert.forEach(inputId => {
         const input = document.getElementById(inputId);
         if (input && input.value) {
@@ -11500,7 +11081,8 @@ function changeDiaphragmUnitSystem(unitSystem) {
         convertField('.diaphragm-layer-depth', M_TO_FT);
         convertField('.diaphragm-layer-gamma', KN_M3_TO_PCF);
         convertField('.diaphragm-layer-c', KPA_TO_KSF);
-        convertField('.diaphragm-layer-su', KPA_TO_KSF);
+        // The Su column may hold a ratio, which has no unit
+        if (document.getElementById('diaphragm-su-mode')?.value === 'value') convertField('.diaphragm-layer-su', KPA_TO_KSF);
         convertField('.diaphragm-dw-exc-layer', M_TO_FT);
         convertField('.diaphragm-dw-ret-layer', M_TO_FT);
     });
@@ -11530,6 +11112,14 @@ function changeDiaphragmUnitSystem(unitSystem) {
     
     //  DL/De 
     updateDiaphragmRatio();
+    updateDiaphragmInteractiveProfile();
+}
+
+function changeDiaphragmSuMode() {
+    const isValue = document.getElementById('diaphragm-su-mode')?.value === 'value';
+    const imperial = document.querySelector('input[name="diaphragm-unit-system"]:checked')?.value === 'imperial';
+    const head = document.getElementById('diaphragm-su-head');
+    if (head) head.innerHTML = isValue ? `S<sub>u</sub> (${imperial ? 'ksf' : 'kPa'})` : "S<sub>u</sub>/σ<sub>v</sub>'";
     updateDiaphragmInteractiveProfile();
 }
 
@@ -11605,593 +11195,6 @@ function removeDiaphragmSubRow(btn) {
     const tr = btn && btn.closest ? btn.closest('tr') : null;
     if (tr) tr.remove();
     renumberDiaphragmSubRows();
-}
-
-function _supportedTagNum(value) {
-    const n = Number(value);
-    return Number.isFinite(n) ? n : null;
-}
-
-function _supportedTagFmt(value, digits = 2) {
-    const n = _supportedTagNum(value);
-    return n === null ? '-' : n.toFixed(digits);
-}
-
-function _supportedTagTable(title, columns, rows, emptyText = 'No data', sumRow = null) {
-    if (!Array.isArray(rows) || !rows.length) {
-        return `<div style="padding: 12px; border: 1px solid #d0d7de; border-radius: 6px; color: #64748b;">${emptyText}</div>`;
-    }
-    let html = `
-        <div style="margin-top: 10px; overflow-x: auto; border: 1px solid #999;">
-            <div style="padding: 8px 10px; background: #4F81BD; color: #fff; font-weight: 700; font-size: 13px;">${escapeHtml(title)}</div>
-            <table style="width: 100%; border-collapse: collapse; font-size: 11px;">
-                <thead>
-                    <tr style="background: #D7E4BC;">
-    `;
-    columns.forEach((c) => {
-        html += `<th style="border: 1px solid #999; padding: 6px; text-align: center;">${escapeHtml(c.label)}</th>`;
-    });
-    html += '</tr><tr style="background: #D7E4BC;">';
-    columns.forEach((c) => {
-        html += `<th style="border: 1px solid #999; padding: 5px; text-align: center; font-weight: 500;">${escapeHtml(c.unit || '')}</th>`;
-    });
-    html += '</tr></thead><tbody>';
-    rows.forEach((row) => {
-        html += '<tr>';
-        columns.forEach((c) => {
-            const raw = row[c.key];
-            const n = _supportedTagNum(raw);
-            const isNumeric = n !== null && raw !== '-' && raw !== '';
-            const digits = c.digits != null ? c.digits : 2;
-            const display = isNumeric ? n.toFixed(digits) : (raw == null || raw === '' ? '-' : escapeHtml(String(raw)));
-            html += `<td style="border: 1px solid #999; padding: 6px; text-align: ${isNumeric ? 'right' : 'center'};">${display}</td>`;
-        });
-        html += '</tr>';
-    });
-    if (sumRow && Array.isArray(sumRow.values)) {
-        html += '<tr style="background: #f8fafc; font-weight: 700;">';
-        columns.forEach((c, idx) => {
-            const raw = sumRow.values[idx];
-            const n = _supportedTagNum(raw);
-            const isNumeric = n !== null && raw !== '-' && raw !== '';
-            const digits = c.digits != null ? c.digits : 2;
-            const display = isNumeric ? n.toFixed(digits) : (raw == null || raw === '' ? '-' : escapeHtml(String(raw)));
-            html += `<td style="border: 1px solid #999; padding: 6px; text-align: ${isNumeric ? 'right' : 'center'};">${display}</td>`;
-        });
-        html += '</tr>';
-    }
-    html += '</tbody></table></div>';
-    return html;
-}
-
-function _supportedTagPanel(title, bodyHtml, isOpen = false) {
-    return `
-        <details ${isOpen ? 'open' : ''} style="margin-top: 12px; border: 1px solid #cbd5e1; border-radius: 8px; background: #fff;">
-            <summary style="cursor: pointer; padding: 10px 12px; font-weight: 700; color: #1e293b; background: #f8fafc;">${escapeHtml(title)}</summary>
-            <div style="padding: 10px 12px;">${bodyHtml}</div>
-        </details>
-    `;
-}
-
-// 
-async function runDiaphragmWallAnalysis() {
-    try {
-        const M_TO_FT = 3.28084;
-        const KPA_TO_TF_M2 = 1.0 / 9.80665;
-        const KN_TO_TF = 1.0 / 9.80665;
-        const KSF_TO_TF_M2 = 4.88243;
-        const KN_M3_TO_TF_M3 = 1.0 / 9.80665;
-        const PCF_TO_TF_M3 = 0.016018;
-        const KIP_TO_TF = 1.0 / 2.20462262;
-        const unitSystem = (document.querySelector('input[name="diaphragm-unit-system"]:checked') || {}).value || 'metric';
-
-        const toM = (v) => unitSystem === 'imperial' ? v / M_TO_FT : v;
-        const stressToTfM2 = (v) => unitSystem === 'imperial' ? v * KSF_TO_TF_M2 : v * KPA_TO_TF_M2;
-        const gammaToTfM3 = (v) => unitSystem === 'imperial' ? v * PCF_TO_TF_M3 : v * KN_M3_TO_TF_M3;
-        const momentToTfM = (v) => unitSystem === 'imperial' ? v * KIP_TO_TF : v * KN_TO_TF;
-
-        const validationErrors = [];
-
-        const designCode = document.getElementById('diaphragm-design-code')?.value || 'TWN-112 (2023)';
-        const excavationType = document.getElementById('diaphragm-excavation-type')?.value || 'Supported';
-        const clayMethod = document.getElementById('diaphragm-clay-method')?.value || 'total_stress';
-        const kaMethod = document.getElementById('diaphragm-ka-method')?.value || 'Rankine';
-        const kpMethod = document.getElementById('diaphragm-kp-method')?.value || 'Caquot-Kerisel';
-        const deltaAPhi = document.getElementById('diaphragm-delta-a-phi')?.value || '1/3';
-        const deltaPPhi = document.getElementById('diaphragm-delta-p-phi')?.value || '1/2';
-        const cwC = document.getElementById('diaphragm-cw-c')?.value || '2/3';
-        const cwSu = document.getElementById('diaphragm-cw-su')?.value || '2/3';
-
-        const dsRaw = parseFloat(document.getElementById('diaphragm-ds')?.value || 0);
-        const deRaw = parseFloat(document.getElementById('diaphragm-de')?.value || 0);
-        const dlRaw = parseFloat(document.getElementById('diaphragm-dl')?.value || 0);
-        const msRaw = parseFloat(document.getElementById('diaphragm-ms')?.value || 0);
-        const fssR = parseFloat(document.getElementById('diaphragm-fss-r')?.value || 0);
-        const fshR = parseFloat(document.getElementById('diaphragm-fsh-r')?.value || 0);
-        const dwRetRaw = parseFloat(document.getElementById('diaphragm-dw-ret')?.value || 0);
-        const dwExcRaw = parseFloat(document.getElementById('diaphragm-dw-exc')?.value || 0);
-
-        if (!dsRaw || dsRaw <= 0) validationErrors.push('Please enter Deepest Support Depth (Ds)');
-        if (!deRaw || deRaw <= 0) validationErrors.push('Please enter Excavation Depth (De)');
-        if (!dlRaw || dlRaw <= 0) validationErrors.push('Please enter Wall Length (DL)');
-        if (dlRaw <= deRaw) validationErrors.push('Wall Length (DL) must be greater than Excavation Depth (De)');
-        if (dsRaw >= deRaw) validationErrors.push('Deepest Support Depth (Ds) must be less than Excavation Depth (De)');
-        if (!fssR || fssR <= 0) validationErrors.push('Please enter FSs requirement');
-        if (!fshR || fshR <= 0) validationErrors.push('Please enter FSh requirement');
-        if (!Number.isFinite(dwRetRaw)) validationErrors.push('Please enter retained side groundwater level');
-        if (!Number.isFinite(dwExcRaw)) validationErrors.push('Please enter excavation side groundwater level');
-
-        const surchargeMode = getDiaphragmSurchargeMode();
-        const surchargeQRaw = parseFloat(document.getElementById('diaphragm-surcharge-q')?.value || 0);
-        const surchargeShRaw = parseFloat(document.getElementById('diaphragm-surcharge-sh')?.value || 0);
-        const subRecordsRaw = [];
-        document.querySelectorAll('#diaphragm-sub-table-body tr').forEach((row) => {
-            const z = parseFloat(row.querySelector('.diaphragm-sub-z')?.value || 0);
-            const a = parseFloat(row.querySelector('.diaphragm-sub-a')?.value || 0);
-            const b = parseFloat(row.querySelector('.diaphragm-sub-b')?.value || 0);
-            const q = parseFloat(row.querySelector('.diaphragm-sub-q')?.value || 0);
-            if (Number.isFinite(z) && Number.isFinite(a) && Number.isFinite(b) && Number.isFinite(q)) {
-                subRecordsRaw.push({ Z: z, A: a, B: b, Q: q });
-            }
-        });
-        if (surchargeMode === 'sub' && subRecordsRaw.length === 0) {
-            validationErrors.push('SUB mode requires at least one surcharge record');
-        }
-
-        const layerRows = document.querySelectorAll('#diaphragm-stratigraphic-table-body tr');
-        if (!layerRows.length) validationErrors.push('Please add at least one soil layer');
-
-        const layers = [];
-        let prevDepthRaw = 0;
-        layerRows.forEach((row) => {
-            const type = row.querySelector('.diaphragm-layer-type')?.value || 'D';
-            const code = row.querySelector('.diaphragm-layer-code')?.value || '';
-            const depthRaw = parseFloat(row.querySelector('.diaphragm-layer-depth')?.value || 0);
-            const gammaRaw = parseFloat(row.querySelector('.diaphragm-layer-gamma')?.value || 0);
-            const cRaw = parseFloat(row.querySelector('.diaphragm-layer-c')?.value || 0);
-            const phi = parseFloat(row.querySelector('.diaphragm-layer-phi')?.value || 0);
-            const suRaw = parseFloat(row.querySelector('.diaphragm-layer-su')?.value || 0);
-            const sptRaw = row.querySelector('.diaphragm-layer-spt')?.value || '';
-            const seepage = row.querySelector('.diaphragm-seepage-mode')?.value || '-';
-            const dwExcLayerRaw = row.querySelector('.diaphragm-dw-exc-layer')?.value || '';
-            const dwRetLayerRaw = row.querySelector('.diaphragm-dw-ret-layer')?.value || '';
-
-            if (!(depthRaw > prevDepthRaw)) return;
-            const thicknessRaw = depthRaw - prevDepthRaw;
-            prevDepthRaw = depthRaw;
-            if (!(gammaRaw > 0) || !(thicknessRaw > 0)) return;
-
-            let suValue = Number.isFinite(suRaw) ? suRaw : 0;
-            if (type === 'U' && suValue > 3.0) suValue = stressToTfM2(suValue);
-            if (type === 'D') suValue = 0;
-
-            layers.push({
-                thickness: toM(thicknessRaw),
-                type: type,
-                code: code || `L${layers.length + 1}`,
-                gamma: gammaToTfM3(gammaRaw),
-                c: stressToTfM2(cRaw || 0),
-                phi: phi || 0,
-                su: suValue || 0,
-                spt: sptRaw === '' ? null : Number(sptRaw),
-                seepage: seepage || '-',
-                dw_exc_layer: dwExcLayerRaw === '' ? null : toM(parseFloat(dwExcLayerRaw)),
-                dw_ret_layer: dwRetLayerRaw === '' ? null : toM(parseFloat(dwRetLayerRaw)),
-            });
-        });
-        if (!layers.length) validationErrors.push('Please provide at least one valid soil layer with depth and unit weight');
-
-        if (validationErrors.length > 0) {
-            alert('Please complete the following required fields:\n\n' + validationErrors.join('\n'));
-            return;
-        }
-
-        const ds = toM(dsRaw);
-        const de = toM(deRaw);
-        const dl = toM(dlRaw);
-        const ms = momentToTfM(msRaw);
-        const dwRet = toM(dwRetRaw);
-        const dwExc = toM(dwExcRaw);
-
-        const requestData = {
-            design_code: designCode,
-            excavation_type: excavationType,
-            clay_method: clayMethod,
-            ka_method: kaMethod,
-            kp_method: kpMethod,
-            delta_a_phi: deltaAPhi,
-            delta_p_phi: deltaPPhi,
-            cw_c_ratio: cwC,
-            cw_su_ratio: cwSu,
-            ds: ds,
-            de: de,
-            dl: dl,
-            ms: ms,
-            fssR: fssR,
-            fshR: fshR,
-            dw_ret: dwRet,
-            dw_exc: dwExc,
-            surcharge_mode: surchargeMode,
-            surcharge_q: stressToTfM2(surchargeQRaw || 0),
-            surcharge_sh: stressToTfM2(surchargeShRaw || 0),
-            sub_records: subRecordsRaw.map((r) => ({
-                Z: toM(r.Z),
-                A: toM(r.A),
-                B: toM(r.B),
-                Q: stressToTfM2(r.Q),
-            })),
-            layers: layers,
-            excavation_depth: -de,
-            wall_depth: -dl,
-            water_level_active: dwRet,
-            water_level_passive: dwExc,
-            unit_system: unitSystem,
-        };
-
-        const response = await fetch('/api/supported-tag/calculate', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(requestData),
-        });
-        const result = await response.json();
-        if (!response.ok || result.status !== 'success') {
-            throw new Error(result.message || 'Analysis failed');
-        }
-
-        const modalInput = {
-            ds: dsRaw,
-            de: deRaw,
-            dl: dlRaw,
-            ms: msRaw,
-            fssR: fssR,
-            fshR: fshR,
-            designCode: designCode,
-            unitSystem: unitSystem,
-        };
-        showSupportedTagAnalysisModal(result, modalInput);
-
-        window.supportedTagRequestData = requestData;
-        window.supportedTagInputData = {
-            ds: ds,
-            de: de,
-            dl: dl,
-            ms: ms,
-            fssR: fssR,
-            fshR: fshR,
-        };
-        window.supportedTagResult = result;
-    } catch (error) {
-        console.error('Analysis error:', error);
-        alert('Analysis failed: ' + error.message);
-    }
-}
-
-//  Supported Tag  Modal
-function showSupportedTagAnalysisModal(result, inputData) {
-    const modal = document.getElementById('supportedTagAnalysisModal');
-    const content = document.getElementById('supported-tag-modal-content');
-    if (!modal || !content) return;
-
-    const metadata = result.metadata || {};
-    const lateral = result.lateral_analysis || {};
-    const heave = result.heave_analysis || {};
-    const tables = result.tables || {};
-
-    const fsS = _supportedTagNum(lateral.factor_of_safety) || 0;
-    const fsH = _supportedTagNum(heave.factor_of_safety) || 0;
-    const reqS = _supportedTagNum(inputData.fssR) || _supportedTagNum(lateral.required_fs) || 1.2;
-    const reqH = _supportedTagNum(inputData.fshR) || _supportedTagNum(heave.required_fs) || 1.2;
-    const fsSOk = fsS >= reqS;
-    const fsHOk = fsH >= reqH;
-
-    const lengthUnit = inputData.unitSystem === 'imperial' ? 'ft' : 'm';
-    const momentUnitInput = inputData.unitSystem === 'imperial' ? 'kip·ft/ft' : 'kN·m/m';
-    const baseUnits = metadata.units || {};
-    const stressUnit = baseUnits.stress || 'tf/m²';
-    const forceUnit = 'tf/m';
-    const momentUnit = baseUnits.moment || 'tf-m/m';
-
-    const surchargePanel = _supportedTagTable(
-        'Surcharge-induced Lateral Pressure',
-        [
-            { key: 'No', label: 'No', unit: '', digits: 0 },
-            { key: 'Dqh1', label: 'Dqh1', unit: 'm' },
-            { key: 'Dqh2', label: 'Dqh2', unit: 'm' },
-            { key: 'sigma_q1', label: 'sigma_q1', unit: stressUnit },
-            { key: 'sigma_q2', label: 'sigma_q2', unit: stressUnit },
-            { key: 'Pqh', label: 'Pqh', unit: forceUnit },
-            { key: 'Lqh', label: 'Lqh', unit: 'm' },
-            { key: 'Mqh', label: 'Mqh', unit: momentUnit },
-        ],
-        tables.surcharge_lateral_rows || [],
-        'No data',
-        { values: ['Σ', '', '', '', '', '', 'ΣMqh', _supportedTagNum(tables.sum_Mqh) || 0] }
-    );
-
-    const waterPanel = _supportedTagTable(
-        'Water Pressure',
-        [
-            { key: 'No', label: 'No', unit: '', digits: 0 },
-            { key: 'LayerID', label: 'Layer', unit: '' },
-            { key: 'D1', label: 'D1', unit: 'm' },
-            { key: 'D2', label: 'D2', unit: 'm' },
-            { key: 'sigma_wa1', label: 'sigma_wa1', unit: stressUnit },
-            { key: 'sigma_wa2', label: 'sigma_wa2', unit: stressUnit },
-            { key: 'sigma_wp1', label: 'sigma_wp1', unit: stressUnit },
-            { key: 'sigma_wp2', label: 'sigma_wp2', unit: stressUnit },
-            { key: 'Pwa', label: 'Pwa', unit: forceUnit },
-            { key: 'Lwa', label: 'Lwa', unit: 'm' },
-            { key: 'Mwa', label: 'Mwa', unit: momentUnit },
-            { key: 'Pwp', label: 'Pwp', unit: forceUnit },
-            { key: 'Lwp', label: 'Lwp', unit: 'm' },
-            { key: 'Mwp', label: 'Mwp', unit: momentUnit },
-        ],
-        tables.water_rows || [],
-        'No data',
-        { values: ['Σ', '', '', '', '', '', '', '', '', '', '', 'ΣMwa', _supportedTagNum(tables.sum_Mwa) || 0, '', 'ΣMwp', _supportedTagNum(tables.sum_Mwp) || 0] }
-    );
-
-    const activePanel = _supportedTagTable(
-        'Active Earth Pressure (Retained Side)',
-        [
-            { key: 'No', label: 'No', unit: '', digits: 0 },
-            { key: 'LayerID', label: 'Layer', unit: '' },
-            { key: 'D1', label: 'D1', unit: 'm' },
-            { key: 'D2', label: 'D2', unit: 'm' },
-            { key: 'Drainage', label: 'Drainage', unit: '' },
-            { key: 'gamma_t', label: 'gamma_t', unit: 'tf/m³' },
-            { key: 'Kahm', label: 'Kahm', unit: '-', digits: 4 },
-            { key: 'Kachm', label: 'Kachm', unit: '-', digits: 4 },
-            { key: 'sigma_v1_eff', label: "sigma'v1", unit: stressUnit },
-            { key: 'sigma_v2_eff', label: "sigma'v2", unit: stressUnit },
-            { key: 'sigma_a1', label: 'sigma_a1', unit: stressUnit },
-            { key: 'sigma_a2', label: 'sigma_a2', unit: stressUnit },
-            { key: 'Pa', label: 'Pa', unit: forceUnit },
-            { key: 'La', label: 'La', unit: 'm' },
-            { key: 'Ma', label: 'Ma', unit: momentUnit },
-        ],
-        tables.active_rows || [],
-        'No data',
-        { values: ['Σ', '', '', '', '', '', '', '', '', '', '', '', '', 'ΣMa', _supportedTagNum(tables.sum_Ma) || 0] }
-    );
-
-    const passivePanel = _supportedTagTable(
-        'Passive Earth Pressure (Excavation Side)',
-        [
-            { key: 'No', label: 'No', unit: '', digits: 0 },
-            { key: 'LayerID', label: 'Layer', unit: '' },
-            { key: 'D1', label: 'D1', unit: 'm' },
-            { key: 'D2', label: 'D2', unit: 'm' },
-            { key: 'Drainage', label: 'Drainage', unit: '' },
-            { key: 'gamma_t', label: 'gamma_t', unit: 'tf/m³' },
-            { key: 'Kphm', label: 'Kphm', unit: '-', digits: 4 },
-            { key: 'Kpchm', label: 'Kpchm', unit: '-', digits: 4 },
-            { key: 'sigma_v1_eff', label: "sigma'v1", unit: stressUnit },
-            { key: 'sigma_v2_eff', label: "sigma'v2", unit: stressUnit },
-            { key: 'sigma_p1', label: 'sigma_p1', unit: stressUnit },
-            { key: 'sigma_p2', label: 'sigma_p2', unit: stressUnit },
-            { key: 'Pp', label: 'Pp', unit: forceUnit },
-            { key: 'Lp', label: 'Lp', unit: 'm' },
-            { key: 'Mp', label: 'Mp', unit: momentUnit },
-        ],
-        tables.passive_rows || [],
-        'No data',
-        { values: ['Σ', '', '', '', '', '', '', '', '', '', '', '', '', 'ΣMp', _supportedTagNum(tables.sum_Mp) || 0] }
-    );
-
-    const drivingWeightPanel = _supportedTagTable(
-        'Basal Heave - Driving Soil Weight',
-        [
-            { key: 'No', label: 'No', unit: '', digits: 0 },
-            { key: 'LayerID', label: 'Layer', unit: '' },
-            { key: 'D1', label: 'D1', unit: 'm' },
-            { key: 'D2', label: 'D2', unit: 'm' },
-            { key: 'gamma_t', label: 'gamma_t', unit: 'tf/m³' },
-            { key: 'W', label: 'W', unit: forceUnit },
-            { key: 'Lc', label: 'Lc', unit: 'm' },
-            { key: 'Mc', label: 'Mc', unit: momentUnit },
-        ],
-        tables.weight_rows || [],
-        'No data',
-        { values: ['Σ', '', '', '', 'ΣW', _supportedTagNum(tables.sum_w) || 0, 'ΣMc', _supportedTagNum(tables.sum_mc) || 0] }
-    );
-
-    const surchargeDrivingPanel = _supportedTagTable(
-        'Basal Heave - Surcharge Driving Moment',
-        [
-            { key: 'No', label: 'No', unit: '', digits: 0 },
-            { key: 'x1', label: 'x1', unit: 'm' },
-            { key: 'x2', label: 'x2', unit: 'm' },
-            { key: 'qv', label: 'qv', unit: stressUnit },
-            { key: 'Pqv', label: 'Pqv', unit: forceUnit },
-            { key: 'Lqv', label: 'Lqv', unit: 'm' },
-            { key: 'Mqv', label: 'Mqv', unit: momentUnit },
-        ],
-        tables.surcharge_driving_rows || [],
-        'No data',
-        { values: ['Σ', '', '', '', '', 'ΣMqv', _supportedTagNum(tables.sum_mqv) || 0] }
-    );
-
-    const shearActiveUpper = _supportedTagTable(
-        'Potential Failure Plane Shear Resistance - Active Side (Upper)',
-        [
-            { key: 'No', label: 'No', unit: '', digits: 0 },
-            { key: 'LayerID', label: 'Layer', unit: '' },
-            { key: 'D1', label: 'D1', unit: 'm' },
-            { key: 'D2', label: 'D2', unit: 'm' },
-            { key: 'Drainage', label: 'Drainage', unit: '' },
-            { key: 'gamma_t', label: 'gamma_t', unit: 'tf/m³' },
-            { key: 'Su1', label: 'Su1', unit: stressUnit },
-            { key: 'Su2', label: 'Su2', unit: stressUnit },
-            { key: 'theta1', label: 'theta1', unit: 'deg' },
-            { key: 'theta2', label: 'theta2', unit: 'deg' },
-            { key: 'sigma_v1', label: 'sigma_v1', unit: stressUnit },
-            { key: 'sigma_v2', label: 'sigma_v2', unit: stressUnit },
-            { key: 'sigma_v1_eff', label: "sigma'v1", unit: stressUnit },
-            { key: 'sigma_v2_eff', label: "sigma'v2", unit: stressUnit },
-        ],
-        tables.shear_active_upper || []
-    );
-    const shearActiveLower = _supportedTagTable(
-        'Potential Failure Plane Shear Resistance - Active Side (Lower)',
-        [
-            { key: 'No', label: 'No', unit: '', digits: 0 },
-            { key: 'LayerID', label: 'Layer', unit: '' },
-            { key: 'C1', label: 'C1', unit: '-' },
-            { key: 'C2', label: 'C2', unit: '-' },
-            { key: 'C3', label: 'C3', unit: '-' },
-            { key: 'C4', label: 'C4', unit: '-' },
-            { key: 'I1', label: 'I1', unit: 'm' },
-            { key: 'I2', label: 'I2', unit: 'm' },
-            { key: 'I3', label: 'I3', unit: 'm' },
-            { key: 'I4', label: 'I4', unit: 'm' },
-            { key: 'tau1', label: 'tau1', unit: stressUnit },
-            { key: 'tau2', label: 'tau2', unit: stressUnit },
-            { key: 'V', label: 'V', unit: forceUnit },
-        ],
-        tables.shear_active_lower || [],
-        'No data',
-        { values: ['Σ', '', '', '', '', '', '', '', '', '', '', 'Va', _supportedTagNum(tables.va) || 0] }
-    );
-
-    const shearPassiveUpper = _supportedTagTable(
-        'Potential Failure Plane Shear Resistance - Passive Side (Upper)',
-        [
-            { key: 'No', label: 'No', unit: '', digits: 0 },
-            { key: 'LayerID', label: 'Layer', unit: '' },
-            { key: 'D1', label: 'D1', unit: 'm' },
-            { key: 'D2', label: 'D2', unit: 'm' },
-            { key: 'Drainage', label: 'Drainage', unit: '' },
-            { key: 'gamma_t', label: 'gamma_t', unit: 'tf/m³' },
-            { key: 'Su1', label: 'Su1', unit: stressUnit },
-            { key: 'Su2', label: 'Su2', unit: stressUnit },
-            { key: 'theta1', label: 'theta1', unit: 'deg' },
-            { key: 'theta2', label: 'theta2', unit: 'deg' },
-            { key: 'sigma_v1', label: 'sigma_v1', unit: stressUnit },
-            { key: 'sigma_v2', label: 'sigma_v2', unit: stressUnit },
-            { key: 'sigma_v1_eff', label: "sigma'v1", unit: stressUnit },
-            { key: 'sigma_v2_eff', label: "sigma'v2", unit: stressUnit },
-        ],
-        tables.shear_passive_upper || []
-    );
-    const shearPassiveLower = _supportedTagTable(
-        'Potential Failure Plane Shear Resistance - Passive Side (Lower)',
-        [
-            { key: 'No', label: 'No', unit: '', digits: 0 },
-            { key: 'LayerID', label: 'Layer', unit: '' },
-            { key: 'C1', label: 'C1', unit: '-' },
-            { key: 'C2', label: 'C2', unit: '-' },
-            { key: 'C3', label: 'C3', unit: '-' },
-            { key: 'C4', label: 'C4', unit: '-' },
-            { key: 'I1', label: 'I1', unit: 'm' },
-            { key: 'I2', label: 'I2', unit: 'm' },
-            { key: 'I3', label: 'I3', unit: 'm' },
-            { key: 'I4', label: 'I4', unit: 'm' },
-            { key: 'tau1', label: 'tau1', unit: stressUnit },
-            { key: 'tau2', label: 'tau2', unit: stressUnit },
-            { key: 'V', label: 'V', unit: forceUnit },
-        ],
-        tables.shear_passive_lower || [],
-        'No data',
-        { values: ['Σ', '', '', '', '', '', '', '', '', '', '', 'Vp', _supportedTagNum(tables.vp) || 0] }
-    );
-
-    const drivingMoment = _supportedTagNum(lateral.driving_moment) || 0;
-    const resistingMoment = _supportedTagNum(lateral.resisting_moment) || 0;
-    const va = _supportedTagNum(heave.va) || 0;
-    const vp = _supportedTagNum(heave.vp) || 0;
-    const sumMc = _supportedTagNum(heave.sum_mc) || 0;
-    const sumMqv = _supportedTagNum(heave.sum_mqv) || 0;
-    const dlMinusDs = (_supportedTagNum(metadata.dl) || 0) - (_supportedTagNum(metadata.ds) || 0);
-
-    content.innerHTML = `
-        <div style="margin-bottom: 16px; padding: 14px 16px; border: 1px solid #cbd5e1; border-radius: 8px; background: #f8fafc;">
-            <div style="font-size: 16px; font-weight: 700; color: #1e293b; margin-bottom: 8px;">Braced Excavation Retaining Wall Analysis (Clay Wall)</div>
-            <div style="font-size: 13px; color: #475569; line-height: 1.7;">
-                <div>Design Code: ${escapeHtml(inputData.designCode || metadata.design_code || 'TWN-112 (2023)')}</div>
-                <div>D<sub>s</sub> = ${_supportedTagFmt(inputData.ds)} ${lengthUnit}, D<sub>e</sub> = ${_supportedTagFmt(inputData.de)} ${lengthUnit}, D<sub>L</sub> = ${_supportedTagFmt(inputData.dl)} ${lengthUnit}</div>
-                <div>M<sub>s</sub> = ${_supportedTagFmt(inputData.ms)} ${momentUnitInput}</div>
-            </div>
-        </div>
-
-        <div style="margin-bottom: 16px; padding: 14px 16px; border: 1px solid #e2e8f0; border-radius: 8px; background: #ffffff;">
-            <div style="font-size: 15px; font-weight: 700; color: #1e293b; margin-bottom: 8px;">Results Summary</div>
-            <div style="font-size: 13px; line-height: 1.8;">
-                <div>Lateral force balance: FS<sub>s</sub> = ${_supportedTagFmt(fsS)} ${fsSOk ? '>=' : '<'} FS<sub>s,r</sub> = ${_supportedTagFmt(reqS)} <span style="font-weight: 700; color: ${fsSOk ? '#16a34a' : '#dc2626'};">${fsSOk ? 'OK' : 'NG'}</span></div>
-                <div>Basal heave: FS<sub>h</sub> = ${_supportedTagFmt(fsH)} ${fsHOk ? '>=' : '<'} FS<sub>h,r</sub> = ${_supportedTagFmt(reqH)} <span style="font-weight: 700; color: ${fsHOk ? '#16a34a' : '#dc2626'};">${fsHOk ? 'OK' : 'NG'}</span></div>
-                <div style="margin-top: 8px;">Moment equilibrium: (SigmaM<sub>p</sub> + SigmaM<sub>wp</sub> + M<sub>s</sub>) = ${_supportedTagFmt(resistingMoment)} ${momentUnit}, (SigmaM<sub>a</sub> + SigmaM<sub>wa</sub> + SigmaM<sub>qh</sub>) = ${_supportedTagFmt(drivingMoment)} ${momentUnit}</div>
-                <div>Basal heave line: FS<sub>h</sub> = ((V<sub>a</sub> + V<sub>p</sub>) * (D<sub>L</sub> - D<sub>s</sub>)) / (SigmaM<sub>c</sub> + SigmaM<sub>qv</sub>) = ((${_supportedTagFmt(va)} + ${_supportedTagFmt(vp)}) * ${_supportedTagFmt(dlMinusDs)}) / (${_supportedTagFmt(sumMc)} + ${_supportedTagFmt(sumMqv)})</div>
-            </div>
-        </div>
-
-        ${_supportedTagPanel('1. Surcharge-induced Lateral Pressure Table', surchargePanel, true)}
-        ${_supportedTagPanel('2. Water Pressure Table', waterPanel)}
-        ${_supportedTagPanel('3. Active Earth Pressure Table (Retained Side)', activePanel)}
-        ${_supportedTagPanel('4. Passive Earth Pressure Table (Excavation Side)', passivePanel)}
-        ${_supportedTagPanel('5. Basal Heave - Shear Resistance (Active Side, Va)', shearActiveUpper + shearActiveLower)}
-        ${_supportedTagPanel('6. Basal Heave - Shear Resistance (Passive Side, Vp)', shearPassiveUpper + shearPassiveLower)}
-        ${_supportedTagPanel('7. Basal Heave - Driving Soil Weight (ΣW, ΣMc)', drivingWeightPanel)}
-        ${_supportedTagPanel('8. Basal Heave - Surcharge Driving Moment (ΣMqv)', surchargeDrivingPanel)}
-        ${_supportedTagPanel('9. Final Basal Heave Check', `
-            <div style="font-size: 13px; line-height: 1.8;">
-                <div>FS<sub>h</sub> = ((V<sub>a</sub> + V<sub>p</sub>) * (D<sub>L</sub> - D<sub>s</sub>)) / (SigmaM<sub>c</sub> + SigmaM<sub>qv</sub>)</div>
-                <div>= ((${_supportedTagFmt(va)} + ${_supportedTagFmt(vp)}) * ${_supportedTagFmt(dlMinusDs)}) / (${_supportedTagFmt(sumMc)} + ${_supportedTagFmt(sumMqv)})</div>
-                <div style="margin-top: 6px;">Computed FS<sub>h</sub> = <strong>${_supportedTagFmt(fsH)}</strong>, Required FS<sub>h,r</sub> = <strong>${_supportedTagFmt(reqH)}</strong>, <span style="color:${fsHOk ? '#16a34a' : '#dc2626'}; font-weight:700;">${fsHOk ? 'OK' : 'NG'}</span></div>
-            </div>
-        `)}
-    `;
-
-    modal.style.display = 'flex';
-}
-
-//  Supported Tag  Modal
-function closeSupportedTagAnalysisModal() {
-    const modal = document.getElementById('supportedTagAnalysisModal');
-    if (modal) modal.style.display = 'none';
-}
-
-//  Supported Tag 
-async function downloadSupportedTagReport() {
-    if (!window.supportedTagRequestData || !window.supportedTagResult) {
-        alert('Please run analysis first');
-        return;
-    }
-    try {
-        const downloadData = {
-            ...window.supportedTagRequestData,
-            input_data: {
-                ...(window.supportedTagInputData || {}),
-            },
-        };
-        const response = await fetch('/api/supported-tag/export-excel', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(downloadData),
-        });
-        const contentType = response.headers.get('content-type');
-        if (!response.ok) {
-            const errorData = await response.json().catch(() => ({}));
-            throw new Error(errorData.message || `Server error (${response.status})`);
-        }
-        if (!contentType || !contentType.includes('spreadsheet')) {
-            const text = await response.text();
-            throw new Error('Server returned unexpected content type: ' + text.substring(0, 120));
-        }
-        const blob = await response.blob();
-        if (blob.size < 500) throw new Error('Excel file is empty or invalid');
-
-        const url = window.URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = 'Supported_Tag_Analysis_Report.xlsx';
-        document.body.appendChild(a);
-        a.click();
-        window.URL.revokeObjectURL(url);
-        document.body.removeChild(a);
-    } catch (error) {
-        console.error('Excel download error:', error);
-        alert('Excel download failed: ' + error.message);
-    }
 }
 
 // 
@@ -12281,6 +11284,7 @@ function switchExcavationTab(tabName) {
     
     // 
     if (tabIndex >= 0 && tabButtons[tabIndex]) {
+        if (tabIndex > 0) drawWallProfile(tabIndex === 1 ? 'diaphragm' : 'cantilever');
         const btn = tabButtons[tabIndex];
         btn.style.color = '#FF6B9D';
         btn.style.borderBottom = '3px solid #FF6B9D';
@@ -12300,7 +11304,15 @@ function changeCantileverUnitSystem(unitSystem) {
         label.textContent = unitSystem === 'metric' ? '(m)' : '(ft)';
     });
 
-    const lengthInputIds = ['cantilever-de', 'cantilever-dl', 'cantilever-dw-ret', 'cantilever-dw-exc'];
+    document.querySelectorAll('.cantilever-unit-stress').forEach((label) => {
+        label.textContent = unitSystem === 'metric' ? '(kPa)' : '(ksf)';
+    });
+    const q = document.getElementById('cantilever-surcharge-q');
+    if (q && Number.isFinite(parseFloat(q.value))) {
+        q.value = unitSystem === 'imperial' ? (parseFloat(q.value) * KPA_TO_KSF).toFixed(3) : (parseFloat(q.value) / KPA_TO_KSF).toFixed(1);
+    }
+
+    const lengthInputIds = ['cantilever-de', 'cantilever-dl', 'cantilever-width', 'cantilever-dw-ret', 'cantilever-dw-exc'];
     lengthInputIds.forEach((inputId) => {
         const input = document.getElementById(inputId);
         if (!input || input.value === '') return;
@@ -12380,12 +11392,6 @@ document.addEventListener('DOMContentLoaded', function() {
     }
 });
 
-//  Cantilever 
-function runCantileverAnalysis() {
-    alert('Cantilever Excavation analysis is coming soon!');
-    // TODO: 
-}
-
 //  Supported Diaphragm （ DIGGS Import）
 function fillDiaphragmStratigraphicTableFromLayers(layers) {
     const numSelect = document.getElementById('diaphragm-num-layers');
@@ -12394,10 +11400,15 @@ function fillDiaphragmStratigraphicTableFromLayers(layers) {
         console.warn('[Diaphragm Stratigraphy] controls not found');
         return false;
     }
-    const n = Math.min(Math.max(layers.length, 1), 10);
-    numSelect.value = String(n);
+    setLayerCount(numSelect, layers.length);
     updateDiaphragmStratigraphicTable(layers);
     return true;
+}
+
+// Sets a "number of layers" list, adding the choice if it is missing
+function setLayerCount(select, n) {
+    if (![...select.options].some(o => o.value === String(n))) select.add(new Option(n, n));
+    select.value = String(n);
 }
 
 //  Diaphragm Wall 
@@ -12425,7 +11436,7 @@ function updateDiaphragmStratigraphicTable(customLayers) {
     
     tbody.innerHTML = '';
     const layersToUse = Array.isArray(customLayers) && customLayers.length > 0 ? customLayers : null;
-    const effectiveNum = layersToUse ? Math.min(layersToUse.length, 10) : numLayers;
+    const effectiveNum = layersToUse ? layersToUse.length : numLayers;
 
     for (let i = 0; i < effectiveNum; i++) {
         const layerData = layersToUse ? layersToUse[i] : (defaultLayers[i] || {
@@ -12441,11 +11452,14 @@ function updateDiaphragmStratigraphicTable(customLayers) {
             dw_ret: '',
             seepage: ''
         });
-        const displayDepth = unitSystem === 'imperial' ? (Number(layerData.depth) * M_TO_FT) : Number(layerData.depth);
-        const displayGamma = unitSystem === 'imperial' ? (Number(layerData.gamma) * KN_M3_TO_PCF) : Number(layerData.gamma);
-        const displayC = layerData.c === '' ? '' : (unitSystem === 'imperial' ? (Number(layerData.c) * KPA_TO_KSF) : Number(layerData.c));
-        const displayDwExc = layerData.dw_exc === '' ? '' : (unitSystem === 'imperial' ? (Number(layerData.dw_exc) * M_TO_FT) : Number(layerData.dw_exc));
-        const displayDwRet = layerData.dw_ret === '' ? '' : (unitSystem === 'imperial' ? (Number(layerData.dw_ret) * M_TO_FT) : Number(layerData.dw_ret));
+        const convert = unitSystem === 'imperial';
+        const round = v => (v === '' ? '' : Number(Number(v).toFixed(3)));
+        const displaySu = convert && layersToUse && layerData.su !== '' ? layerData.su * KPA_TO_KSF : layerData.su; // the built-in example has Su/σv'
+        const displayDepth = convert ? (Number(layerData.depth) * M_TO_FT) : Number(layerData.depth);
+        const displayGamma = convert ? (Number(layerData.gamma) * KN_M3_TO_PCF) : Number(layerData.gamma);
+        const displayC = layerData.c === '' ? '' : (convert ? (Number(layerData.c) * KPA_TO_KSF) : Number(layerData.c));
+        const displayDwExc = layerData.dw_exc === '' ? '' : (convert ? (Number(layerData.dw_exc) * M_TO_FT) : Number(layerData.dw_exc));
+        const displayDwRet = layerData.dw_ret === '' ? '' : (convert ? (Number(layerData.dw_ret) * M_TO_FT) : Number(layerData.dw_ret));
         
         const row = document.createElement('tr');
         row.innerHTML = `
@@ -12460,19 +11474,19 @@ function updateDiaphragmStratigraphicTable(customLayers) {
                 </select>
             </td>
             <td style="padding: 8px;">
-                <input type="number" class="diaphragm-layer-depth" value="${displayDepth}" step="0.1" style="width: 100%; padding: 5px; border: 1px solid #e2e8f0; border-radius: 4px;">
+                <input type="number" class="diaphragm-layer-depth" value="${round(displayDepth)}" step="0.1" style="width: 100%; padding: 5px; border: 1px solid #e2e8f0; border-radius: 4px;">
             </td>
             <td style="padding: 8px;">
-                <input type="number" class="diaphragm-layer-gamma" value="${displayGamma}" step="0.01" style="width: 100%; padding: 5px; border: 1px solid #e2e8f0; border-radius: 4px;">
+                <input type="number" class="diaphragm-layer-gamma" value="${round(displayGamma)}" step="0.01" style="width: 100%; padding: 5px; border: 1px solid #e2e8f0; border-radius: 4px;">
             </td>
             <td style="padding: 8px;">
-                <input type="number" class="diaphragm-layer-c" value="${displayC}" step="0.1" style="width: 100%; padding: 5px; border: 1px solid #e2e8f0; border-radius: 4px;">
+                <input type="number" class="diaphragm-layer-c" value="${round(displayC)}" step="0.1" style="width: 100%; padding: 5px; border: 1px solid #e2e8f0; border-radius: 4px;">
             </td>
             <td style="padding: 8px;">
                 <input type="number" class="diaphragm-layer-phi" value="${layerData.phi}" step="0.1" style="width: 100%; padding: 5px; border: 1px solid #e2e8f0; border-radius: 4px;">
             </td>
             <td style="padding: 8px;">
-                <input type="number" class="diaphragm-layer-su" value="${layerData.su}" step="0.1" style="width: 100%; padding: 5px; border: 1px solid #e2e8f0; border-radius: 4px;" placeholder="-">
+                <input type="number" class="diaphragm-layer-su" value="${round(displaySu)}" step="0.1" style="width: 100%; padding: 5px; border: 1px solid #e2e8f0; border-radius: 4px;" placeholder="-">
             </td>
             <td style="padding: 8px;">
                 <input type="number" class="diaphragm-layer-spt" value="${layerData.spt}" step="1" style="width: 100%; padding: 5px; border: 1px solid #e2e8f0; border-radius: 4px;" placeholder="-">
@@ -12507,177 +11521,80 @@ function updateDiaphragmLayeredWaterTable() {
 
 //  Diaphragm Wall 
 function updateDiaphragmInteractiveProfile() {
-    const container = document.getElementById('diaphragm-interactive-profile');
-    if (!container || typeof Plotly === 'undefined') {
-        return;
-    }
-    const unitSystem = (document.querySelector('input[name="diaphragm-unit-system"]:checked') || {}).value || 'metric';
-    const lengthUnit = unitSystem === 'imperial' ? 'ft' : 'm';
-    
-    // 
+    drawWallProfile('diaphragm');
+}
+
+// Section preview shared by the supported wall and the cantilever wall
+function drawWallProfile(prefix) {
+    const container = document.getElementById(`${prefix}-interactive-profile`);
+    if (!container || typeof Plotly === 'undefined') return;
+    const imperial = document.querySelector(`input[name="${prefix}-unit-system"]:checked`)?.value === 'imperial';
+    const lengthUnit = imperial ? 'ft' : 'm';
+    const stressUnit = imperial ? 'ksf' : 'kPa';
+    const suIsRatio = document.getElementById(`${prefix}-su-mode`)?.value === 'ratio';
+    const num = (name) => parseFloat(document.getElementById(`${prefix}-${name}`)?.value) || 0;
+    const [de, dl, ds, dwRet, dwExc] = ['de', 'dl', 'ds', 'dw-ret', 'dw-exc'].map(num);
+
     const layers = [];
-    const rows = document.querySelectorAll('#diaphragm-stratigraphic-table-body tr');
-    let prevDepth = 0;
-    
-    rows.forEach((row, index) => {
-        const depth = parseFloat(row.querySelector('.diaphragm-layer-depth')?.value || 0);
-        const code = row.querySelector('.diaphragm-layer-code')?.value || '';
-        const type = row.querySelector('.diaphragm-layer-type')?.value || 'D';
-        const gamma = parseFloat(row.querySelector('.diaphragm-layer-gamma')?.value || 18.5);
-        const c = parseFloat(row.querySelector('.diaphragm-layer-c')?.value || 0);
-        const phi = parseFloat(row.querySelector('.diaphragm-layer-phi')?.value || 30);
-        
-        if (depth > prevDepth) {
-            layers.push({
-                top: prevDepth,
-                bottom: depth,
-                code: code,
-                type: type,
-                gamma: gamma,
-                c: c,
-                phi: phi
-            });
-            prevDepth = depth;
-        }
+    let top = 0;
+    document.querySelectorAll(`#${prefix}-stratigraphic-table-body tr`).forEach((row) => {
+        const get = (name) => row.querySelector(`.${prefix}-layer-${name}`)?.value || '';
+        const bottom = parseFloat(get('depth')) || 0;
+        if (bottom <= top) return;
+        const strength = get('type') === 'U'
+            ? (suIsRatio ? `Su/σv' = ${get('su') || '?'}` : `Su = ${get('su') || '?'} ${stressUnit}`)
+            : `φ' = ${get('phi') || '?'}°` + (parseFloat(get('c')) ? `, c' = ${get('c')} ${stressUnit}` : '');
+        layers.push({ top, bottom, undrained: get('type') === 'U', text: `${get('code')}  ${strength}` });
+        top = bottom;
     });
-    
-    // 
-    const dwRet = parseFloat(document.getElementById('diaphragm-dw-ret')?.value || 6);
-    const dwExc = parseFloat(document.getElementById('diaphragm-dw-exc')?.value || 6);
-    const de = parseFloat(document.getElementById('diaphragm-de')?.value || 0);
-    const dl = parseFloat(document.getElementById('diaphragm-dl')?.value || 0);
-    
-    // 
-    const traces = [];
-    const maxDepth = Math.max(...layers.map(l => l.bottom), dl, dwRet, dwExc, de) + 2;
-    
-    // 
-    layers.forEach((layer, idx) => {
-        const color = layer.type === 'U' ? '#8B4513' : '#D2B48C';
-        traces.push({
-            x: [0, 10, 10, 0, 0],
-            y: [-layer.top, -layer.top, -layer.bottom, -layer.bottom, -layer.top],
-            type: 'scatter',
-            mode: 'lines',
-            fill: 'toself',
-            fillcolor: color,
-            line: { color: '#000', width: 1 },
-            showlegend: false,
-            hoverinfo: 'skip'
-        });
-        
-        // 
-        const midDepth = (layer.top + layer.bottom) / 2;
-        const cohesionUnit = unitSystem === 'imperial' ? 'ksf' : 'kPa';
-        traces.push({
-            x: [5],
-            y: [-midDepth],
-            type: 'scatter',
-            mode: 'text',
-            text: [`[${layer.code}] c = ${layer.c} ${cohesionUnit} / φ = ${layer.phi}°`],
-            textfont: { size: 10 },
-            showlegend: false,
-            hoverinfo: 'skip'
-        });
+    if (!layers.length) return;
+    const bottom = Math.max(layers[layers.length - 1].bottom, dl, de) * 1.05;
+    layers[layers.length - 1].bottom = bottom;
+
+    const shapes = [];
+    const annotations = [];
+    const box = (x0, x1, y0, y1, fillcolor, line = '#a08c6c') => shapes.push({ type: 'rect', x0, x1, y0, y1, fillcolor, line: { color: line, width: 1 }, layer: 'below' });
+    const line = (x0, x1, y, color, width, dash = 'solid') => shapes.push({ type: 'line', x0, x1, y0: y, y1: y, line: { color, width, dash } });
+    const label = (x, y, text, xanchor, yanchor) => annotations.push({ x, y, text: escapeHtml(text), xanchor, yanchor, showarrow: false, font: { size: 11, color: '#191919' } });
+    layers.forEach((l) => {
+        const color = l.undrained ? '#d9c2a7' : '#f3e3bd';
+        box(0, 10, l.top, l.bottom, color);
+        if (l.bottom > de) box(-10, 0, Math.max(l.top, de), l.bottom, color);
+        if (l.bottom - l.top > bottom * 0.03) label(9.8, (l.top + l.bottom) / 2, l.text, 'right', 'middle');
     });
-    
-    // 
+    line(0, 10, 0, '#191919', 2);
+    line(-10, 0, de, '#191919', 2);
+    label(-9.8, de, `De = ${de} ${lengthUnit}`, 'left', 'bottom');
     if (dl > 0) {
-        traces.push({
-            x: [4.85, 5.15, 5.15, 4.85, 4.85],
-            y: [0, 0, -dl, -dl, 0],
-            type: 'scatter',
-            mode: 'lines',
-            fill: 'toself',
-            fillcolor: '#808080',
-            line: { color: '#000', width: 2 },
-            showlegend: false,
-            hoverinfo: 'skip'
-        });
+        box(-0.15, 0.15, 0, dl, '#4b5563', '#191919');
+        label(-0.4, dl, `DL = ${dl} ${lengthUnit}`, 'right', 'top');
     }
-    
-    // 
-    if (de > 0) {
-        traces.push({
-            x: [0, 4.85, 4.85, 0, 0],
-            y: [0, 0, -de, -de, 0],
-            type: 'scatter',
-            mode: 'lines',
-            fill: 'toself',
-            fillcolor: 'rgba(200, 200, 200, 0.3)',
-            line: { color: '#000', width: 2 },
-            showlegend: false,
-            hoverinfo: 'skip'
-        });
+    if (ds > 0) {
+        line(-10, 0, ds, '#666666', 5);
+        label(-9.8, ds, `lowest support ${ds} ${lengthUnit}`, 'left', 'bottom');
     }
-    
-    // 
-    if (dwRet > 0) {
-        traces.push({
-            x: [5.15, 10],
-            y: [-dwRet, -dwRet],
-            type: 'scatter',
-            mode: 'lines',
-            line: { color: '#0066CC', width: 2, dash: 'dash' },
-            showlegend: false,
-            hoverinfo: 'skip'
-        });
+    // In layered mode each layer has its own water levels, listed in the table
+    const layered = document.getElementById(`${prefix}-water-pressure-mode`)?.value === 'layered';
+    if (!layered && dwRet < bottom) {
+        line(0.15, 10, dwRet, '#257de0', 2, 'dash');
+        label(0.4, dwRet, `water ${dwRet} ${lengthUnit}`, 'left', 'bottom');
     }
-    
-    if (dwExc > 0) {
-        traces.push({
-            x: [0, 4.85],
-            y: [-dwExc, -dwExc],
-            type: 'scatter',
-            mode: 'lines',
-            line: { color: '#0066CC', width: 2, dash: 'dash' },
-            showlegend: false,
-            hoverinfo: 'skip'
-        });
+    if (!layered && dwExc < bottom) {
+        line(-10, -0.15, dwExc, '#257de0', 2, 'dash');
+        label(-9.8, dwExc, `water ${dwExc} ${lengthUnit}`, 'left', 'top');
     }
-    
-    // （）
-    if (de > 0 && layers.length > 0) {
-        const pressure = 6.5; // 
-        traces.push({
-            x: [0, pressure, pressure, 0, 0],
-            y: [-de, -de, -dl, -dl, -de],
-            type: 'scatter',
-            mode: 'lines',
-            fill: 'toself',
-            fillcolor: 'rgba(255, 0, 0, 0.2)',
-            line: { color: '#FF0000', width: 1 },
-            showlegend: false,
-            hoverinfo: 'skip'
-        });
-    }
-    
-    const layout = {
-        xaxis: { 
-            title: `Distance (${lengthUnit})`, 
-            range: [0, 10],
-            showgrid: false,
-            zeroline: false
-        },
-        yaxis: { 
-            title: `Depth (${lengthUnit})`, 
-            range: [-maxDepth, 1],
-            autorange: 'reversed',
-            showgrid: false,
-            zeroline: false
-        },
-        margin: { l: 60, r: 20, t: 20, b: 60 },
-        showlegend: false,
-        plot_bgcolor: '#E6F3FF',
-        paper_bgcolor: 'white'
-    };
-    
-    Plotly.newPlot(container, traces, layout, { responsive: true, displayModeBar: false });
+    Plotly.newPlot(container, [{ x: [0], y: [0], mode: 'markers', marker: { opacity: 0 }, hoverinfo: 'skip' }], {
+        shapes, annotations, showlegend: false, margin: { l: 55, r: 15, t: 15, b: 15 }, plot_bgcolor: 'white', paper_bgcolor: 'white',
+        xaxis: { range: [-10, 10], visible: false, fixedrange: true },
+        yaxis: { title: `Depth (${lengthUnit})`, range: [bottom, -0.05 * bottom], zeroline: false, showgrid: false, fixedrange: true },
+    }, { responsive: true, displayModeBar: false });
 }
 
 //  Cantilever 
-function updateCantileverStratigraphicTable() {
+function updateCantileverStratigraphicTable(customLayers) { // imported layers are in SI units
+    if (Array.isArray(customLayers) && customLayers.length) setLayerCount(document.getElementById('cantilever-num-layers'), customLayers.length);
     const numLayers = parseInt(document.getElementById('cantilever-num-layers')?.value || 3);
+    const round = v => (v === '' ? '' : Number(Number(v).toFixed(3)));
     const tbody = document.getElementById('cantilever-stratigraphic-table-body');
     const unitSystem = (document.querySelector('input[name="cantilever-unit-system"]:checked') || {}).value || 'metric';
     const M_TO_FT = 3.28084;
@@ -12687,7 +11604,7 @@ function updateCantileverStratigraphicTable() {
     if (!tbody) return;
     
     // 
-    const defaultLayers = [
+    const defaultLayers = Array.isArray(customLayers) && customLayers.length ? customLayers : [
         { code: 'SF', type: 'D', depth: 1.2, gamma: 18.14, c: 0, phi: 28, su: '', spt: '' },
         { code: 'CL', type: 'D', depth: 4.1, gamma: 17.26, c: 0, phi: 29, su: '', spt: '' },
         { code: 'SM', type: 'D', depth: 15.0, gamma: 18.83, c: 0, phi: 30, su: '', spt: '' }
@@ -12724,19 +11641,19 @@ function updateCantileverStratigraphicTable() {
                 </select>
             </td>
             <td style="padding: 8px;">
-                <input type="number" class="cantilever-layer-depth" value="${displayDepth}" step="0.1" style="width: 100%; padding: 5px; border: 1px solid #e2e8f0; border-radius: 4px;">
+                <input type="number" class="cantilever-layer-depth" value="${round(displayDepth)}" step="0.1" style="width: 100%; padding: 5px; border: 1px solid #e2e8f0; border-radius: 4px;">
             </td>
             <td style="padding: 8px;">
-                <input type="number" class="cantilever-layer-gamma" value="${displayGamma}" step="0.01" style="width: 100%; padding: 5px; border: 1px solid #e2e8f0; border-radius: 4px;">
+                <input type="number" class="cantilever-layer-gamma" value="${round(displayGamma)}" step="0.01" style="width: 100%; padding: 5px; border: 1px solid #e2e8f0; border-radius: 4px;">
             </td>
             <td style="padding: 8px;">
-                <input type="number" class="cantilever-layer-c" value="${displayC}" step="0.1" style="width: 100%; padding: 5px; border: 1px solid #e2e8f0; border-radius: 4px;">
+                <input type="number" class="cantilever-layer-c" value="${round(displayC)}" step="0.1" style="width: 100%; padding: 5px; border: 1px solid #e2e8f0; border-radius: 4px;">
             </td>
             <td style="padding: 8px;">
                 <input type="number" class="cantilever-layer-phi" value="${layerData.phi}" step="0.1" style="width: 100%; padding: 5px; border: 1px solid #e2e8f0; border-radius: 4px;">
             </td>
             <td style="padding: 8px;">
-                <input type="number" class="cantilever-layer-su" value="${displaySu}" step="0.1" style="width: 100%; padding: 5px; border: 1px solid #e2e8f0; border-radius: 4px;" placeholder="-">
+                <input type="number" class="cantilever-layer-su" value="${round(displaySu)}" step="0.1" style="width: 100%; padding: 5px; border: 1px solid #e2e8f0; border-radius: 4px;" placeholder="-">
             </td>
             <td style="padding: 8px;">
                 <input type="number" class="cantilever-layer-spt" value="${layerData.spt}" step="1" style="width: 100%; padding: 5px; border: 1px solid #e2e8f0; border-radius: 4px;" placeholder="-">
@@ -12783,156 +11700,7 @@ function updateCantileverLayeredWaterTable() {
 
 //  Cantilever 
 function updateCantileverInteractiveProfile() {
-    const container = document.getElementById('cantilever-interactive-profile');
-    if (!container || typeof Plotly === 'undefined') {
-        return;
-    }
-    const unitSystem = (document.querySelector('input[name="cantilever-unit-system"]:checked') || {}).value || 'metric';
-    const lengthUnit = unitSystem === 'imperial' ? 'ft' : 'm';
-    
-    // 
-    const layers = [];
-    const rows = document.querySelectorAll('#cantilever-stratigraphic-table-body tr');
-    let prevDepth = 0;
-    
-    rows.forEach((row, index) => {
-        const depth = parseFloat(row.querySelector('.cantilever-layer-depth')?.value || 0);
-        const code = row.querySelector('.cantilever-layer-code')?.value || '';
-        const type = row.querySelector('.cantilever-layer-type')?.value || 'D';
-        const gamma = parseFloat(row.querySelector('.cantilever-layer-gamma')?.value || 18.5);
-        const c = parseFloat(row.querySelector('.cantilever-layer-c')?.value || 0);
-        const phi = parseFloat(row.querySelector('.cantilever-layer-phi')?.value || 30);
-        
-        if (depth > prevDepth) {
-            layers.push({
-                top: prevDepth,
-                bottom: depth,
-                code: code,
-                type: type,
-                gamma: gamma,
-                c: c,
-                phi: phi
-            });
-            prevDepth = depth;
-        }
-    });
-    
-    // 
-    const dwRet = parseFloat(document.getElementById('cantilever-dw-ret')?.value || 6);
-    const dwExc = parseFloat(document.getElementById('cantilever-dw-exc')?.value || 6);
-    const de = parseFloat(document.getElementById('cantilever-de')?.value || 0);
-    const dl = parseFloat(document.getElementById('cantilever-dl')?.value || 0);
-    
-    // （ Diaphragm Wall ）
-    const traces = [];
-    const maxDepth = Math.max(...layers.map(l => l.bottom), dl, dwRet, dwExc, de) + 2;
-    
-    // 
-    layers.forEach((layer, idx) => {
-        const color = layer.type === 'U' ? '#8B4513' : '#D2B48C';
-        traces.push({
-            x: [0, 10, 10, 0, 0],
-            y: [-layer.top, -layer.top, -layer.bottom, -layer.bottom, -layer.top],
-            type: 'scatter',
-            mode: 'lines',
-            fill: 'toself',
-            fillcolor: color,
-            line: { color: '#000', width: 1 },
-            showlegend: false,
-            hoverinfo: 'skip'
-        });
-        
-        // 
-        const midDepth = (layer.top + layer.bottom) / 2;
-        const cohesionUnit = unitSystem === 'imperial' ? 'ksf' : 'kPa';
-        traces.push({
-            x: [5],
-            y: [-midDepth],
-            type: 'scatter',
-            mode: 'text',
-            text: [`[${layer.code}] c = ${layer.c} ${cohesionUnit} / φ = ${layer.phi}°`],
-            textfont: { size: 10 },
-            showlegend: false,
-            hoverinfo: 'skip'
-        });
-    });
-    
-    // 
-    if (dl > 0) {
-        traces.push({
-            x: [4.85, 5.15, 5.15, 4.85, 4.85],
-            y: [0, 0, -dl, -dl, 0],
-            type: 'scatter',
-            mode: 'lines',
-            fill: 'toself',
-            fillcolor: '#808080',
-            line: { color: '#000', width: 2 },
-            showlegend: false,
-            hoverinfo: 'skip'
-        });
-    }
-    
-    // 
-    if (de > 0) {
-        traces.push({
-            x: [0, 4.85, 4.85, 0, 0],
-            y: [0, 0, -de, -de, 0],
-            type: 'scatter',
-            mode: 'lines',
-            fill: 'toself',
-            fillcolor: 'rgba(200, 200, 200, 0.3)',
-            line: { color: '#000', width: 2 },
-            showlegend: false,
-            hoverinfo: 'skip'
-        });
-    }
-    
-    // 
-    if (dwRet > 0) {
-        traces.push({
-            x: [5.15, 10],
-            y: [-dwRet, -dwRet],
-            type: 'scatter',
-            mode: 'lines',
-            line: { color: '#0066CC', width: 2, dash: 'dash' },
-            showlegend: false,
-            hoverinfo: 'skip'
-        });
-    }
-    
-    if (dwExc > 0) {
-        traces.push({
-            x: [0, 4.85],
-            y: [-dwExc, -dwExc],
-            type: 'scatter',
-            mode: 'lines',
-            line: { color: '#0066CC', width: 2, dash: 'dash' },
-            showlegend: false,
-            hoverinfo: 'skip'
-        });
-    }
-    
-    const layout = {
-        xaxis: { 
-            title: `Distance (${lengthUnit})`, 
-            range: [0, 10],
-            showgrid: false,
-            zeroline: false
-        },
-        yaxis: { 
-            title: `Depth (${lengthUnit})`, 
-            range: [-maxDepth, 1],
-            autorange: 'reversed',
-            showgrid: false,
-            zeroline: false
-        },
-        margin: { l: 60, r: 20, t: 20, b: 60 },
-        showlegend: false,
-        plot_bgcolor: '#E6F3FF',
-        paper_bgcolor: 'white'
-    };
-    
-    Plotly.newPlot(container, traces, layout, { responsive: true, displayModeBar: false });
+    drawWallProfile('cantilever');
 }
 
 // ========== Shallow Foundation ==========
@@ -13022,6 +11790,11 @@ function changeSfUnitSystem(unit) {
 }
 
 function getSfPayload() {
+    // A typed 0 is a real value; the fallback is only for an empty box
+    const num = (id, fallback) => {
+        const v = parseFloat(document.getElementById(id)?.value);
+        return Number.isFinite(v) ? v : fallback;
+    };
     const unitSystem = (document.querySelector('input[name="sf-unit-system"]:checked') || {}).value || 'metric';
     const bearingMethod = (document.getElementById('sf-bearing-method') || {}).value || 'Vesic1973';
     const defaultGamma = unitSystem === 'metric' ? 18.6 : 118.0;
@@ -13057,29 +11830,22 @@ function getSfPayload() {
     });
     return {
         bearing_method: bearingMethod,
-        Df: parseFloat(document.getElementById('sf-Df')?.value) || 2.2,
-        Lx: parseFloat(document.getElementById('sf-Lx')?.value) || 3.2,
-        Ly: parseFloat(document.getElementById('sf-Ly')?.value) || 2.5,
-        cx: parseFloat(document.getElementById('sf-cx')?.value) || 0,
-        cy: parseFloat(document.getElementById('sf-cy')?.value) || 0,
-        ecx: parseFloat(document.getElementById('sf-ecx')?.value) || 0.1,
-        ecy: parseFloat(document.getElementById('sf-ecy')?.value) || 0.3,
-        Dw: parseFloat(document.getElementById('sf-Dw')?.value) || 1.2,
-        FSb1: parseFloat(document.getElementById('sf-FSb1')?.value) || 3,
-        FSb2: parseFloat(document.getElementById('sf-FSb2')?.value) || 2,
-        FSb3: parseFloat(document.getElementById('sf-FSb3')?.value) || 1.1,
+        Df: num('sf-Df', 2.2),
+        Lx: num('sf-Lx', 3.2),
+        Ly: num('sf-Ly', 2.5),
+        cx: num('sf-cx', 0),
+        cy: num('sf-cy', 0),
+        ecx: num('sf-ecx', 0.1),
+        ecy: num('sf-ecy', 0.3),
+        Dw: num('sf-Dw', 1.2),
+        FSb1: num('sf-FSb1', 3),
+        FSb2: num('sf-FSb2', 2),
+        FSb3: num('sf-FSb3', 1.1),
         layers,
-        load_D: { Vx: parseFloat(document.getElementById('sf-D-Vx')?.value)||defaultLoads.D.Vx, Vy: parseFloat(document.getElementById('sf-D-Vy')?.value)||defaultLoads.D.Vy, Pz: parseFloat(document.getElementById('sf-D-Pz')?.value)||defaultLoads.D.Pz, Mx: parseFloat(document.getElementById('sf-D-Mx')?.value)||defaultLoads.D.Mx, My: parseFloat(document.getElementById('sf-D-My')?.value)||defaultLoads.D.My },
-        load_L: { Vx: parseFloat(document.getElementById('sf-L-Vx')?.value)||defaultLoads.L.Vx, Vy: parseFloat(document.getElementById('sf-L-Vy')?.value)||defaultLoads.L.Vy, Pz: parseFloat(document.getElementById('sf-L-Pz')?.value)||defaultLoads.L.Pz, Mx: parseFloat(document.getElementById('sf-L-Mx')?.value)||defaultLoads.L.Mx, My: parseFloat(document.getElementById('sf-L-My')?.value)||defaultLoads.L.My },
-        load_W: { Vx: parseFloat(document.getElementById('sf-W-Vx')?.value)||0, Vy: parseFloat(document.getElementById('sf-W-Vy')?.value)||0, Pz: parseFloat(document.getElementById('sf-W-Pz')?.value)||0, Mx: parseFloat(document.getElementById('sf-W-Mx')?.value)||0, My: parseFloat(document.getElementById('sf-W-My')?.value)||0 },
-        load_E: { Vx: parseFloat(document.getElementById('sf-E-Vx')?.value)||0, Vy: parseFloat(document.getElementById('sf-E-Vy')?.value)||0, Pz: parseFloat(document.getElementById('sf-E-Pz')?.value)||0, Mx: parseFloat(document.getElementById('sf-E-Mx')?.value)||0, My: parseFloat(document.getElementById('sf-E-My')?.value)||0 },
-        load_combinations: [
-            { id: 'LC1', description: '1.0D + 1.0L', factors: { D: 1, L: 1, W: 0, E: 0 } },
-            { id: 'LC2', description: '1.0D + 1.0L + 1.0W', factors: { D: 1, L: 1, W: 1, E: 0 } },
-            { id: 'LC3', description: '1.0D + 1.0L - 1.0W', factors: { D: 1, L: 1, W: -1, E: 0 } },
-            { id: 'LC4', description: '1.0D + 1.0L + 1.0E', factors: { D: 1, L: 1, W: 0, E: 1 } },
-            { id: 'LC5', description: '1.0D + 1.0L - 1.0E', factors: { D: 1, L: 1, W: 0, E: -1 } },
-        ],
+        load_D: { Vx: num('sf-D-Vx', defaultLoads.D.Vx), Vy: num('sf-D-Vy', defaultLoads.D.Vy), Pz: num('sf-D-Pz', defaultLoads.D.Pz), Mx: num('sf-D-Mx', defaultLoads.D.Mx), My: num('sf-D-My', defaultLoads.D.My) },
+        load_L: { Vx: num('sf-L-Vx', defaultLoads.L.Vx), Vy: num('sf-L-Vy', defaultLoads.L.Vy), Pz: num('sf-L-Pz', defaultLoads.L.Pz), Mx: num('sf-L-Mx', defaultLoads.L.Mx), My: num('sf-L-My', defaultLoads.L.My) },
+        load_W: { Vx: num('sf-W-Vx', 0), Vy: num('sf-W-Vy', 0), Pz: num('sf-W-Pz', 0), Mx: num('sf-W-Mx', 0), My: num('sf-W-My', 0) },
+        load_E: { Vx: num('sf-E-Vx', 0), Vy: num('sf-E-Vy', 0), Pz: num('sf-E-Pz', 0), Mx: num('sf-E-Mx', 0), My: num('sf-E-My', 0) },
         unit_system: unitSystem,
     };
 }
@@ -13134,7 +11900,7 @@ function closeSfAnalysisSummaryModal() {
     if (modal) modal.style.display = 'none';
 }
 
-function showSfAnalysisSummaryModal(payload, bearingRows) {
+function showSfAnalysisSummaryModal(payload, bearingRows, figures) {
     const modal = document.getElementById('sf-analysis-summary-modal');
     const body = document.getElementById('sf-analysis-summary-body');
     if (!modal || !body) return;
@@ -13166,6 +11932,28 @@ function showSfAnalysisSummaryModal(payload, bearingRows) {
     const qa3Range = rangeText(validRows, 'qa3');
     const pa3Range = rangeText(validRows, 'Pa3');
 
+    // Bearing check for every ASD combination
+    const allRows = Array.isArray(bearingRows) ? bearingRows : [];
+    const checkRows = allRows.map(r => {
+        const ok = !r.error && r.bearing_ok;
+        const cells = r.error
+            ? `<td colspan="2">${escapeHtml(String(r.error))}</td>`
+            : `<td style="text-align: right;">${Number(r.Psz).toFixed(1)}</td><td style="text-align: right;">${Number(r.usage).toFixed(2)}</td>`;
+        return `<tr><td>${escapeHtml(String(r.load_case))}: ${escapeHtml(String(r.description))}</td>${cells}<td><span class="dt-status ${ok ? 'ok' : 'ng'}">${ok ? 'OK' : 'NG'}</span></td></tr>`;
+    }).join('');
+    const minSize = isMetric ? 0.305 : 1;
+    const smallFooting = [payload.Df, payload.Lx, payload.Ly].some(v => Number(v) < minSize);
+    const checkHtml = `
+        <div style="margin-top: 20px;">
+            <div style="font-weight: 600; color: #334155; margin-bottom: 10px; font-size: 14px;">Bearing Check, ASCE 7-22 §2.4 Allowable Stress Combinations</div>
+            <table>
+                <thead><tr><th style="text-align: left;">Combination</th><th style="text-align: right;">P (${forceUnit})</th><th style="text-align: right;">P / P<sub>a1</sub></th><th>Status</th></tr></thead>
+                <tbody>${checkRows}</tbody>
+            </table>
+            ${smallFooting ? '<p style="font-size: 12px; color: #b91c1c;">IBC 2024 §1809.4: a footing must be at least 12 in (305 mm) deep and 12 in wide.</p>' : ''}
+            <p style="font-size: 12px; color: #475569; margin-top: 8px;">IBC 2024 §1605.1 basis. Every combination uses FS<sub>b1</sub>; the one-third increase of IBC §1806.1 is not applied. Snow, roof live load and settlement are not included. A licensed Professional Engineer must review the design.</p>
+        </div>`;
+
     body.innerHTML = `
         <div class="sf-params-box">
             <div style="font-weight: 600; color: #334155; margin-bottom: 8px;">Foundation Specifications</div>
@@ -13182,12 +11970,14 @@ function showSfAnalysisSummaryModal(payload, bearingRows) {
                 </tr></thead>
                 <tbody>
                     <tr><td>Ultimate bearing capacity q<sub>uf</sub></td><td style="text-align: right;">${qufRange}</td><td style="text-align: right;">—</td></tr>
-                    <tr><td>Long-term allowable q<sub>a1</sub> / P<sub>a1</sub></td><td style="text-align: right;">${qa1Range}</td><td style="text-align: right;">${pa1Range}</td></tr>
-                    <tr><td>Short-term allowable q<sub>a2</sub> / P<sub>a2</sub></td><td style="text-align: right;">${qa2Range}</td><td style="text-align: right;">${pa2Range}</td></tr>
-                    <tr><td>Ultimate limit state q<sub>a3</sub> / P<sub>a3</sub></td><td style="text-align: right;">${qa3Range}</td><td style="text-align: right;">${pa3Range}</td></tr>
+                    <tr><td>Allowable, usual loads q<sub>a1</sub> / P<sub>a1</sub></td><td style="text-align: right;">${qa1Range}</td><td style="text-align: right;">${pa1Range}</td></tr>
+                    <tr><td>Short-term loads q<sub>a2</sub> / P<sub>a2</sub> (only if the geotechnical report allows)</td><td style="text-align: right;">${qa2Range}</td><td style="text-align: right;">${pa2Range}</td></tr>
+                    <tr><td>Extreme loads q<sub>a3</sub> / P<sub>a3</sub> (for comparison)</td><td style="text-align: right;">${qa3Range}</td><td style="text-align: right;">${pa3Range}</td></tr>
                 </tbody>
             </table>
         </div>
+        ${checkHtml}
+        <div style="margin-top: 20px;">${window.designTools.figuresHtml(figures)}</div>
     `;
 
     modal.style.display = 'flex';
@@ -13206,7 +11996,7 @@ async function runShallowFoundationAnalysis() {
         }
         const serviceRows = data.service_combinations || [];
         const bearingRows = data.bearing_rows || data.rows || [];
-        showSfAnalysisSummaryModal(payload, bearingRows);
+        showSfAnalysisSummaryModal(payload, bearingRows, data.figures);
 
         if (area && wrapper) {
             let html = '';
@@ -13338,7 +12128,7 @@ document.addEventListener('DOMContentLoaded', function() {
     }
     
     // 
-    const diaphragmInputs = ['diaphragm-dw-ret', 'diaphragm-dw-exc', 'diaphragm-de', 'diaphragm-dl', 'diaphragm-ds'];
+    const diaphragmInputs = ['diaphragm-dw-ret', 'diaphragm-dw-exc', 'diaphragm-de', 'diaphragm-dl', 'diaphragm-ds', 'diaphragm-d1'];
     diaphragmInputs.forEach(id => {
         const input = document.getElementById(id);
         if (input) {
@@ -13353,6 +12143,15 @@ document.addEventListener('DOMContentLoaded', function() {
             input.addEventListener('input', updateCantileverInteractiveProfile);
         }
     });
+
+    updateDiaphragmRatio();
+    updateCantileverRatio();
+    ['diaphragm', 'cantilever'].forEach((prefix) => {
+        document.getElementById(`${prefix}-water-pressure-mode`)?.addEventListener('change', () => drawWallProfile(prefix));
+    });
+    // Soil table edits also update the section preview
+    document.getElementById('diaphragm-stratigraphic-table-body')?.addEventListener('input', updateDiaphragmInteractiveProfile);
+    document.getElementById('cantilever-stratigraphic-table-body')?.addEventListener('input', updateCantileverInteractiveProfile);
 
     // Initialize shallow foundation drainage row states
     document.querySelectorAll('#sf-layers-body tr').forEach(tr => updateSfDrainageRow(tr));

@@ -4,7 +4,8 @@ Shallow Foundation API routes - bearing capacity analysis.
 import io
 from flask import Blueprint, request, jsonify, send_file
 
-from shallow_foundation import run_shallow_foundation_analysis, generate_shallow_foundation_excel
+from geo_common import png_data_uri
+from shallow_foundation import foundation_figure, generate_shallow_foundation_excel, run_shallow_foundation_analysis
 
 
 shallow_foundation_bp = Blueprint("shallow_foundation", __name__, url_prefix="/api/shallow-foundation")
@@ -19,7 +20,13 @@ def calculate_shallow_foundation():
     try:
         data = request.json or {}
         result = run_shallow_foundation_analysis(data)
-        return jsonify({"status": "success", **result})
+        try:
+            png = foundation_figure(result)
+        except Exception as e:  # a figure problem must not hide the results
+            print(f"Shallow foundation figure error: {e!r}")
+            png = None
+        figures = [{"title": "Section and effective area", "note": "", "image": png_data_uri(png)}] if png else []
+        return jsonify({"status": "success", "figures": figures, **result})
     except ValueError as e:
         return jsonify({"status": "error", "message": str(e)}), 400
     except Exception as e:

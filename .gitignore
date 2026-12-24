@@ -4,3 +4,6 @@
 *.zip
 LICENSE
 *.xlsx
+
+# Files uploaded by visitors
+submissions/dalah_san/src/.diggs_cache/upload*

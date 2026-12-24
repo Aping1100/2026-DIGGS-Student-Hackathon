@@ -9,7 +9,7 @@ from routes.geosetta_routes import geosetta_bp
 from routes.usgs_routes import usgs_bp
 from routes.excavation_routes import excavation_bp
 from routes.shallow_foundation_routes import shallow_foundation_bp
-from routes.supported_tag_routes import supported_tag_bp
+from routes.design_routes import design_bp
 from routes.feedback_routes import feedback_bp
 
 app = Flask(__name__)
@@ -21,7 +21,7 @@ app.register_blueprint(geosetta_bp)
 app.register_blueprint(usgs_bp)
 app.register_blueprint(excavation_bp)
 app.register_blueprint(shallow_foundation_bp)
-app.register_blueprint(supported_tag_bp)
+app.register_blueprint(design_bp)
 app.register_blueprint(feedback_bp)
 
 # Load .env at startup (if present) — check src first, then project root

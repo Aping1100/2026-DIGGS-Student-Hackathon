@@ -5,10 +5,29 @@ import concurrent.futures
 import requests
 from flask import Blueprint, request, jsonify
 
-from usgs_mw import get_usgs_deaggregation_mw
+from usgs_mw import get_usgs_deaggregation_mw, usgs_get
 
 
 usgs_bp = Blueprint('usgs', __name__, url_prefix='/api/usgs')
+
+
+def _find_number(obj, names, depth=0):
+    """First number stored under one of the names (any letter case), in the order of the names."""
+    def walk(node, name, level):
+        if level > 5:
+            return None
+        items = node.items() if isinstance(node, dict) else enumerate(node) if isinstance(node, list) else ()
+        items = list(items)
+        for key, value in items:
+            if str(key).lower() == name and isinstance(value, (int, float)) and not isinstance(value, bool):
+                return value
+        for _, value in items:
+            found = walk(value, name, level + 1)
+            if found is not None:
+                return found
+        return None
+
+    return next((v for v in (walk(obj, n, depth) for n in names) if v is not None), None)
 
 
 @usgs_bp.route('/seismic', methods=['POST'])
@@ -54,7 +73,7 @@ def get_usgs_seismic():
 
         # 5. Build dynamic URL
         endpoint = CODE_MAP[design_code]
-        url = f"https://earthquake.usgs.gov/ws/designmaps/{endpoint}.json"
+        url = f"https://earthquake.usgs.gov/ws/building-codes/{endpoint}/calculate"
 
         params = {
             "latitude": lat,
@@ -66,7 +85,7 @@ def get_usgs_seismic():
             params["riskCategory"] = risk_category
 
         try:
-            response = requests.get(url, params=params, timeout=30)
+            response = usgs_get(url, params=params, timeout=30)
         except requests.exceptions.Timeout:
             return jsonify({"status": "error", "message": "USGS API request timed out. Please try again later."}), 504
         except requests.exceptions.ConnectionError:
@@ -87,32 +106,14 @@ def get_usgs_seismic():
             else:
                 response_data = usgs_data
 
-            pga_m = response_data.get("pgaM") or response_data.get("pga") if response_data else None
+            # The service has used both "pgaM" and "pgam"; PGA_M must win over the unadjusted "pga"
+            pga_m = _find_number(usgs_data, ("pgam", "pga_m")) if "asce" in design_code else _find_number(usgs_data, ("as", "pga"))
 
             if pga_m is None:
-
-                def find_pga_in_dict(obj, depth=0):
-                    if depth > 5:
-                        return None
-                    if isinstance(obj, dict):
-                        for key, value in obj.items():
-                            if key.lower() in ["pgam", "pga_m", "pga"] and isinstance(value, (int, float)):
-                                return value
-                            if isinstance(value, (dict, list)):
-                                result = find_pga_in_dict(value, depth + 1)
-                                if result is not None:
-                                    return result
-                    elif isinstance(obj, list):
-                        for item in obj:
-                            result = find_pga_in_dict(item, depth + 1)
-                            if result is not None:
-                                return result
-                    return None
-
-                pga_m = find_pga_in_dict(usgs_data)
-
-            if pga_m is None:
-                error_msg = response_data.get("error") or response_data.get("message") if response_data else None
+                if isinstance(response_data, dict):
+                    error_msg = response_data.get("error") or response_data.get("message")
+                else:
+                    error_msg = str(response_data) if response_data else None
                 if error_msg:
                     return jsonify({
                         "status": "error",
@@ -134,22 +135,24 @@ def get_usgs_seismic():
                     },
                 }), 400
 
-            sds = response_data.get("sds") if response_data else None
-            sd1 = response_data.get("sd1") if response_data else None
-            t_l = response_data.get("tL") or response_data.get("tl") if response_data else None
+            sds = _find_number(usgs_data, ("sds",))
+            sd1 = _find_number(usgs_data, ("sd1",))
+            t_l = _find_number(usgs_data, ("tl",))
+            sdc = response_data.get("sdc") if isinstance(response_data, dict) else None
 
             mw_mean = mw_mode = mw_mean_dist = mw_mean_eps = None
             mw_mean_475 = mw_mode_475 = mw_mean_dist_475 = mw_mean_eps_475 = None
             mw_mean_2475 = mw_mode_2475 = mw_mean_dist_2475 = mw_mean_eps_2475 = None
 
             try:
-                with concurrent.futures.ThreadPoolExecutor(max_workers=2) as executor:
+                executor = concurrent.futures.ThreadPoolExecutor(max_workers=2)
+                try:
                     futures = {
-                        executor.submit(get_usgs_deaggregation_mw, lat, lon, disagg_model, disagg_vs30, rp): rp
+                        executor.submit(get_usgs_deaggregation_mw, lat, lon, disagg_model, disagg_vs30, rp, 55): rp
                         for rp in disagg_return_periods
                     }
                     try:
-                        for future in concurrent.futures.as_completed(futures, timeout=12):
+                        for future in concurrent.futures.as_completed(futures, timeout=55):
                             rp = futures[future]
                             try:
                                 mw_data = future.result()
@@ -168,7 +171,9 @@ def get_usgs_seismic():
                                 mw_mean_dist_2475 = mw_data.get("meanDistanceKm")
                                 mw_mean_eps_2475 = mw_data.get("meanEpsilon")
                     except concurrent.futures.TimeoutError:
-                        pass
+                        pass  # a new location can take USGS more than 20 s; PGA_M is still returned
+                finally:
+                    executor.shutdown(wait=False)
             except Exception:
                 pass
 
@@ -185,6 +190,7 @@ def get_usgs_seismic():
                     "sds": sds,
                     "sd1": sd1,
                     "tL": t_l,
+                    "sdc": sdc,
                     "siteClass": site_class,
                     "latitude": lat,
                     "longitude": lon,

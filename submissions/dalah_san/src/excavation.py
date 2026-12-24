@@ -15,8 +15,8 @@ from openpyxl.cell.rich_text import TextBlock, CellRichText
 
 import matplotlib
 matplotlib.use('Agg')
-import matplotlib.pyplot as plt
 import matplotlib.patches as patches
+from matplotlib.figure import Figure
 
 # Unit conversion constants
 FT_TO_M = 0.3048
@@ -67,7 +67,7 @@ def _convert_inputs_to_metric(data, unit_system):
             'stages': stages,
             'analyze_uplift': data.get('analyze_uplift', True),
             'analyze_sand_boil': data.get('analyze_sand_boil', True),
-            'fs_u_required': float(data.get('fs_u_required', 1.2)),
+            'fs_u_required': float(data.get('fs_u_required', 1.5)),
             'fs_p1_required': float(data.get('fs_p1_required', 1.5)),
             'fs_p2_required': float(data.get('fs_p2_required', 2.0)),
         }
@@ -100,7 +100,7 @@ def _convert_inputs_to_metric(data, unit_system):
         'stages': stages,
         'analyze_uplift': data.get('analyze_uplift', True),
         'analyze_sand_boil': data.get('analyze_sand_boil', True),
-        'fs_u_required': float(data.get('fs_u_required', 1.2)),
+        'fs_u_required': float(data.get('fs_u_required', 1.5)),
         'fs_p1_required': float(data.get('fs_p1_required', 1.5)),
         'fs_p2_required': float(data.get('fs_p2_required', 2.0)),
     }
@@ -209,7 +209,7 @@ def run_excavation_analysis(data):
         stages = calc_data.get('stages', [])
         analyze_uplift = calc_data.get('analyze_uplift', True)
         analyze_sand_boil = calc_data.get('analyze_sand_boil', True)
-        fs_u_required = float(calc_data.get('fs_u_required', 1.2))
+        fs_u_required = float(calc_data.get('fs_u_required', 1.5))
         fs_p1_required = float(calc_data.get('fs_p1_required', 1.5))
         fs_p2_required = float(calc_data.get('fs_p2_required', 2.0))
         selected_interface = _resolve_interface(layers, interface_depth, interface_desc, interface_index)
@@ -563,7 +563,7 @@ def calculate_sand_boil(layers, stages, gwt_gl, selected_interface, wall_length,
     return {'stages': results, 'fs_p1_required': fs_p1_required, 'fs_p2_required': fs_p2_required}
 
 
-def draw_excavation_profile(layers, wall_length, excavation_depth, water_levels, interface_depth, stage_name, max_depth=None):
+def draw_excavation_profile(layers, wall_length, excavation_depth, water_levels, interface_depth, stage_name, max_depth=None, len_unit='m'):
     """
     Draw excavation profile.
 
@@ -579,7 +579,8 @@ def draw_excavation_profile(layers, wall_length, excavation_depth, water_levels,
     Returns:
         BytesIO object containing image data
     """
-    fig, ax = plt.subplots(figsize=(8, 10))
+    fig = Figure(figsize=(8, 10))
+    ax = fig.subplots()
     
     if max_depth is None:
         max_depth = max([layer.get('bot_depth', 0) for layer in layers] + [wall_length, excavation_depth]) + 5
@@ -590,12 +591,12 @@ def draw_excavation_profile(layers, wall_length, excavation_depth, water_levels,
     # Set y-axis ticks
     y_ticks = []
     y_labels = []
-    for y in range(0, int(max_depth) + 1, 2):
+    for y in range(0, int(max_depth) + 1, 10 if len_unit == 'ft' else 2):
         y_ticks.append(-y)
         y_labels.append(f'-{y}' if y > 0 else '0')
     ax.set_yticks(y_ticks)
     ax.set_yticklabels(y_labels)
-    ax.set_ylabel('Depth (m)', fontsize=12)
+    ax.set_ylabel(f'Depth ({len_unit})', fontsize=12)
     ax.invert_yaxis()
     
     # Draw soil layers (refer to web logic)
@@ -668,6 +669,9 @@ def draw_excavation_profile(layers, wall_length, excavation_depth, water_levels,
                                        linewidth=1, edgecolor='#888', facecolor=rgba_color)
                 ax.add_patch(rect)
         
+        label = str(layer.get('code') or '')
+        if label and bot_depth - prev_depth > 0.02 * max_depth:
+            ax.text(9.8, -(prev_depth + bot_depth) / 2, label, fontsize=11, ha='right', va='center')
         prev_depth = bot_depth
     
     # Draw excavation area (top left, from ground to excavation depth)
@@ -689,13 +693,19 @@ def draw_excavation_profile(layers, wall_length, excavation_depth, water_levels,
         water_level = water_levels[0] if isinstance(water_levels, list) else water_levels
         if water_level > 0:
             ax.plot([0, 10], [-water_level, -water_level], 'b--', linewidth=2, label='Water Level')
+            ax.text(5.3, -water_level, f'water {water_level:.2f} {len_unit}', fontsize=10, va='bottom',
+                    bbox=dict(boxstyle='round,pad=0.15', facecolor='white', edgecolor='none', alpha=0.8))
+    if excavation_depth > 0:
+        ax.text(0.15, -excavation_depth, f'excavation {excavation_depth:.2f} {len_unit}', fontsize=10, va='bottom')
+    ax.text(5.3, -wall_length, f'wall {wall_length:.2f} {len_unit}', fontsize=10, va='top',
+            bbox=dict(boxstyle='round,pad=0.15', facecolor='white', edgecolor='none', alpha=0.8))
+    ax.set_xticks([])
     
     ax.set_title(f'Excavation Profile - {stage_name}', fontsize=14, fontweight='bold')
     ax.grid(False)
     
     img_buffer = io.BytesIO()
-    plt.savefig(img_buffer, format='png', dpi=100, bbox_inches='tight')
-    plt.close(fig)
+    fig.savefig(img_buffer, format='png', dpi=100, bbox_inches='tight')
     img_buffer.seek(0)
     
     return img_buffer
@@ -704,6 +714,55 @@ def draw_excavation_profile(layers, wall_length, excavation_depth, water_levels,
 def _rich_sub(txt):
     """Return TextBlock with subscript formatting."""
     return TextBlock(InlineFont(vertAlign='subscript'), txt)
+
+
+def excavation_profiles(layers, stages, metadata, uplift_results=None, sand_boil_results=None):
+    """One section figure per excavation stage: [(stage name, PNG bytes)], used by the page and by Excel."""
+    unit_system = (metadata or {}).get('unit_system', 'metric')
+    _gwt = float((metadata or {}).get('gwt_gl', 2.0))
+    _raw_stages = list(stages or [])
+    if not _raw_stages and (uplift_results or sand_boil_results):
+        # Infer stages from uplift/sand boil results when request has no stages
+        seen = set()
+        for iface in (uplift_results or []):
+            for st in iface.get('stages', []):
+                de = st.get('De')
+                if de is not None and de != '-' and (st.get('Stage'), de) not in seen:
+                    try:
+                        d = float(de)
+                        dw = st.get('Dw')
+                        wl = float(dw) if dw not in (None, '-') and str(dw).strip() else _gwt
+                        seen.add((st.get('Stage'), de))
+                        _raw_stages.append({'name': st.get('Stage', 'Stage'), 'depth': d, 'water_levels': [wl]})
+                    except (TypeError, ValueError):
+                        pass
+        if not _raw_stages:
+            for st in (sand_boil_results or []):
+                de = st.get('De')
+                if de is not None and de != '-' and (st.get('Stage'), de) not in seen:
+                    try:
+                        d = float(de)
+                        seen.add((st.get('Stage'), de))
+                        _raw_stages.append({'name': st.get('Stage', 'Stage'), 'depth': d, 'water_levels': [_gwt]})
+                    except (TypeError, ValueError):
+                        pass
+    _raw_layers = layers or []
+    _wall = float((metadata or {}).get('wall_length', 21.0))
+    _if = float((metadata or {}).get('interface_depth', 4.0))
+    # Drawn in the user's own length unit
+    _len_unit = 'ft' if unit_system == 'imperial' else 'm'
+    _layers = [{'bot_depth': float(L.get('bot_depth', L.get('depth', 0))), 'type': L.get('type', 'D'), 'code': L.get('code', '')} for L in _raw_layers]
+    _stages = []
+    for s in _raw_stages:
+        wl = s.get('water_levels')
+        wl = wl[0] if isinstance(wl, list) and wl else s.get('water_level', _gwt)
+        _stages.append((s.get('name', 'Stage'), float(s.get('depth', 0)), float(wl)))
+
+    if not _layers or not _stages:
+        return []
+    deepest = max([_wall] + [L['bot_depth'] for L in _layers] + [d for _, d, _ in _stages]) + (15 if _len_unit == 'ft' else 5)
+    return [(name, draw_excavation_profile(_layers, _wall, depth, [wl], _if, name, max_depth=deepest, len_unit=_len_unit).getvalue())
+            for name, depth, wl in _stages]
 
 
 def generate_excavation_excel(project_info, uplift_results, sand_boil_results, layers, metadata=None, stages=None):
@@ -719,69 +778,19 @@ def generate_excavation_excel(project_info, uplift_results, sand_boil_results, l
     press_unit = 'psf' if unit_system == 'imperial' else 'kPa'
     sheet_index = 0
 
-    # Excavation Profile (metric for plotting) - per-stage excavation
-    _gwt_m = float((metadata or {}).get('gwt_gl', 2.0))
-    _raw_stages = list(stages or [])
-    if not _raw_stages and (uplift_results or sand_boil_results):
-        # Infer stages from uplift/sand boil results when request has no stages
-        seen = set()
-        for iface in (uplift_results or []):
-            for st in iface.get('stages', []):
-                de = st.get('De')
-                if de is not None and de != '-' and (st.get('Stage'), de) not in seen:
-                    try:
-                        d = float(de)
-                        dw = st.get('Dw')
-                        wl = float(dw) if dw not in (None, '-') and str(dw).strip() else _gwt_m
-                        seen.add((st.get('Stage'), de))
-                        _raw_stages.append({'name': st.get('Stage', 'Stage'), 'depth': d, 'water_levels': [wl]})
-                    except (TypeError, ValueError):
-                        pass
-        if not _raw_stages:
-            for st in (sand_boil_results or []):
-                de = st.get('De')
-                if de is not None and de != '-' and (st.get('Stage'), de) not in seen:
-                    try:
-                        d = float(de)
-                        seen.add((st.get('Stage'), de))
-                        _raw_stages.append({'name': st.get('Stage', 'Stage'), 'depth': d, 'water_levels': [_gwt_m]})
-                    except (TypeError, ValueError):
-                        pass
-    _raw_layers = layers or []
-    _wall_m = float((metadata or {}).get('wall_length', 21.0))
-    _if_m = float((metadata or {}).get('interface_depth', 4.0))
-    if unit_system == 'imperial':
-        _layers_m = [{'bot_depth': float(L.get('bot_depth', L.get('depth', 0))) * FT_TO_M, 'gamma': float(L.get('gamma', L.get('unit_weight', 0))) * PCF_TO_TF_M3, 'type': L.get('type', 'D'), 'code': L.get('code', '')} for L in _raw_layers]
-        _stages_m = [{'name': s.get('name', 'Stage'), 'depth': float(s.get('depth', 0)) * FT_TO_M, 'water_levels': [float(w) * FT_TO_M for w in (s.get('water_levels') if isinstance(s.get('water_levels'), list) and s.get('water_levels') else [float(s.get('water_level', _gwt_m))])]} for s in _raw_stages]
-        _wall_m *= FT_TO_M
-        _gwt_m *= FT_TO_M
-        _if_m *= FT_TO_M
-    else:
-        _layers_m = [{'bot_depth': float(L.get('bot_depth', L.get('depth', 0))), 'gamma': float(L.get('gamma', L.get('unit_weight', 0))), 'type': L.get('type', 'D'), 'code': L.get('code', '')} for L in _raw_layers]
-        _stages_m = [{'name': s.get('name', 'Stage'), 'depth': float(s.get('depth', 0)), 'water_levels': [float(w) for w in (s.get('water_levels') if isinstance(s.get('water_levels'), list) and s.get('water_levels') else [float(s.get('water_level', _gwt_m))])]} for s in _raw_stages]
+    profiles = excavation_profiles(layers, stages, metadata, uplift_results, sand_boil_results)
 
     # Excavation Profile (standalone sheet, first; 2-column layout per DarahSan)
-    if _layers_m and _stages_m:
+    if profiles:
         ws_profile = wb.create_sheet("Excavation Profile", sheet_index)
         sheet_index += 1
         ws_profile.sheet_view.showGridLines = False
         ws_profile.append(["Excavation Profile - Per-stage excavation profiles"])
         ws_profile.append([])
         start_row = 3
-        max_layer_depth = max([L.get('bot_depth', 0) for L in _layers_m]) if _layers_m else 0
-        max_excavation_depth = max([float(s.get('depth', 0)) for s in _stages_m]) if _stages_m else 0
-        global_max_depth = max(max_layer_depth, _wall_m, max_excavation_depth) + 5
-        for i, st in enumerate(_stages_m):
+        for i, (_stage_name, png) in enumerate(profiles):
             try:
-                dep = float(st.get('depth', 0))
-                wls = st.get('water_levels', [_gwt_m])
-                wl = float(wls[0]) if wls else _gwt_m
-                stage_name = st.get('name', 'Stage')
-                buf = draw_excavation_profile(_layers_m, _wall_m, dep, [wl], _if_m, stage_name, max_depth=global_max_depth)
-                if not buf or len(buf.getvalue()) == 0:
-                    continue
-                buf.seek(0)
-                img = Image(io.BytesIO(buf.getvalue()))
+                img = Image(io.BytesIO(png))
                 img.width = 300
                 img.height = 375
                 row_offset = i // 2

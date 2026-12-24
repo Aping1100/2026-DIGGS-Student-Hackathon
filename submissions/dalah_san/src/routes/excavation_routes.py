@@ -4,7 +4,8 @@ Excavation API routes - uplift and sand boil analysis.
 import io
 from flask import Blueprint, request, jsonify, send_file
 
-from excavation import run_excavation_analysis, generate_excavation_excel
+from excavation import excavation_profiles, generate_excavation_excel, run_excavation_analysis
+from geo_common import png_data_uri
 
 
 excavation_bp = Blueprint('excavation', __name__, url_prefix='/api/excavation')
@@ -19,7 +20,14 @@ def calculate_excavation():
     try:
         data = request.json
         result = run_excavation_analysis(data)
-        return jsonify({"status": "success", **result})
+        try:
+            meta = {'unit_system': data.get('unit_system', 'metric'), **result['metadata']}
+            profiles = excavation_profiles(data.get('layers'), data.get('stages'), meta, result['uplift_results'], result['sand_boil_results'])
+        except Exception as e:  # a figure problem must not hide the results
+            print(f"Excavation figure error: {e!r}")
+            profiles = []
+        figures = [{"title": f"Section: {name}", "note": "", "image": png_data_uri(png)} for name, png in profiles]
+        return jsonify({"status": "success", "figures": figures, **result})
     except ValueError as e:
         return jsonify({"status": "error", "message": str(e)}), 400
     except Exception as e:

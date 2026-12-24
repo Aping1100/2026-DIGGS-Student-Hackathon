@@ -583,21 +583,6 @@ body > * {
     transform: translateX(3px) scale(0.98);
 }
 
-.user-info {
-    padding: 20px;
-    border-top: 2px solid rgba(92, 74, 60, 0.6);
-    font-size: 16px;
-    background: rgba(61, 43, 31, 0.6);
-    font-weight: 600;
-    color: var(--text-body);
-    position: relative;
-    z-index: 10;
-    text-align: center;
-}
-.user-info .sidebar-sponsor-link {
-    margin-top: 0;
-}
-
 /* Sidebar logos (no label, no background) */
 .sidebar-sponsor {
     padding: 16px 20px;
@@ -618,22 +603,6 @@ body > * {
 .sidebar-sponsor-logo {
     display: block;
     flex-shrink: 0;
-}
-.sidebar-sponsor-link {
-    display: block;
-    font-size: 15px;
-    font-weight: 600;
-    letter-spacing: 0.5px;
-    color: var(--text-heading);
-    text-decoration: none;
-    margin-top: 10px;
-    padding: 6px 0;
-    transition: color 0.25s ease, opacity 0.25s ease;
-    font-family: 'Cinzel', 'Montserrat', serif;
-}
-.sidebar-sponsor-link:hover {
-    color: var(--accent-blue-violet);
-    opacity: 0.95;
 }
 .sidebar-sponsor-logo img {
     display: block;
@@ -1852,14 +1821,12 @@ input[type="radio"]:checked {
 /* White-body modals: ensure readable dark text on white background */
 #analysisSummaryModal .panel-body,
 #excavationAnalysisModal .panel-body,
-#supportedTagAnalysisModal .panel-body,
 #sf-analysis-summary-modal .panel-body {
     color: #111 !important;
 }
 
 #analysisSummaryModal .panel-body a,
 #excavationAnalysisModal .panel-body a,
-#supportedTagAnalysisModal .panel-body a,
 #sf-analysis-summary-modal .panel-body a {
     color: #0b57d0;
 }
