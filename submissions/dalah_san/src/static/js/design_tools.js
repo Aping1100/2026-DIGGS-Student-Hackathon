@@ -384,9 +384,12 @@
         const shape = value('shape'), y0 = lateral && !head ? Math.max(Y(-eh), 54) : Y(head);
         if (shape === 'pipe' || shape === 'h') out.push(`<path class="dt-surface" d="M${mid - half} ${y0}V${tip}M${mid + half} ${y0}V${tip}${shape === 'pipe' ? '' : `M${mid} ${y0}V${tip}`}"/>`);
         else out.push(`<rect class="dt-concrete" x="${mid - half}" y="${y0}" width="${2 * half}" height="${(tip - y0).toFixed(1)}"/>`);
-        out.push(`<g class="dt-dim" data-dim="load"><path d="M${mid} ${y0 - 42}V${y0 - 6}m-5 -8l5 8l5 -8"/>${label(mid + 10, y0 - 28, text('load', 'P'), 'start')}</g>`);
-        if (zero('uplift')) out.push(`<g class="dt-dim" data-dim="uplift"><path d="M${mid - 14} ${y0 - 6}V${y0 - 42}m-5 8l5 -8l5 8"/>${label(mid - 24, y0 - 28, text('uplift', 'U'), 'end')}</g>`);
-        if (lateral) out.push(`<g class="dt-dim" data-dim="lateral"><path d="M${mid - half - 44} ${y0 + 6}H${mid - half - 4}m-8 -5l8 5l-8 5"/>${label(mid - half - 50, y0 + 1, text('lateral', 'V'), 'end')}</g>`);
+        const ya = Math.min(y0, top); // the load labels stay above the ground
+        out.push(`<g class="dt-dim" data-dim="load"><path d="M${mid} ${ya - 42}V${ya - 6}m-5 -8l5 8l5 -8"/>${label(mid + 10, ya - 30, text('load', 'P'), 'start')}</g>`);
+        if (zero('uplift')) out.push(`<g class="dt-dim" data-dim="uplift"><path d="M${mid - 14} ${ya - 6}V${ya - 42}m-5 8l5 -8l5 8"/>${label(mid - 24, ya - 30, text('uplift', 'U'), 'end')}</g>`);
+        if (lateral) out.push(`<g class="dt-dim" data-dim="lateral"><path d="M${mid - half - 44} ${y0 + 6}H${mid - half - 4}m-8 -5l8 5l-8 5"/>${label(mid - half - 46, ya - 9, text('lateral', 'V'), 'end')}</g>`);
+        if (lateral && zero('head_moment') && value('head_fixity') !== 'fixed') out.push(`<g class="dt-dim" data-dim="head_moment"><path d="M${mid + half + 8} ${ya - 24}a16 16 0 0 1 4 20m1 -9l-1 9l9 0"/>${label(mid + half + 32, ya - 9, text('head_moment', 'M'), 'start')}</g>`);
+        if (zero('fill_stress')) out.push(`<g class="dt-dim" data-dim="fill_stress">${[16, 30, 44, 58].map((x) => `<path d="M${x} ${top - 22}V${top - 3}m-4 -7l4 7l4 -7"/>`).join('')}${label(10, top - 30, text('fill_stress', 'q'), 'start')}</g>`);
         const xl = mid - half - 26;
         out.push(dim('length', `M${xl} ${Y(head)}V${tip}`, `${tick(xl, Y(head))}${tick(xl, tip)}${label(xl - 8, (Y(head) + tip) / 2 + 26, text('length', 'L'), 'end')}`));
         if (head > 0) out.push(dim('head_depth', `M${xl} ${top}V${Y(head)}`, `${tick(xl, top)}${label(xl - 8, (top + Y(head)) / 2 + 5, text('head_depth', 'Head'), 'end')}`));
@@ -406,6 +409,10 @@
         if (n1 * n2 > 1) out.push(`<rect class="dt-guide" fill="none" x="${PX(0) - edge}" y="${PY(0) - edge}" width="${PX(n1 - 1) - PX(0) + 2 * edge}" height="${PY(n2 - 1) - PY(0) + 2 * edge}"/>`);
         for (let i = 0; i < n1; i++) for (let j = 0; j < n2; j++) {
             out.push(shape === 'square' || shape === 'h' ? `<rect class="dt-concrete" x="${PX(i) - r}" y="${PY(j) - r}" width="${2 * r}" height="${2 * r}"/>` : `<circle class="dt-concrete" cx="${PX(i)}" cy="${PY(j)}" r="${r}"/>`);
+        }
+        if (lateral && n1 * n2 > 1) {
+            const across = value('lateral_direction') === 'y', y = PY(0) - edge - 8, x = PX(0) - edge - 8;
+            out.push(`<g class="dt-dim" data-dim="lateral_direction">${across ? `<path d="M${cx} ${y - 30}V${y}m-5 -8l5 8l5 -8"/>${label(cx + 10, y - 14, 'V', 'start')}` : `<path d="M${cx - 24} ${y}H${cx + 24}m-8 -5l8 5l-8 5"/>${label(cx, y - 8, 'V')}`}</g>`);
         }
         const low = PY(n2 - 1) + edge + 14;
         if (n1 > 1) out.push(dim('spacing', `M${PX(0)} ${low}H${PX(1)}`, `${tick(PX(0), low)}${tick(PX(1), low)}`));
@@ -730,7 +737,7 @@
             },
         },
         'pile-foundation': {
-            page: 'pile-foundation-page', title: 'Pile Foundation', note: 'Single pile and group: compression, uplift, settlement, downdrag and lateral load.', diagram: pileDiagram,
+            page: 'pile-foundation-page', title: 'Pile Foundation', note: 'Single pile and group: compression, uplift, settlement, downdrag, and lateral load with p-y curves.', diagram: pileDiagram,
             sections: [
                 ['Pile', [
                     ['shape', 'Section', null, 'circular', [['circular', 'Circular, solid'], ['square', 'Square, solid'], ['pipe', 'Steel pipe'], ['h', 'Steel H']]],
@@ -746,18 +753,29 @@
                     ['clay_method', 'Clay shaft method', null, 'alpha', [['alpha', 'α method (Su)'], ['beta', "β method (φ', OCR)"], ['lambda', 'λ method']]],
                     ['delta_ratio', "Sand δ/φ'", 'none', 0.7], ['k_sand', 'Sand K (blank = by installation)', 'none', ''], ['water_depth', 'Water table depth (blank = none)', 'length', 3],
                     ['critical_depth', 'Constant sand friction below 15 D', null, 'true', [['true', 'Yes'], ['false', 'No']]]]],
-                ['Settlement (optional)', [['soil_modulus', 'Soil modulus Es (blank = skip)', 'steel', 30], ['poisson', "Soil Poisson's ratio", 'none', 0.35], ['xi', 'Shaft load shape factor ξ', 'none', 0.6]]],
+                ['Settlement of the group', [
+                    ['sustained', 'Long-term load per pile (blank = compression load)', 'force', 600], ['settlement_limit', 'Allowed settlement', 'settlement', 25],
+                    ['fill_stress', 'New fill or surcharge on the ground', 'stress', 0], ['base', 'Below the last layer', null, 'soil', [['soil', 'Last layer continues'], ['firm', 'Firm base (rock)']]], ['footing_depth', 'Equivalent footing depth (blank = UFC rules)', 'length', '']]],
+                ['Elastic settlement (optional)', [['soil_modulus', 'Soil modulus Es (blank = skip)', 'steel', 30], ['poisson', "Soil Poisson's ratio", 'none', 0.35], ['xi', 'Shaft load shape factor ξ', 'none', 0.6]]],
                 ['Lateral load (optional)', [
-                    ['lateral', 'Lateral load (0 = skip)', 'force', 0], ['lateral_height', 'Load height above ground', 'length', 0], ['head_fixity', 'Pile head', null, 'free', [['free', 'Free'], ['fixed', 'Fixed in cap']]],
-                    ['yield_moment', 'Pile yield moment My', 'moment', ''], ['lateral_modulus', 'Soil modulus: nh (sand) or K (clay)', 'nh', ''], ['fs_lateral', 'Required lateral FS (IBC: 2 or more)', 'none', 2.5]]],
+                    ['lateral', 'Lateral load per pile (0 = skip)', 'force', 60], ['lateral_height', 'Load height above pile head', 'length', 0], ['head_moment', 'Moment at pile head', 'moment', 0],
+                    ['head_fixity', 'Pile head', null, 'free', [['free', 'Free'], ['fixed', 'Fixed in cap']]],
+                    ['lateral_direction', 'Load direction in the plan', null, 'x', [['x', '→ along a row'], ['y', '↓ across the rows']]],
+                    ['yield_moment', 'Pile yield moment My', 'moment', 700], ['ei_factor', 'Share of pile EI (cracked concrete 0.4 to 0.5)', 'none', 1], ['fs_lateral', 'Required lateral FS (IBC: 2 or more)', 'none', 2.5]]],
+                ['p-y curves', [
+                    ['py_sand', 'Sand', null, 'api', [['api', 'API'], ['reese', 'Reese']]], ['py_clay', 'Clay', null, 'auto', [['auto', 'By Su'], ['soft', 'Soft clay (Matlock)'], ['stiff', 'Stiff clay (Reese, Welch)']]],
+                    ['py_loading', 'Loading', null, 'static', [['static', 'Static'], ['cyclic', 'Cyclic (waves, wind)']]], ['py_cycles', 'Number of cycles', 'none', 100, null, { py_loading: ['cyclic'] }],
+                    ['group_factor', 'Group p-multipliers', null, 'aashto', [['aashto', 'AASHTO'], ['mokwa', 'Mokwa']]], ['lateral_modulus', 'Linear soil modulus to compare: nh or K', 'nh', '']]],
                 ['Downdrag (optional)', [
                     ['downdrag', 'Settling soil drags the pile down', null, 'false', [['false', 'No'], ['true', 'Yes']]], ['dd_top', 'Top of settling soil', 'length', 0, null, { downdrag: ['true'] }],
                     ['dd_bottom', 'Bottom of settling soil', 'length', 8, null, { downdrag: ['true'] }], ['dd_beta', "Drag factor β (drag = β·σ'v)", 'none', 0.25, null, { downdrag: ['true'] }],
                     ['dd_support', 'Pile support', null, 'end', [['end', 'End bearing'], ['friction', 'Friction (floating)']], { downdrag: ['true'] }]]],
             ],
             layers: {
-                columns: [['code', 'Layer', null, 'text'], ['type', 'Drainage', null, 'type'], ['bottom', 'Bottom depth', 'length'], ['gamma', 'γ', 'gamma'], ['phi', "φ'", 'angle'], ['su', 'Su', 'stress'], ['ocr', 'OCR', 'none']],
-                rows: [['CL', 'U', 8, 18, 28, 35, 1.5], ['SM', 'D', 15, 19, 32, '', ''], ['CL', 'U', 20, 18.5, 30, 80, 2], ['GP', 'D', 35, 20, 36, '', '']],
+                columns: [['code', 'Layer', null, 'text'], ['type', 'Drainage', null, 'type'], ['bottom', 'Bottom depth', 'length'], ['gamma', 'γ', 'gamma'], ['phi', "φ'", 'angle'], ['su', 'Su', 'stress', 'U'], ['ocr', 'OCR', 'none', 'U'], ['n60', 'N60', 'none', 'D'], ['eps50', 'ε50', 'none', 'U'],
+                    ['Cc', 'Cc', 'none', 'U'], ['Cr', 'Cr', 'none', 'U'], ['e0', 'e0', 'none', 'U']],
+                rows: [['CL', 'U', 8, 18, 28, 35, 1.5, '', '', 0.3, 0.04, 0.9], ['SP', 'D', 15, 19, 32, '', '', 22], ['CL', 'U', 20, 18.5, 30, 80, 2, '', '', 0.25, 0.03, 0.75], ['GP', 'D', 35, 20, 36, '', '', 40]],
+                hint: "D (sand): φ' and N60. U (clay): Su; OCR, Cc, Cr and e0 give the settlement of the group. ε50 may stay blank (taken from Su). The β method also needs φ' of clay.",
             },
         },
     };

@@ -20,8 +20,11 @@
 
     function fillPile(layers) {
         const u = factors(unitsOf('dt-pile-foundation-units'));
-        window.designTools.setLayers('pile-foundation', layers.map((r) => [r.code, r.type, tidy(r.bottom * u.len), tidy(r.gamma * u.gamma, 2), r.phi ?? '', tidy(r.su == null ? '' : r.su * u.stress), r.type === 'U' ? 1 : '']));
-        return ['OCR of clay is entered as 1 (normally consolidated). It is only used by the β method, which also needs φ\' of the clay.'];
+        window.designTools.setLayers('pile-foundation', layers.map((r) => [r.code, r.type, tidy(r.bottom * u.len), tidy(r.gamma * u.gamma, 2), r.phi ?? '', tidy(r.su == null ? '' : r.su * u.stress), r.type === 'U' ? 1 : '', r.type === 'D' ? r.n ?? '' : '', '', '', '', '']));
+        const notes = ['OCR of clay is entered as 1 (normally consolidated). Change it if you have consolidation tests.'];
+        if (layers.some((r) => r.type === 'D' && r.n != null)) notes.push('N from the file was entered as N60. Correct it for the hammer energy if you know it.');
+        if (layers.some((r) => r.type === 'U')) notes.push('Clay layers need Cc, Cr and e0 from consolidation tests for the settlement of the group. The β method also needs φ\' of the clay.');
+        return notes;
     }
 
     function fillSupport(layers) {
