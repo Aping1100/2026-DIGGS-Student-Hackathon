@@ -4,6 +4,7 @@ import numpy as np
 import pandas as pd
 from flask import Blueprint, request, jsonify, send_file
 
+from geo_common import InputError, seismic_inputs
 from liquefaction import (
     IdrissBoulanger2014,
     NCEER2001,
@@ -63,8 +64,7 @@ def calculate():
 
         # 1. Global parameters
         test_type = (data.get('test_type') or 'SPT').upper()
-        pga = float(data.get('pga', 0.4))
-        mw = float(data.get('mw', 7.5))
+        pga, mw = seismic_inputs(data)
         # Groundwater levels:
         # - gwt_drill: drilling/measurement condition (used for CPT normalization)
         # - gwt_design: design/earthquake condition (used for CSR / effective stress during shaking)
@@ -592,6 +592,8 @@ def calculate():
             "results": all_results
         }))
 
+    except InputError as e:
+        return jsonify({"status": "error", "message": str(e)}), 400
     except Exception as e:
         print(f"Calculation Error: {e}")
         return jsonify({"status": "error", "message": f"Calculation failed: {str(e)}"}), 500
@@ -607,8 +609,7 @@ def generate_plot():
     try:
         data = request.json
         test_type = str(data.get('test_type', 'SPT')).upper()
-        pga = float(data.get('pga', 0.4))
-        mw = float(data.get('mw', 7.5))
+        pga, mw = seismic_inputs(data)
         gwt_drill = float(data.get('gwt_drill', data.get('gwt', 1.5)))
         gwt_design = float(data.get('gwt_design', data.get('gwt', 1.5)))
         ce = float(data.get('ce', 0.60))
@@ -714,6 +715,8 @@ def generate_plot():
         img_bytes = plot_liquefaction_analysis(df, project_name=project_name, method=method_display, unit_system=unit_system)
         img_base64 = base64.b64encode(img_bytes.read()).decode('utf-8')
         return jsonify({"status": "success", "image": f"data:image/png;base64,{img_base64}"})
+    except InputError as e:
+        return jsonify({"status": "error", "message": str(e)}), 400
     except Exception as e:
         print(f"Plot generation error: {e}")
         return jsonify({"status": "error", "message": f"Plot generation failed: {str(e)}"}), 500

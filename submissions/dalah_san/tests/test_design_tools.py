@@ -1005,6 +1005,31 @@ class LiquefactionExcel(Base):
         for key, value in (("Depth", 30), ("depth", 30), ("gamma", 120), ("sigma_v", (10 * 115 + 20 * 120) / 2000)):
             self.near(last[key], value, .1)
 
+    def test_pga_and_magnitude_have_no_default(self):
+        from app import app
+        http = app.test_client()
+        data = dict(test_type="SPT", pga=.35, mw=7, unit_system="imperial", methods=["IB2014"], gwt_drill=5, gwt_design=5,
+                    layers=[dict(depth=10, spt_n=8, fc=10, gamma=115)])
+        for key, values in dict(pga=(None, "", 0, -.2, 45, "NaN"), mw=(None, "", 0, 3, 12, "NaN")).items():
+            for value in values:
+                for url in ("/calculate", "/api/export-excel"):
+                    with self.subTest(key=key, value=value, url=url):
+                        r = http.post(url, json=dict(data, **{key: value}))
+                        self.assertEqual(r.status_code, 400)
+                        self.assertIn("PGA" if key == "pga" else "Mw", r.get_json()["message"])
+        self.assertEqual(gc.seismic_inputs(dict(pga="0.45", mw=7.5)), [.45, 7.5])
+
+    def test_more_shaking_lowers_the_factor_of_safety(self):
+        from app import app
+        fs = []
+        for pga in (.2, .4):
+            r = app.test_client().post("/calculate", json=dict(
+                test_type="SPT", pga=pga, mw=7.5, unit_system="metric", methods=["IB2014", "NCEER2001"], gwt_drill=1, gwt_design=1,
+                boreholes=[dict(name="B", gwt_drill=1, gwt_design=1, layers=[dict(depth=6, spt_n=10, fc=10, gamma=18)])])).get_json()
+            fs.append([x[0]["FS"] for x in r["results"]["boreholes"][0]["results_by_method"].values()])
+        for low, high in zip(*fs):
+            self.near(low / high, 2, 3)  # CSR is proportional to PGA; FS is given with two decimals
+
     def test_us_units_give_the_same_factor_of_safety(self):
         from app import app
         http = app.test_client()

@@ -6,6 +6,7 @@ import numpy as np
 import pandas as pd
 from flask import jsonify, send_file
 
+from geo_common import InputError, seismic_inputs
 from liquefaction import (
     IdrissBoulanger2014,
     NCEER2001,
@@ -28,14 +29,18 @@ def run_export_excel(data):
         return jsonify({"status": "error", "message": "Request body is required (JSON)"}), 400
     try:
         # 1. 
-        pga = float(data.get('pga', 0.4))
-        mw = float(data.get('mw', 7.5))
+        pga, mw = seismic_inputs(data)
         gwt_drill = float(data.get('gwt_drill', data.get('gwt', 1.5)))
         gwt_design = float(data.get('gwt_design', data.get('gwt', 1.5)))
         ce = float(data.get('ce', 0.60))  # Energy Ratio (default 0.60 = 60%)
         layers = data.get('layers', [])
         unit_system = data.get('unit_system', 'imperial')  # 
         test_type = str(data.get('test_type', 'SPT')).upper()
+        usgs = data.get('usgs_seismic') or {}
+        seismic_source = 'manual input'
+        if usgs:
+            seismic_source = (f"USGS, lat {data.get('latitude')}, lon {data.get('longitude')}, "
+                              f"Vs30 {usgs.get('deaggVs30')} m/s, Site Class {usgs.get('siteClass')}")
         boreholes = data.get('boreholes') if isinstance(data, dict) else None
         
         # （）
@@ -315,7 +320,7 @@ def run_export_excel(data):
                             next_row += 1
                             ws_m.write(next_row, 0, f'Tag: {tag}', title_fmt)
                             next_row += 1
-                            ws_m.write(next_row, 0, f'PGA={pga} g, Mw={mw}, GWL(drill)={bh_gwt_drill} {length_unit}, GWL(design)={bh_gwt_design} {length_unit}, a_n={an}', subhead_fmt)
+                            ws_m.write(next_row, 0, f'PGA={pga} g, Mw={mw} ({seismic_source}), GWL(drill)={bh_gwt_drill} {length_unit}, GWL(design)={bh_gwt_design} {length_unit}, a_n={an}', subhead_fmt)
                             next_row += 1
                             dfo_exp_b = dfo_b.copy()
                             if str(unit_system).lower() == 'imperial':
@@ -478,7 +483,7 @@ def run_export_excel(data):
                         ws = wb.add_worksheet(sheet_name)
                         writer.sheets[sheet_name] = ws
                         ws.write(0, 0, f'Liquefaction Results — {method_sheet_names.get(method, method)}', title_fmt)
-                        ws.write(1, 0, f'PGA={pga} g, Mw={mw}, Unit System={unit_system}', wb.add_format({'italic': True}))
+                        ws.write(1, 0, f'PGA={pga} g, Mw={mw} ({seismic_source}), Unit System={unit_system}', wb.add_format({'italic': True}))
                         start_row = 3
                         for tag, df_out in results_by_method[method]:
                             ws.write(start_row, 0, f'Tag: {tag}', wb.add_format({'bold': True}))
@@ -1012,8 +1017,10 @@ def run_export_excel(data):
             download_name='Liquefaction_Analysis_Report.xlsx'
         )
         
+    except InputError as e:
+        return jsonify({"status": "error", "message": str(e)}), 400
     except Exception as e:
         import traceback
         traceback.print_exc()
         print(f"Excel export error: {e}")
-        return jsonify({"status": "error", "message": f"Excel : {str(e)}"}), 500
+        return jsonify({"status": "error", "message": f"Excel export failed: {str(e)}"}), 500
