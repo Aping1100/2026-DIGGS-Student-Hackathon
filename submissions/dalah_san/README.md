@@ -22,7 +22,8 @@ Current completed modules used for submission:
 - Retaining wall (overturning, sliding, bearing, optional water and earthquake)
 - MSE wall with steel strips, steel grids or geosynthetics (AASHTO LRFD, FHWA-HIF-24-002): sliding, eccentricity, bearing, strength and pullout of every layer by up to four methods side by side, overall stability, earthquake
 - Soil nail wall (FHWA GEC-7): overall stability by five methods, every construction stage, nail bar and pullout, facing, basal heave, movement, earthquake
-- Slope and overall stability of slopes, walls and anchored cuts (Ordinary, Bishop, Janbu, Spencer and Morgenstern-Price, with a search for the critical slip surface, water, surcharge, tension crack and earthquake)
+- Slope stability of slopes, cuts and embankments (Ordinary, Bishop, Janbu, Spencer and Morgenstern-Price, with a search for the critical slip surface, water, surcharge, tension crack and earthquake)
+- Overall stability of concrete retaining walls, cantilever and supported excavation walls, and anchored walls: the same five methods, on the page of each wall and from the values already entered there
 - Knowledge Base page: the methods, formulas, limits and sources behind the design tools
 - Soil data by hand or from a DIGGS file on every soil tool (preset file or your own upload, up to 60 MB). Imported values stay editable. φ' and Su are estimates from SPT N and are marked as such
 - Earth pressure by several methods, side by side: Rankine, Coulomb, Caquot-Kerisel (log spiral) and at-rest; the IBC Table 1610.1 loads for retaining walls; Terzaghi-Peck, FHWA and Henkel diagrams for struts and anchors

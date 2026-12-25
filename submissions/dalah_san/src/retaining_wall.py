@@ -12,6 +12,8 @@ import math
 from typing import Any, Dict, List, Optional, Tuple
 
 import geo_common as gc
+import overall_stability as overall
+import slope_stability as ss
 from geo_common import GAMMA_W, InputError, Reader, Report
 
 
@@ -62,6 +64,8 @@ def _read(data: Dict[str, Any]) -> Dict[str, Any]:
         "delta": r.num("delta_ratio", "Wall friction δ/φ'", "coef", 2 / 3, lo=0, hi=1),
         "ocr": r.num("ocr", "Overconsolidation ratio OCR", "coef", 1.0, lo=1, hi=20),
         "soil": r.choice("soil_class", "Backfill soil class", ["", *IBC_SOIL], ""),
+        "firm": r.opt("firm_depth", "Firm ground below the base", "length", positive=True),
+        "overall": overall.read_use(r, "permanent"),
         "rock": r.choice("foundation", "Foundation type", ["soil", "rock"], "soil") == "rock",
     }
     if p["t_bot"] < p["t_top"]:
@@ -418,7 +422,7 @@ def _report(p, main, others) -> Report:
         rep.warnings.append("Passive resistance is counted. Use it only if the soil in front of the toe cannot be removed or eroded.")
     rep.notes += [
         "Results are per unit length of wall. Loads are unfactored (service).",
-        "Not checked here: overall stability (see the Slope Stability page), settlement, and reinforcement design.",
+        "Not checked here: settlement and reinforcement design.",
         "The soil on top of the toe is ignored (safe side).",
     ]
     if not p["water"]:
@@ -435,7 +439,34 @@ def _report(p, main, others) -> Report:
     rep.figure("Wall section, loads and base pressure", _draw(p, ka, lateral, st),
                "Orange: active side. Green: base pressure. Blue: water.")
     _compare(rep, p, others, lim)
+    _overall(rep, p)
     return rep
+
+
+def _overall(rep: Report, p) -> None:
+    """Slip surfaces below the base.  The front face of the stem is x = 0."""
+    if p["rock"]:
+        rep.check("Overall stability, FS", None, None, detail="Base on rock: joints in the rock decide, not a slip surface in soil")
+        return
+    whole, H = p["H"] + p["t_base"], p["H"] + p["t_base"] - p["D"]
+    if H <= 0.05 * whole:
+        rep.check("Overall stability, FS", None, None, detail="The soil in front is as high as the wall")
+        return
+    deep = min(p["firm"] or 1.5 * whole, 1.5 * whole)
+    clay = p["phi2"] == 0
+    wet = p["water"]
+    split = p["zw"] if wet and p["zw"] > 0 else 0.0
+    layers = [ss.Layer("Backfill", True, 0.0, split, p["g1"], p["phi1"], 0.0, 0.0)] if split else []
+    layers.append(ss.Layer("Backfill, wet" if wet else "Backfill", True, split, whole, p["gs1"] if wet else p["g1"], p["phi1"], 0.0, 0.0))
+    layers.append(ss.Layer("Foundation", not clay, whole, whole + deep, p["g2"], p["phi2"], 0.0 if clay else p["c2"], p["c2"] if clay else 0.0))
+    # behind the wall at the entered depth; in front at the base, as for the uplift
+    water = (p["zw"], max(p["zw"], whole)) if p["zw"] is not None else None
+    s = overall.wall_section(H, p["D"], layers, whole + deep, p["toe"], p["t_bot"] + p["heel"], p["alpha"], water, p["q"])
+    overall.add(rep, s, dict(D=p["D"], front=p["toe"], heel=p["t_bot"] + p["heel"]), p["overall"], p["kh"])
+    rep.notes.append(f"Overall stability: the foundation soil goes down to {gc.show_text(deep, 'length', p['units'])} below the base"
+                     + ("." if p["firm"] and p["firm"] <= deep + 1e-9 else ", 1.5 times the wall height. Enter the depth of firm ground if it is shallower. Weak layers farther down need the Slope Stability page."))
+    if p["zw"] is None:
+        rep.notes.append("Overall stability: no groundwater was entered. Enter its depth below the top of the wall, also when it is below the base.")
 
 
 def _draw(p, ka, lateral, st):

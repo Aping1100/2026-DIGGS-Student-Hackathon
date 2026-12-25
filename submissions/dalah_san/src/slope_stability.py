@@ -67,6 +67,7 @@ class Section:
     q: float = 0.0
     q_from: float = 0.0
     q_to: float = 0.0
+    strips: List[Tuple[float, float, float]] = field(default_factory=list)  # more loads: q, from, to
     kh: float = 0.0
     crack: float = 0.0
     crack_water: bool = False
@@ -96,6 +97,10 @@ class Section:
             power = [(v.c + sig * math.tan(math.radians(v.phi))) if v.drained else v.su for v in (up, ly)]
             if power[1] < 0.85 * power[0]:
                 self.weak.append((y0, y1))
+
+    @property
+    def loads(self) -> List[Tuple[float, float, float]]:
+        return ([(self.q, self.q_from, self.q_to)] if self.q else []) + self.strips
 
     def ground(self, x):
         return np.interp(x, self.gx, self.gy)
@@ -176,7 +181,7 @@ class Slices:
         self.xm, self.ym, self.yg = xm, ym, yg
         self.depth = yg - ym
         W = b * (s.weight(yg) - s.weight(ym))
-        q = s.q * np.maximum(0, np.minimum(x1, s.q_to) - np.maximum(x0, s.q_from)) if s.q else 0.0
+        q = sum(v * np.maximum(0, np.minimum(x1, to) - np.maximum(x0, at)) for v, at, to in s.loads)
         k = np.searchsorted(s.edges, ym)
         self.layer = k
         self.c, self.t = s.c[k], s.t[k]
@@ -648,10 +653,11 @@ def _layers(r: Reader) -> List[Layer]:
 def _section(r: Reader, rep: Report) -> Tuple[Section, Dict[str, Any]]:
     us = r.units
     f = lambda v, k="length": gc.show_text(v, k, us)
-    kind = r.choice("geometry", "Ground", ["slope", "wall", "points"], "slope")
+    if str(r.data.get("geometry")) == "wall":
+        raise InputError("Walls now have their own overall stability check: use the Retaining Wall and Deep Excavation pages. For any other shape choose 'Own section (points)'.")
+    kind = r.choice("geometry", "Ground", ["slope", "points"], "slope")
     layers = _layers(r)
     info: Dict[str, Any] = {}
-    under: List[Tuple[float, float]] = []
     if kind == "points":
         x, y = _list(r, "ground_x", "Ground x", "length"), _list(r, "ground_y", "Ground elevation", "length")
         if len(x) != len(y) or len(x) < 3:
@@ -681,34 +687,20 @@ def _section(r: Reader, rep: Report) -> Tuple[Section, Dict[str, Any]]:
         back = r.num("back_slope", "Ground slope behind the crest", "angle", 0, lo=0, hi=40)
         far = 4 * H + 2 * layers[-1].bot
         rep.input("Height H", H, "length")
-        if kind == "slope":
-            ratio = r.num("slope_ratio", "Slope, horizontal to 1 vertical", "factor", 2, lo=0.05, hi=20)
-            crest = ratio * H
-            gx, gy = np.array([-far, 0.0, crest, crest + far]), np.array([0.0, 0.0, H, H + far * math.tan(math.radians(back))])
-            rep.input("Slope", f"{ratio:g}H : 1V ({math.degrees(math.atan(1 / ratio)):.1f}°)", "text")
-            info["beta"] = math.atan(1 / ratio)
-        else:
-            D = r.num("wall_depth", "Depth of the wall bottom below the ground in front", "length", lo=0)
-            front, heel = r.num("base_front", "Base in front of the wall face", "length", 0, lo=0), r.num("base_back", "Base behind the wall face", "length", 0, lo=0)
-            crest = STEP
-            gx, gy = np.array([-far, 0.0, STEP, far]), np.array([0.0, 0.0, H, H + far * math.tan(math.radians(back))])
-            under = [(-front - 1e-4, -D), (heel + 2e-4, -D)]
-            info.update(D=D, front=front, heel=heel)
-            rep.input("Wall bottom below the ground in front", D, "length")
-            if front or heel:
-                rep.input("Wall base in front of / behind the face", f"{f(front)} / {f(heel)}", "text")
+        ratio = r.num("slope_ratio", "Slope, horizontal to 1 vertical", "factor", 2, lo=0.05, hi=20)
+        crest = ratio * H
+        gx, gy = np.array([-far, 0.0, crest, crest + far]), np.array([0.0, 0.0, H, H + far * math.tan(math.radians(back))])
+        rep.input("Slope", f"{ratio:g}H : 1V ({math.degrees(math.atan(1 / ratio)):.1f}°)", "text")
+        info["beta"] = math.atan(1 / ratio)
         if back:
             rep.input("Ground slope behind the crest", back, "angle")
     limit = r.num("limit_depth", "Depth limit of the slip surface", "length", layers[-1].bot, positive=True)
     if limit > layers[-1].bot + 1e-6:
         rep.warnings.append("The depth limit is below the last soil layer; that layer was extended downwards.")
-    need = H + (info.get("D") or 0.0)
-    if limit < need - 1e-6:
-        raise InputError(f"The soil layers and the depth limit must reach at least {f(need)} below the crest.")
-    if kind == "wall" and limit < need + 0.02 * H:
-        raise InputError("Enter soil layers below the wall bottom: the slip surface passes under the wall.")
+    if limit < H - 1e-6:
+        raise InputError(f"The soil layers and the depth limit must reach at least {f(H)} below the crest.")
 
-    s = Section(kind, gx, gy, H, crest, layers, H - limit, under)
+    s = Section(kind, gx, gy, H, crest, layers, H - limit)
     # -- water
     water = r.choice("water", "Water", ["none", "levels", "points", "ru"], "none")
     if water == "ru":
@@ -732,11 +724,8 @@ def _section(r: Reader, rep: Report) -> Tuple[Section, Dict[str, Any]]:
             up = np.nonzero(s.gy >= max(lo, s.gy[1]) + 1e-9)[0]
             j = int(up[0]) if len(up) else 1
             face = float(np.interp(max(lo, 0), s.gy[j - 1:j + 1], s.gx[j - 1:j + 1])) if lo > 0 else 0.0
-        if kind == "wall":
-            s.wx, s.wy, s.pool_to = np.array([-1e6, 0.0, STEP, 1e6]), np.array([lo, lo, H - dw, H - dw]), 0.0
-        else:
-            at = s.crest + r.num("water_distance", "Distance of that level behind the crest", "length", H, lo=0)
-            s.wx, s.wy, s.pool_to = np.array([-1e6, face, max(at, face + STEP), 1e6]), np.array([lo, lo, H - dw, H - dw]), face
+        at = s.crest + r.num("water_distance", "Distance of that level behind the crest", "length", H, lo=0)
+        s.wx, s.wy, s.pool_to = np.array([-1e6, face, max(at, face + STEP), 1e6]), np.array([lo, lo, H - dw, H - dw]), face
         rep.input("Water depth behind the crest / in front of the toe", f"{f(dw)} / {f(front)}", "text")
         info["pool"] = max(lo, 0.0)
     if s.wx is None and not s.ru:
@@ -904,7 +893,7 @@ def yield_kh(s: Section, case) -> float:
 def analyse(data: Dict[str, Any]) -> Report:
     r = Reader(data)
     us = r.units
-    rep = Report("slope-stability", "Slope and Overall Stability", us)
+    rep = Report("slope-stability", "Slope Stability", us)
     f = lambda v, k="length": gc.show_text(v, k, us)
     s, info = _section(r, rep)
     choice = r.choice("method", "Deciding method", ["auto", *METHODS], "auto")
@@ -926,7 +915,7 @@ def analyse(data: Dict[str, Any]) -> Report:
     case = _solve_case(s, r, info)
     F, by = _decide(case, choice)
     name = "Spencer, polyline surface" if by == "line" else METHODS[by][0]
-    what = "Overall stability" if s.kind == "wall" else "Slope stability"
+    what = "Slope stability"
     rep.check(f"{what}, FS", F, need, detail=f"{name}; lowest of the methods that count" if choice == "auto" else name)
     eq = None
     if kh:
@@ -951,8 +940,6 @@ def analyse(data: Dict[str, Any]) -> Report:
 
     rep.rule("Slope, long-term", "FS ≥ 1.5", "UFC 3-220-10 §7-8, Table 7-2 (USACE, dams)", False) if cond == "permanent" else rep.rule(
         "Temporary or end of construction", "FS ≥ 1.3", "UFC 3-220-10 Table 7-2; FHWA GEC-4 §5.8.3", False) if cond == "temporary" else rep.rule("Required FS", f"FS ≥ {need:g}", "Your own value", False)
-    if s.kind == "wall":
-        rep.rule("Overall stability of walls", "Check slip surfaces under the wall and behind the anchors; FS 1.3, or 1.5 where critical", "UFC 3-220-20 (2025) §4-5.1.5; FHWA GEC-4 §5.8.3", False)
     if kh:
         rep.rule("Earthquake", "kh = half of the peak ground acceleration, FS ≥ 1.1", "FHWA GEC-4 §5.10.3.1", False)
         rep.notes.append("Caltrans (December 2025) uses kh = 1/3 of the peak ground acceleration with FS 1.1, or 1/2 with FS 1.0, and a displacement analysis where 5 in of movement is not acceptable.")
@@ -966,8 +953,6 @@ def analyse(data: Dict[str, Any]) -> Report:
     ]
     rep.notes.append("A thin weak layer was found, so surfaces of straight parts were searched as well as circles." if s.weak and surface == "search"
                      else "Slip surfaces are circles, cut off at the depth limit. Surfaces of straight parts are searched only where a thin layer is clearly weaker than the one above.")
-    if s.kind == "wall":
-        rep.notes.append("This is overall stability only: the slip surface passes below the wall. Toe kick-out, basal heave, bending and supports of the wall are checked on the Deep Excavation and Retaining Wall pages. The wall itself is given the weight of the soil.")
     if s.anchors:
         rep.notes.append("Anchors: full design load where the slip surface crosses the free length, a proportional share in the bond length, none behind it. The load is not divided by FS.")
     rep.refs += ["slope-methods", "slope-search", "slope-water-earthquake", "slope-required-fs"] + (["ground-anchor"] if s.anchors else [])
@@ -1003,7 +988,16 @@ def _values(rep: Report, s: Section, info, case, crit: Slices, by: str) -> None:
             info["face"] = rows
 
 
-def _tables(rep: Report, s: Section, case, eq, crit: Slices) -> None:
+def finish(crit: Slices) -> bool:
+    """Forces between the slices of the critical surface (Spencer), for the checks and figures."""
+    F, lam, E, N, S, fx = crit.settle()
+    if F[0] >= BAD or not math.isfinite(lam[0]):
+        return False
+    crit.final = dict(F=float(F[0]), lam=float(lam[0]), E=E[0], N=N[0], S=S[0], f=fx)
+    return True
+
+
+def method_table(rep: Report, case, eq, title: str = "FS by method") -> None:
     cols = [("Method", "text"), ("FS, own critical circle", "factor"), ("FS, same circle for all", "factor")] + ([("FS with kh, own circle", "factor")] if eq else []) + [("What it satisfies", "text")]
     rows = []
     clean = lambda v: v if math.isfinite(v) and v < BAD else "no solution"
@@ -1011,16 +1005,19 @@ def _tables(rep: Report, s: Section, case, eq, crit: Slices) -> None:
         rows.append([name, clean(case["fs"][m]), clean(case["same"][m])] + ([clean(eq["fs"][m])] if eq else []) + [text])
     if "line_fs" in case:
         rows.append(["Spencer, polyline", case["line_fs"], "-"] + ([eq.get("line_fs", "-")] if eq else []) + ["All equilibrium conditions; surface of straight parts."])
-    rep.table("FS by method", cols, rows, note="The same circle is the critical one of Spencer. Bishop, Spencer and Morgenstern-Price should be close to each other.")
-    F, lam, E, N, S, fx = crit.settle()
-    if F[0] >= BAD or not math.isfinite(lam[0]):
+    rep.table(title, cols, rows, note="The same circle is the critical one of Spencer. Bishop, Spencer and Morgenstern-Price should be close to each other.")
+
+
+def _tables(rep: Report, s: Section, case, eq, crit: Slices) -> None:
+    method_table(rep, case, eq)
+    if not finish(crit):
         return
-    crit.final = dict(F=float(F[0]), lam=float(lam[0]), E=E[0], N=N[0], S=S[0], f=fx)
+    N, S, E = (crit.final[k] for k in "NSE")
     j = np.unique(np.linspace(0, crit.b.shape[1] - 1, 30).astype(int))
     names = [ly.code for ly in s.layers[::-1]]
     rep.table("Slices of the critical surface (Spencer)",
               [("x", "length"), ("Width", "length"), ("Layer", "text"), ("Base angle", "angle"), ("Weight", "force_m"), ("Water pressure", "stress"), ("Base normal", "force_m"), ("Base shear", "force_m"), ("Side force, uphill side", "force_m")],
-              [[crit.xm[0, i], crit.b[0, i], names[crit.layer[0, i]], math.degrees(math.atan2(crit.sin[0, i], crit.cos[0, i])), crit.W[0, i], crit.u[0, i], N[0, i], S[0, i], E[0, i]] for i in j if crit.b[0, i] > 1e-4],
+              [[crit.xm[0, i], crit.b[0, i], names[crit.layer[0, i]], math.degrees(math.atan2(crit.sin[0, i], crit.cos[0, i])), crit.W[0, i], crit.u[0, i], N[i], S[i], E[i]] for i in j if crit.b[0, i] > 1e-4],
               note=f"{len(j)} of {crit.b.shape[1]} slices. x from the toe. Forces per unit length of slope.")
 
 
@@ -1031,7 +1028,8 @@ def _judge(rep: Report, s: Section, info, case, crit: Slices, by: str, need: flo
         rep.warnings.append("Spencer did not converge on the critical surface, so the forces between slices could not be checked.")
     else:
         if final["E"].min() < -0.02 * max(final["E"].max(), 1e-9):
-            rep.warnings.append("There is tension between slices near the crest. Enter a tension crack to remove it (UFC 3-220-10 §7-6.7).")
+            rep.warnings.append("There is tension between slices near the top. The clay there can crack open, so the real FS may be a little lower." if s.kind == "wall" else
+                                "There is tension between slices near the crest. Enter a tension crack to remove it (UFC 3-220-10 §7-6.7).")
         eff = final["N"] - crit.u[0] * crit.L[0]
         if (eff[crit.t[0] > 0] < -1e-6).sum() > 0.05 * len(eff):
             rep.warnings.append("The effective pressure is negative on part of the slip surface. Check the water line and the cohesion.")
@@ -1057,7 +1055,7 @@ def _judge(rep: Report, s: Section, info, case, crit: Slices, by: str, need: flo
 # ---------------------------------------------------------------------------
 # Figures
 # ---------------------------------------------------------------------------
-def _draw_section(rep: Report, s: Section, info, case, crit: Slices, by: str, F: float) -> None:
+def _draw_section(rep: Report, s: Section, info, case, crit: Slices, by: str, F: float, title: str = "Critical slip surface") -> None:
     us = rep.units
     k = gc.from_si(1.0, "length", us)
     dx, dy = info.get("shift", (0.0, 0.0))
@@ -1069,7 +1067,7 @@ def _draw_section(rep: Report, s: Section, info, case, crit: Slices, by: str, F:
     low = min([-0.3 * s.H] + [float(c.y.min()) - 0.12 * s.H for c in shown] + [q[1] - 0.15 * s.H for q in s.under])
     low = max(low, s.floor - 0.12 * s.H)
     top = float(max(s.ground(np.array([x1, s.crest])))) + 0.18 * s.H
-    top += 0.06 * (top - low) if s.q else 0
+    top += 0.06 * (top - low) if s.loads else 0
     fig, a = gc.new_figure(11, max(3.6, min(8.0, 10.2 * (top - low) / (x1 - x0) + 1.1)))
     xs = np.unique(np.concatenate([np.linspace(x0, x1, 400), s.gx[(s.gx > x0) & (s.gx < x1)]]))
     g = s.ground(xs)
@@ -1077,11 +1075,12 @@ def _draw_section(rep: Report, s: Section, info, case, crit: Slices, by: str, F:
         hi = top + 1 if i == 0 else s.H - ly.top
         lo = low - 1 if i == len(s.layers) - 1 else s.H - ly.bot
         a.fill_between(X(xs), Y(np.minimum(g, lo)), Y(np.minimum(g, hi)), color=gc.C_SAND if ly.drained else gc.C_CLAY, lw=0)
-        if low < lo < s.gy.max():
+        joined = i + 1 < len(s.layers) and not s.layers[i + 1].code  # one layer, cut into parts with their own Su
+        if low < lo < s.gy.max() and not joined:
             a.plot(X(xs), Y(np.where(g >= lo - 1e-9, lo, np.nan)), color="#a08c6c", lw=0.8)
         mid = min(hi, float(g[-1])) - 0.02 * s.H
-        if mid > low + 0.06 * s.H:
-            text = (f"φ'={ly.phi:g}°" + (f", c'={gc.show_text(ly.c, 'stress', us)}" if ly.c else "")) if ly.drained else f"Su={gc.show_text(ly.su, 'stress', us)}"
+        if mid > low + 0.06 * s.H and ly.code:
+            text = (f"φ'={ly.phi:g}°" + (f", c'={gc.show_text(ly.c, 'stress', us)}" if ly.c else "")) if ly.drained else f"Su={gc.show_text(ly.su, 'stress', us)}" + (" and more with depth" if joined else "")
             thin = hi - lo < 0.07 * (top - low)
             a.text(X(x1 - 0.01 * (x1 - x0)), Y(0.5 * (hi + lo) if thin else mid), f"{ly.code}  {text}", fontsize=8.5, ha="right", va="center" if thin else "top", zorder=9, bbox=gc.label_box(alpha=0.6))
     if s.floor > low:
@@ -1128,10 +1127,11 @@ def _draw_section(rep: Report, s: Section, info, case, crit: Slices, by: str, F:
         m, e = q["free"], q["free"] + q["bond"]
         a.plot(X([q["x"], q["x"] + m * ci]), Y([q["y"], q["y"] - m * si]), color=gc.INK, lw=1.5, zorder=7, label="Anchor, free length" if i == 0 else None)
         a.plot(X([q["x"] + m * ci, q["x"] + e * ci]), Y([q["y"] - m * si, q["y"] - e * si]), color=gc.C_PASSIVE, lw=5, solid_capstyle="butt", zorder=7, label="Bond length" if i == 0 else None)
-    if s.q:
-        for v in np.arange(max(s.q_from, x0), min(s.q_to, x1 - 0.02 * (x1 - x0)) + 1e-9, max(0.045 * (x1 - x0), 1e-3)):
+    for q, at, to in s.loads:
+        for v in np.arange(max(at, x0), min(to, x1 - 0.02 * (x1 - x0)) + 1e-9, max(0.045 * (x1 - x0), 1e-3)):
             a.annotate("", (X(v), Y(float(s.ground(v)))), (X(v), Y(float(s.ground(v)) + 0.05 * (top - low))), arrowprops=dict(arrowstyle="-|>", color=gc.INK, lw=1), zorder=7)
-        a.text(X(max(s.q_from, x0)), Y(float(s.ground(s.q_from)) + 0.055 * (top - low)), f"q = {gc.show_text(s.q, 'stress', us)}", fontsize=8.5, va="bottom")
+        if at < x1:
+            a.text(X(max(at, x0)), Y(float(s.ground(max(at, 2 * STEP))) + 0.055 * (top - low)), f"q = {gc.show_text(q, 'stress', us)}", fontsize=8.5, va="bottom")
     if s.kh:
         a.text(0.01, 0.97, f"kh = {s.kh:g}", transform=a.transAxes, fontsize=9, va="top")
     a.set_xlim(X(x0), X(x1))
@@ -1141,10 +1141,10 @@ def _draw_section(rep: Report, s: Section, info, case, crit: Slices, by: str, F:
     a.set_ylabel(f"Elevation ({gc.unit_label('length', us)})")
     fig.legend(fontsize=8.5, frameon=False, loc="upper center", bbox_to_anchor=(0.5, 0.03), ncol=4)
     fig.tight_layout()
-    rep.figure("Critical slip surface", fig, "The line of thrust shows where the side forces act. It should stay inside the sliding mass.")
+    rep.figure(title, fig, "The line of thrust shows where the side forces act. It should stay inside the sliding mass.")
 
 
-def _draw_methods(rep: Report, case, eq, need: float, need_eq: Optional[float]) -> None:
+def _draw_methods(rep: Report, case, eq, need: float, need_eq: Optional[float], title: str = "Factor of safety by method") -> None:
     rows = [(METHODS[m][0], case["fs"][m], eq["fs"][m] if eq else None, METHODS[m][2]) for m in METHODS]
     if "line_fs" in case:
         rows.append(("Spencer, polyline", case["line_fs"], eq.get("line_fs", math.nan) if eq else None, "#007a5e"))
@@ -1169,7 +1169,7 @@ def _draw_methods(rep: Report, case, eq, need: float, need_eq: Optional[float]) 
     a.set_xlabel("Factor of safety, each method on its own critical surface")
     fig.legend(fontsize=8.5, frameon=False, loc="upper center", bbox_to_anchor=(0.5, 0.03), ncol=2)
     fig.tight_layout()
-    rep.figure("Factor of safety by method", fig)
+    rep.figure(title, fig)
 
 
 def _draw_base(rep: Report, s: Section, crit: Slices) -> None:

@@ -15,6 +15,7 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 import numpy as np
 
 import geo_common as gc
+import overall_stability as overall
 from embedded_wall import apparent_pressure, read_ground
 from geo_common import InputError, Reader, Report
 
@@ -288,6 +289,8 @@ def analyse(data: Dict[str, Any]) -> Report:
     env_choice = r.choice("envelope", "Pressure diagram", list(ENVELOPES), "auto")
     method = r.choice("load_method", "Load method", list(METHODS), "both")
 
+    need = overall.read_use(r, "temporary", True)
+
     rep = Report("support-design", "Anchor and Strut Design", us)
 
     # -- pressure ----------------------------------------------------------
@@ -373,13 +376,17 @@ def analyse(data: Dict[str, Any]) -> Report:
     rep.notes += [
         "The diagrams describe the finished excavation. Check each construction stage too: digging below a level before its support is in place, and removing struts, can give higher loads.",
         "Soil on the retained side is level. Loads are service loads, not factored, except in the concrete wall check.",
-        "Wall depth, toe kick-out and basal heave are in the Supported Diaphragm Wall Depth tab. Overall stability around the anchors (FS 1.3 or more, GEC-4 §5.8.3) is on the Slope Stability page.",
+        "Wall depth, toe kick-out and basal heave are in the Supported Diaphragm Wall Depth tab.",
         "Not designed here: connections, bearing plates, stiffeners, welds, corner struts, lagging, corrosion protection.",
     ]
     if any(not ly.drained for ly in g.layers):
         rep.notes.append("Clay (U) layers use total stress: water pressure is not added in them.")
     if L > g.layers[-1].bot + 1e-6:
         rep.warnings.append("The wall is deeper than the last soil layer; that layer was extended downwards.")
+    held = [dict(x=0.0, y=H - x["z"], T=x["load"] / s, free=x["free"], bond=x["bond"], inc=geo["inc"]) for x in geo["rows"]] if anchors else []
+    overall.excavation_check(rep, g, L, need, B, held, not anchors, water is not None)
+    if held and need:
+        rep.notes.append("Overall stability: an anchor counts in full where the slip surface crosses its free length, partly in its bond length, and not at all behind it. The anchor load is not divided by FS.")
     gc.excavation_safety(rep, H)
     rep.refs += ["apparent-pressure", "support-loads", "ground-anchor" if anchors else "strut-design", "wale-wall-section", "osha-excavation"]
     rep.raw.update(T=T, R=R, M=M, V=V, solved=solved, envelopes=envs, supports=geo, wale=wale, wall=wall)
