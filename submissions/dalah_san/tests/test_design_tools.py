@@ -19,6 +19,7 @@ from flask import Flask
 import diggs_layers
 import embedded_wall as ew
 import geo_common as gc
+import liquefaction as lq
 import pile_foundation as pf
 import retaining_wall as rw
 import shallow_foundation as sf
@@ -320,6 +321,84 @@ CASES = {
     "cantilever-excavation": dict(de=4, dl=14, dw_ret=3, dw_exc=4, layers=LAYERS),
     "supported-wall": dict(de=8, dl=18, ds=6, dw_ret=3, dw_exc=8, layers=LAYERS),
 }
+
+
+class ShallowFoundation(Base):
+    def capacity(self, method, **kw):
+        data = dict(bearing_method=method, Df=1, Lx=2, Ly=2, ecx=0, ecy=0, Dw=50, load_D=dict(Pz=100),
+                    layers=[dict(z_top=0, z_bot=40, gamma_t=18, drainage_type="D", c_prime=0, phi_prime=30, Su=0)])
+        return sf.run_shallow_foundation_analysis({**data, **kw})["bearing_rows"][0]
+
+    def test_terzaghi_factors(self):
+        for phi, nc, nq in [(0, 5.7, 1.0), (20, 17.69, 7.44), (30, 37.16, 22.46), (40, 95.66, 81.27)]:  # printed table
+            a = sf.get_bearing_capacity_factors(phi, "Terzaghi1943")
+            self.near(a[0], nc, 0.1), self.near(a[1], nq, 0.1)
+
+    def test_each_method_uses_its_own_factors(self):
+        """Square footing 2 m wide, 1 m deep, phi = 30: ultimate pressure checked with an independent program (kPa)."""
+        kp, sin30, tan30 = 3.0, 0.5, math.tan(math.radians(30))
+        nq = 18.4011
+        self.near(self.capacity("Meyerhof1963")["quf"], 18 * nq * (1 + .1 * kp) * (1 + .1 * kp ** .5 * .5) + 18 * 15.668 * (1 + .1 * kp) * (1 + .1 * kp ** .5 * .5), 0.1)
+        dq = 1 + 2 * tan30 * (1 - sin30) ** 2 * .5
+        self.near(self.capacity("Hansen1970")["quf"], 18 * nq * (1 + sin30) * dq + 18 * 15.070 * .6, 0.1)
+        self.near(self.capacity("Vesic1973")["quf"], 18 * nq * (1 + tan30) * dq + 18 * 22.402 * .6, 0.1)
+
+    def test_horizontal_load_lowers_the_capacity(self):
+        for method in ("Meyerhof1963", "Hansen1970", "Vesic1973", "TWN112"):
+            one = self.capacity(method, load_D=dict(Pz=100, Vx=15))["quf"]
+            both = self.capacity(method, load_D=dict(Pz=100, Vx=15, Vy=15))["quf"]
+            self.assertLess(both, one)
+            self.assertLess(one, self.capacity(method)["quf"])
+
+
+class Liquefaction(Base):
+    def cpt(self, method, mw, water=2.0):
+        depth = [0.5 * i for i in range(1, 25)]
+        rows = lq.pd.DataFrame(dict(depth=depth, qc=[6000.0] * 24, fs=[30.0] * 24, u2=[0.0] * 24))
+        return method(rows, mw, 0.3, water / FT, water / FT)
+
+    def test_strain_curves_join(self):
+        for fs, q in [(0.6, 147), (0.7, 110), (0.8, 80)]:
+            self.near(lq.zhang_volumetric_strain(fs, q - 1e-6), lq.zhang_volumetric_strain(fs, q + 1e-6), 2)
+        self.near(lq.zhang_volumetric_strain(0.5, 100), 102 * 100 ** -0.82, 0.01)
+        self.assertEqual(lq.zhang_volumetric_strain(2.0, 100), 0)
+
+    def test_larger_earthquakes_lower_the_resistance(self):
+        for method in (lq.calculate_cpt_liquefaction_youd2001, lq.calculate_cpt_liquefaction_bi2014):
+            fs = [self.cpt(method, mw)[0]["CRR"].dropna().iloc[-1] for mw in (6.5, 7.5, 8.5)]
+            self.assertTrue(fs[0] > fs[1] > fs[2], fs)
+
+    def test_cpt_scaling_of_boulanger_and_idriss(self):
+        row = self.cpt(lq.calculate_cpt_liquefaction_bi2014, 6.5)[0].iloc[-1]
+        self.near(row["MSF"], 1 + (0.09 + (row["qc1Ncs"] / 180) ** 3) * (8.64 * math.exp(-6.5 / 4) - 1.325), 0.01)
+        self.near(row["Fc_eq"], 80 * row["Ic"] - 137, 0.01)
+        self.near(row["FS"], row["CRR"] / row["CSR"], 0.01)
+
+    def test_dry_soil_does_not_liquefy(self):
+        for method in (lq.calculate_cpt_liquefaction_youd2001, lq.calculate_cpt_liquefaction_bi2014):
+            out, total = self.cpt(method, 7.5, water=6.0)
+            dry = out[out["depth"] <= 6.0]
+            self.assertTrue((dry["Settlement_m"] == 0).all() and dry["FS"].isna().all())
+            self.assertGreater(total, 0)
+        for model in (lq.NCEER2001(7.5, 0.4), lq.IdrissBoulanger2014(7.5, 0.4)):
+            self.assertIn("above water", model.analyze_layer(1, 5, 18, 18, 5)["Liquefy"])
+            self.assertEqual(model.analyze_layer(4, 5, 72, 52, 5)["Liquefy"], "Yes")
+
+
+class LiquefactionExcel(Base):
+    def test_export_with_dry_layers(self):
+        from app import app
+        base = dict(unit_system="metric", pga=.3, mw=7.5, gwt_drill=2, gwt_design=2)
+        spt = dict(base, test_type="SPT", methods=["NCEER2001", "IB2014"],
+                   layers=[dict(depth=z, spt_n=6 + z, fc=10, gamma=18, soil_type="SM") for z in (1, 3, 5, 8)])
+        cpt = dict(base, test_type="CPT", layers=[dict(depth=.5 * i, qc=6, fs=.03, u2=0) for i in range(1, 20)])
+        for data in (spt, cpt):
+            with self.subTest(data["test_type"]):
+                r = app.test_client().post("/api/export-excel", json=data)
+                self.assertEqual(r.status_code, 200, r.data[:200])
+                cells = [str(c.value) for s in openpyxl.load_workbook(io.BytesIO(r.data)) for row in s.iter_rows() for c in row]
+                self.assertTrue(any("above water table" in c for c in cells))
+                self.assertFalse(any(c.lower() in ("nan", "inf", "99") or c.startswith("#") for c in cells))
 
 
 class Api(Base):

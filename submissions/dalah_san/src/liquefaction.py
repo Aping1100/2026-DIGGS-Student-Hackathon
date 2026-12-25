@@ -243,6 +243,16 @@ class IdrissBoulanger2014:
                 "Method": "I&B 2014"
             }
         
+        # Dry soil does not liquefy: no pore pressure means the layer is above the design water table
+        if sigma_v_eff > 0 and sigma_v_total - sigma_v_eff <= 1e-6:
+            return {
+                "Depth": round(depth, 2), "N_val": round(N_measured, 1), "FC": round(FC, 1),
+                "PI": float(PI) if PI is not None else None,
+                "ClayLike": False, "NonLiquefiable": True,
+                "CSR": 0.0, "CRR_7.5": 0.0, "MSF": 0.0, "K_sigma": 0.0, "CRR": 0.0,
+                "FS": 99.0, "Liquefy": "No (above water table)", "Method": "I&B 2014"
+            }
+
         # Validate input
         if np.isnan(depth) or np.isinf(depth) or depth < 0:
             return {"Depth": depth, "FS": 99.0, "Liquefy": "No", "Error": "Invalid depth"}
@@ -400,8 +410,10 @@ class NCEER2001:
                 rd = 1.0 - 0.00765 * z
             elif z <= 23.0:
                 rd = 1.174 - 0.0267 * z
+            elif z <= 30.0:
+                rd = 0.744 - 0.008 * z
             else:
-                rd = 0.5  # lower bound
+                rd = 0.5
             return min(max(rd, 0.0), 1.0)
         except (ValueError, OverflowError):
             return 1.0
@@ -489,6 +501,16 @@ class NCEER2001:
                 "Method": "NCEER 2001"
             }
         
+        # Dry soil does not liquefy: no pore pressure means the layer is above the design water table
+        if sigma_v_eff > 0 and sigma_v_total - sigma_v_eff <= 1e-6:
+            return {
+                "Depth": round(depth, 2), "N_val": round(N_measured, 1), "FC": round(FC, 1),
+                "PI": float(PI) if PI is not None else None,
+                "ClayLike": False, "NonLiquefiable": True,
+                "CSR": 0.0, "CRR_7.5": 0.0, "MSF": 0.0, "K_sigma": 0.0, "CRR": 0.0,
+                "FS": 99.0, "Liquefy": "No (above water table)", "Method": "NCEER 2001"
+            }
+
         if np.isnan(depth) or np.isinf(depth) or depth < 0:
             return {"Depth": depth, "FS": 99.0, "Liquefy": "No", "Error": "Invalid depth", "Method": "NCEER 2001"}
         if np.isnan(N_measured) or np.isinf(N_measured) or N_measured < 0:
@@ -716,6 +738,13 @@ def plot_liquefaction_analysis(df, project_name="Liquefaction Analysis", method=
     fig, axes = plt.subplots(1, 3, figsize=(fig_width, fig_height), sharey=True)
     
     depths = df['depth']
+    # FS = 99 marks layers that were not evaluated (clay or above the water table): leave a gap in the lines
+    if 'FS' in df.columns:
+        df = df.copy()
+        skipped = pd.to_numeric(df['FS'], errors='coerce') >= 50
+        for col in ('FS', 'CSR', 'CRR'):
+            if col in df.columns:
+                df[col] = pd.to_numeric(df[col], errors='coerce').mask(skipped)
     
     # ===== Panel 1: Soil Profile =====
     # Left Panel: Show measured N-value and corrected (N1)60cs
@@ -731,7 +760,7 @@ def plot_liquefaction_analysis(df, project_name="Liquefaction Analysis", method=
     axes[0].set_title('Soil Profile', fontsize=12, fontweight='bold', pad=10)
     axes[0].invert_yaxis()
     axes[0].grid(True, linestyle='--', alpha=0.5, linewidth=0.8)
-    axes[0].legend(loc='lower right', fontsize=9, framealpha=0.9)
+    axes[0].legend(loc='best', fontsize=9, framealpha=0.9)
     axes[0].set_xlim(left=0)
 
     # ===== Panel 2: Triggering Analysis (Load vs Resistance) =====
@@ -752,7 +781,7 @@ def plot_liquefaction_analysis(df, project_name="Liquefaction Analysis", method=
     axes[1].set_title('Triggering Analysis\n(Load vs Resistance)', fontsize=12, fontweight='bold', pad=10)
     axes[1].invert_yaxis()
     axes[1].grid(True, linestyle='--', alpha=0.5, linewidth=0.8)
-    axes[1].legend(loc='lower right', fontsize=9, framealpha=0.9)
+    axes[1].legend(loc='best', fontsize=9, framealpha=0.9)
     axes[1].set_xlim(left=0)
 
     # ===== Panel 3: Factor of Safety =====
@@ -775,9 +804,9 @@ def plot_liquefaction_analysis(df, project_name="Liquefaction Analysis", method=
     axes[2].set_ylabel(unit_labels['depth_label'], fontsize=11, fontweight='bold')
     axes[2].set_title('Factor of Safety', fontsize=12, fontweight='bold', pad=10)
     axes[2].invert_yaxis()
-    axes[2].set_xlim(0, max(2.0, df['FS'].max() * 1.1) if 'FS' in df.columns else 2.0)
+    axes[2].set_xlim(0, max(2.0, df['FS'].max() * 1.1) if 'FS' in df.columns and df['FS'].notna().any() else 2.0)
     axes[2].grid(True, linestyle='--', alpha=0.5, linewidth=0.8)
-    axes[2].legend(loc='lower right', fontsize=9, framealpha=0.9)
+    axes[2].legend(loc='best', fontsize=9, framealpha=0.9)
 
     # Set overall title with method name
     method_display = "Idriss & Boulanger (2014)" if "I&B" in method or "2014" in method else "NCEER (Youd et al., 2001)"
@@ -797,11 +826,11 @@ def plot_cpt_liquefaction_results(df, total_settlement_m=0.0, project_name="CPT 
     """
     Borehole-log style CPT liquefaction summary plot (4 panels):
       1) Ic (soil type)
-      2) CSR vs CRR_7.5 (triggering)
+      2) CSR vs CRR (triggering)
       3) FS (with FS=1 line and liquefiable shading)
       4) Cumulative settlement
 
-    Expected df columns: depth, Ic, CSR, CRR_7.5, FS, Settlement_m, Soil_Type (optional)
+    Expected df columns: depth, Ic, CSR, CRR, FS, Settlement_m, Soil_Type (optional)
     Depth is assumed in meters inside df.
     """
     _, plt = _lazy_mpl_pyplot()
@@ -864,7 +893,8 @@ def plot_cpt_liquefaction_results(df, total_settlement_m=0.0, project_name="CPT 
     # --- Panel 2: CSR vs CRR ---
     ax = axes[1]
     CSR = pd.to_numeric(df.get('CSR'), errors='coerce')
-    CRR = pd.to_numeric(df.get('CRR_7.5'), errors='coerce')
+    # CRR is the capacity used for FS (with MSF and Kσ); readings that were not evaluated leave a gap
+    CRR = pd.to_numeric(df.get('CRR'), errors='coerce')
     ax.plot(CSR, depth, 'r-', linewidth=1.5, label='CSR (Demand)')
     ax.plot(CRR, depth, 'b--', linewidth=1.5, label='CRR (Capacity)')
     try:
@@ -1279,10 +1309,10 @@ def generate_us_style_excel(df, metadata, plot_image_bytes=None, unit_system='im
                 f"   rd = 1.174 - 0.0267*z ({depth_limit1.split()[0]}<z<={depth_limit2})",
                 "",
                 "2. Cyclic Stress Ratio (CSR)",
-                "   CSR = 0.65 * (σv/σv') * PGA * rd / MSF",
+                "   CSR = 0.65 * (σv/σv') * PGA * rd",
                 "",
                 "3. SPT Corrections",
-                "   N60 = N * CE * CB * CR * CS",
+                "   N60 = N * CE/0.60  (enter N already corrected for borehole, rod and sampler)",
                 "   CN = (Pa/σv')^0.5 <= 1.7",
                 "   (N1)60 = N60 * CN",
                 "",
@@ -1315,10 +1345,10 @@ def generate_us_style_excel(df, metadata, plot_image_bytes=None, unit_system='im
                 "   CRR = exp( (N1)60cs/14.1 + ... - 2.8 )",
                 "",
                 "5. Magnitude Scaling Factor (MSF)",
-                "   MSF = 6.9*exp(-Mw/4) - 0.058",
+                "   MSF = 1 + (MSFmax - 1)*(8.64*exp(-Mw/4) - 1.325),  MSFmax = 1.09 + ((N1)60cs/31.5)^2 <= 2.2",
                 "",
                 "6. Factor of Safety",
-                "   FS = CRR / CSR"
+                "   FS = (CRR7.5 * MSF * Kσ) / CSR"
             ]
         
         #  "Methodology & Formulas"（）
@@ -1409,6 +1439,48 @@ def generate_multi_method_excel(method_results, unit_system='imperial'):
 # ==========================================
 # CPT Liquefaction — Youd et al. (2001) / Robertson & Wride (1998)
 # ==========================================
+_ZHANG_FS = (0.5, 0.6, 0.7, 0.8, 0.9, 1.0, 1.1, 1.2, 1.3, 2.0)
+
+
+def zhang_volumetric_strain(fs, q):
+    """Volumetric strain (%) after liquefaction, Zhang, Robertson & Brachman (2002), appendix.
+
+    The curves exist for the listed FS values; values between them are interpolated.
+    q = (qc1N)cs, limited to the range of the curves (33 to 200).
+    """
+    if not np.isfinite(fs) or not np.isfinite(q) or fs >= 2.0:
+        return 0.0
+    q = min(max(float(q), 33.0), 200.0)
+    top = 102.0 * q ** -0.82
+    curve = (
+        top,
+        top if q <= 147 else 2411.0 * q ** -1.45,
+        top if q <= 110 else 1701.0 * q ** -1.42,
+        top if q <= 80 else 1690.0 * q ** -1.46,
+        top if q <= 60 else 1430.0 * q ** -1.48,
+        64.0 * q ** -0.93,
+        11.0 * q ** -0.65,
+        9.7 * q ** -0.69,
+        7.6 * q ** -0.71,
+        0.0,
+    )
+    return float(np.interp(fs, _ZHANG_FS, curve))
+
+
+def cpt_soil_index(qt, fs, sigma_v, sigma_ve, pa=101.325):
+    """Soil behaviour type index Ic with the stress exponent n of Robertson (2009). Returns (Ic, Qtn, n)."""
+    f = max(fs / max(qt - sigma_v, 0.01 * pa) * 100.0, 0.1)
+    n = 0.5
+    for _ in range(50):
+        q = max((qt - sigma_v) / pa * min((pa / sigma_ve) ** n, 1.7), 1.0)
+        ic = float(np.sqrt((3.47 - np.log10(q)) ** 2 + (np.log10(f) + 1.22) ** 2))
+        new = min(max(0.381 * ic + 0.05 * sigma_ve / pa - 0.15, 0.5), 1.0)
+        if abs(new - n) < 1e-3:
+            break
+        n = 0.5 * (n + new)
+    return ic, float(q), float(n)
+
+
 def calculate_cpt_liquefaction_youd2001(df_input, mw, pga, gwl_drill_ft, gwl_design_ft, an=0.8):
     """
     CPT liquefaction per Youd et al. (2001) / Robertson & Wride (1998).
@@ -1480,7 +1552,7 @@ def calculate_cpt_liquefaction_youd2001(df_input, mw, pga, gwl_drill_ft, gwl_des
                 n_final = 0.7
                 Q_final, Ic_final, Cn_final = Q_07, Ic_07, Cn_07
             Soil_Type_list.append('Sand-like')
-            Kc = 1.0 if Ic_final <= 1.64 else float(
+            Kc = 1.0 if Ic_final <= 1.64 or (Ic_final < 2.36 and F < 0.5) else float(
                 -0.403 * (Ic_final ** 4) + 5.581 * (Ic_final ** 3) - 21.63 * (Ic_final ** 2) + 33.75 * Ic_final - 17.88
             )
             qc1Ncs_val = Kc * Q_final
@@ -1489,7 +1561,7 @@ def calculate_cpt_liquefaction_youd2001(df_input, mw, pga, gwl_drill_ft, gwl_des
             elif qc1Ncs_val < 160:
                 crr75 = 93.0 * (qc1Ncs_val / 1000.0) ** 3 + 0.08
             else:
-                crr75 = 93.0 * (160.0 / 1000.0) ** 3 + 0.08
+                crr75 = 2.0  # too dense to liquefy (Youd et al., 2001)
             CRR_75_list.append(crr75)
             screened_out_list.append(False)
 
@@ -1508,49 +1580,48 @@ def calculate_cpt_liquefaction_youd2001(df_input, mw, pga, gwl_drill_ft, gwl_des
     df['Screened_Out'] = screened_out_list
     df['CRR_7.5'] = CRR_75_list
 
-    msf = min(max(6.9 * np.exp(-float(mw) / 4.0) - 0.058, 1.0), 1.8)
-    rd_list, csr_list, crr_list, fs_list, strain_list, settlement_list = [], [], [], [], [], []
+    nceer = NCEER2001(Mw=mw, PGA=pga, Pa=PA)
+    msf = nceer.calc_MSF()
+
+    def k_sigma_of(i, stress):
+        """Hynes & Olsen (1999); the relative density comes from qc1N (Kulhawy & Mayne, 1990)."""
+        if stress <= PA:
+            return 1.0
+        dr = min(100.0 * (max(float(df.loc[i, 'qc1N']), 0.0) / 305.0) ** 0.5, 100.0)
+        return float((stress / PA) ** (min(max(1.0 - 0.005 * dr, 0.6), 0.8) - 1.0))
+
+    out = _cpt_factor_of_safety(df, pga, gwl_design, UNIT_WT_WATER, nceer.calc_rd, lambda i: msf, k_sigma_of)
+    return out, float(out['Settlement_m'].sum())
+
+
+def _cpt_factor_of_safety(df, pga, gwl_design, gamma_w, rd_of, msf_of, k_sigma_of):
+    """CSR, CRR, FS and settlement of every CPT reading; shared by the two CPT methods."""
+    rows, last = [], 0.0
     for i in range(len(df)):
-        depth = float(df.loc[i, 'depth'])
-        sigma_v = float(df.loc[i, 'sigma_v'])
-        u0_design = max(0.0, (depth - gwl_design) * UNIT_WT_WATER)
-        sig_ve_design = max(sigma_v - u0_design, 1.0)
-        rd = float(np.exp(-1.012 - 1.126 * np.sin(depth / 11.73 + 5.133) + (0.106 + 0.118 * np.sin(depth / 11.28 + 5.142)) * float(mw)))
-        rd = min(rd, 1.0)
-        csr = 0.65 * float(pga) * (sigma_v / sig_ve_design) * rd
-        k_sigma = 1.0 if sig_ve_design <= PA else float(1.0 - 0.3 * np.log(sig_ve_design / PA))
-        screened_out = bool(df.loc[i, 'Screened_Out'])
-        if screened_out:
-            capacity = np.nan
-            fs_val = np.nan
-        else:
-            capacity = float(df.loc[i, 'CRR_7.5']) * msf * k_sigma
-            fs_val = capacity / csr if csr > 0 else 10.0
-            fs_val = min(fs_val, 5.0)
-        rd_list.append(rd)
-        csr_list.append(csr)
-        crr_list.append(float(capacity) if np.isfinite(capacity) else np.nan)
-        fs_list.append(fs_val)
+        depth, sigma_v = float(df.loc[i, 'depth']), float(df.loc[i, 'sigma_v'])
+        u0 = max(0.0, (depth - gwl_design) * gamma_w)
+        stress = max(sigma_v - u0, 1.0)
+        rd, msf, k_sigma = rd_of(depth), msf_of(i), k_sigma_of(i, stress)
+        csr = 0.65 * float(pga) * (sigma_v / stress) * rd
+        crr = fs = np.nan
         strain = 0.0
-        if (not screened_out) and (fs_val < 1.0) and df.loc[i, 'Soil_Type'] == 'Sand-like':
-            qc1ncs = float(df.loc[i, 'qc1Ncs'])
-            max_strain = 5.0 if qc1ncs < 50 else (3.0 if qc1ncs < 90 else (1.0 if qc1ncs < 130 else 0.3))
-            strain = max_strain * (1.0 - fs_val)
-        thickness = max(0.0, depth - (float(df.loc[i - 1, 'depth']) if i > 0 else 0.0))
-        settlement_list.append((strain / 100.0) * thickness)
-        strain_list.append(strain)
-    df['rd'] = rd_list
-    df['CSR'] = csr_list
-    df['CRR'] = crr_list
-    df['FS'] = fs_list
-    df['Liquefy'] = np.where(df['Screened_Out'], 'Screened (Ic>2.6)', np.where(pd.to_numeric(df['FS'], errors='coerce') < 1.0, 'Yes', 'No'))
-    df['Strain_%'] = strain_list
-    df['Settlement_m'] = settlement_list
-    df['sigma_ve_design'] = [max(float(df.loc[i, 'sigma_v']) - max(0.0, (float(df.loc[i, 'depth']) - gwl_design) * UNIT_WT_WATER), 1.0) for i in range(len(df))]
-    df['K_sigma'] = [1.0 if df.loc[i, 'sigma_ve_design'] <= PA else float(1.0 - 0.3 * np.log(df.loc[i, 'sigma_ve_design'] / PA)) for i in range(len(df))]
-    df['MSF'] = msf
-    total_settlement = float(df['Settlement_m'].sum())
-    return df, total_settlement
+        if bool(df.loc[i, 'Screened_Out']):
+            status = 'Screened (Ic>2.6)'
+        elif depth <= gwl_design:
+            status = 'No (above water table)'
+            df.loc[i, 'CRR_7.5'] = np.nan
+        else:
+            crr = float(df.loc[i, 'CRR_7.5']) * msf * k_sigma
+            fs = min(crr / csr, 5.0) if csr > 0 else 5.0
+            status = 'Yes' if fs < 1.0 else 'No'
+            strain = zhang_volumetric_strain(fs, float(df.loc[i, 'qc1Ncs']))
+        rows.append({'rd': rd, 'CSR': csr, 'CRR': crr, 'FS': fs, 'Liquefy': status, 'Strain_%': strain,
+                     'Settlement_m': strain / 100.0 * max(depth - last, 0.0), 'u0_design': u0,
+                     'sigma_ve_design': stress, 'K_sigma': k_sigma, 'MSF': msf})
+        last = depth
+    for col in rows[0] if rows else ():
+        df[col] = [r[col] for r in rows]
+    return df
 
 
 # ==========================================
@@ -1624,21 +1695,15 @@ def calculate_cpt_liquefaction_bi2014(df_input, mw, pga, gwl_drill_ft, gwl_desig
     qc1Ncs_list = []
     m_list = []
     Fc_eq_list = []
+    Qtn_list = []
     Ic_list = []
 
     for i in range(len(df)):
         qt = float(df.loc[i, 'qt'])
-        fr = float(df.loc[i, 'Rf'])
         sig_ve = float(df.loc[i, 'sigma_ve'])
-        denom_q = max(qt - sig_ve, 0.01 * PA)
-        F = (float(df.loc[i, 'fs']) / denom_q) * 100.0
-        F_safe = max(F, 0.1)
-
-        # Preliminary Ic (n=1) for FCeq
-        qc1N_init = max(qt / PA, 0.1)
-        Ic_prelim = float(np.sqrt((3.47 - np.log10(qc1N_init)) ** 2 + (np.log10(F_safe) + 1.22) ** 2))
-        FCeq = 1.375 * (Ic_prelim ** 3) - 3.51 * (Ic_prelim ** 2) - 1.43 * Ic_prelim - 16.5
-        FCeq = float(np.clip(FCeq, 0.0, 100.0))
+        # Fines content from Ic (report UCD/CGM-14/01, Eq. 2.29 with CFC = 0)
+        Ic, Qtn, _ = cpt_soil_index(qt, float(df.loc[i, 'fs']), float(df.loc[i, 'sigma_v']), sig_ve, PA)
+        FCeq = float(np.clip(80.0 * Ic - 137.0, 0.0, 100.0))
         Fc_eq_list.append(FCeq)
 
         # Iterative CN convergence
@@ -1650,19 +1715,19 @@ def calculate_cpt_liquefaction_bi2014(df_input, mw, pga, gwl_drill_ft, gwl_desig
                 1.63 - 9.7 / (FCeq + 2.0) - (15.7 / (FCeq + 2.0)) ** 2
             )
             qc1Ncs = qc1N + delta_qc1N
-            m = 1.338 - 0.249 * (qc1Ncs ** 0.264)
+            m = 1.338 - 0.249 * (min(max(qc1Ncs, 21.0), 254.0) ** 0.264)
             CN_new = min((PA / sig_ve) ** m, 1.7)
             if abs(CN_new - CN) <= 0.001:
                 break
             CN = CN_new
 
-        Ic = float(np.sqrt((3.47 - np.log10(qc1N)) ** 2 + (np.log10(F_safe) + 1.22) ** 2))
         Cn_list.append(float(CN))
         qc1N_list.append(float(qc1N))
         delta_qc1N_list.append(float(delta_qc1N))
         qc1Ncs_list.append(float(qc1Ncs))
         m_list.append(float(m))
         Ic_list.append(Ic)
+        Qtn_list.append(Qtn)
 
     df['Cn'] = Cn_list
     df['qc1N'] = qc1N_list
@@ -1671,7 +1736,7 @@ def calculate_cpt_liquefaction_bi2014(df_input, mw, pga, gwl_drill_ft, gwl_desig
     df['m'] = m_list
     df['Fc_eq'] = Fc_eq_list
     df['Ic'] = Ic_list
-    df['Qtn'] = qc1N_list
+    df['Qtn'] = Qtn_list
     df['Qtn_cs'] = qc1Ncs_list
 
     # --- 4. CRR_7.5 (I&B 2014 smooth formula: 137 in 4th term) ---
@@ -1679,101 +1744,25 @@ def calculate_cpt_liquefaction_bi2014(df_input, mw, pga, gwl_drill_ft, gwl_desig
         q = float(qc1ncs)
         if q < 0:
             return 0.1
-        return float(np.exp(q / 113.0 + (q / 1000.0) ** 2 - (q / 140.0) ** 3 + (q / 137.0) ** 4 - 2.8))
+        return min(2.0, float(np.exp(q / 113.0 + (q / 1000.0) ** 2 - (q / 140.0) ** 3 + (q / 137.0) ** 4 - 2.8)))
 
     df['Screened_Out'] = df['Ic'].apply(lambda x: bool(x is not None and float(x) > 2.6))
     df['Soil_Type'] = df['Screened_Out'].apply(lambda v: 'Clay-like (Screened)' if bool(v) else 'Sand-like')
     df['CRR_7.5'] = df.apply(lambda row: calc_crr_75(row['qc1Ncs']) if not bool(row['Screened_Out']) else np.nan, axis=1)
 
     # --- 5. CSR, FS, rd, settlement ---
-    rd_list = []
-    csr_list = []
-    fs_list = []
-    strain_pct_list = []
-    settlement_list = []
-    u0_design_list = []
-    sigma_ve_design_list = []
-    k_sigma_list = []
-    msf_list = []
-    crr_capacity_list = []
+    rd_of = IdrissBoulanger2014(Mw=mw, PGA=pga, Pa=PA).calculate_rd
 
-    msf = 6.9 * np.exp(-float(mw) / 4.0) - 0.058
-    msf = float(min(max(msf, 1.0), 1.8))
+    def msf_of(i):
+        largest = min(1.09 + (float(df.loc[i, 'qc1Ncs']) / 180.0) ** 3, 2.2)
+        return float(1.0 + (largest - 1.0) * (8.64 * np.exp(-float(mw) / 4.0) - 1.325))
 
-    for i in range(len(df)):
-        depth = float(df.loc[i, 'depth'])
-        sigma_v = float(df.loc[i, 'sigma_v'])
+    def k_sigma_of(i, stress):
+        c_sigma = min(1.0 / (37.3 - 8.27 * min(float(df.loc[i, 'qc1Ncs']), 211.0) ** 0.264), 0.3)
+        return float(min(1.0 - c_sigma * np.log(stress / PA), 1.1))
 
-        u0_design = max(0.0, (depth - gwl_design) * UNIT_WT_WATER)
-        sig_ve_design = sigma_v - u0_design
-        sig_ve_design = max(float(sig_ve_design), 1.0)
-        u0_design_list.append(float(u0_design))
-        sigma_ve_design_list.append(float(sig_ve_design))
-
-        alpha = -1.012 - 1.126 * np.sin(depth / 11.73 + 5.133)
-        beta = 0.106 + 0.118 * np.sin(depth / 11.28 + 5.142)
-        rd = float(np.exp(alpha + beta * float(mw)))
-        rd = min(rd, 1.0)
-        rd_list.append(rd)
-
-        k_sigma = 1.0
-        if sig_ve_design > PA:
-            k_sigma = float(1.0 - 0.3 * np.log(sig_ve_design / PA))
-        k_sigma_list.append(float(k_sigma))
-        msf_list.append(float(msf))
-
-        csr_raw = 0.65 * float(pga) * (sigma_v / sig_ve_design) * rd
-        demand = csr_raw
-        screened_out = bool(df.loc[i, 'Screened_Out'])
-        if screened_out:
-            capacity = np.nan
-            fs = np.nan
-        else:
-            capacity = float(df.loc[i, 'CRR_7.5']) * msf * k_sigma
-            fs = capacity / demand if demand > 0 else 10.0
-            fs = float(min(fs, 5.0))
-        crr_capacity_list.append(float(capacity) if np.isfinite(capacity) else np.nan)
-
-        csr_list.append(float(demand))
-        fs_list.append(fs)
-
-        # Settlement (simplified Zhang et al. 2002 style)
-        qtn_cs = float(df.loc[i, 'Qtn_cs'])
-        strain = 0.0  # percent
-        if (not screened_out) and (fs < 1.0) and df.loc[i, 'Soil_Type'] == 'Sand-like':
-            if qtn_cs < 50:
-                max_strain = 5.0
-            elif qtn_cs < 90:
-                max_strain = 3.0
-            elif qtn_cs < 130:
-                max_strain = 1.0
-            else:
-                # Avoid a hard zero: very dense sands can still experience small volumetric strains.
-                # Keep a conservative lower-bound so "FS<1 but settlement=0" does not occur.
-                max_strain = 0.3
-            strain = max_strain * (1.0 - fs)
-
-        thickness = depth - (float(df.loc[i - 1, 'depth']) if i > 0 else 0.0)
-        thickness = max(thickness, 0.0)
-        layer_settlement = (strain / 100.0) * thickness
-
-        strain_pct_list.append(float(strain))
-        settlement_list.append(float(layer_settlement))
-
-    df['rd'] = rd_list
-    df['CSR'] = csr_list
-    df['CRR'] = crr_capacity_list
-    df['FS'] = fs_list
-    df['Liquefy'] = np.where(df['Screened_Out'], 'Screened (Ic>2.6)', np.where(pd.to_numeric(df['FS'], errors='coerce') < 1.0, 'Yes', 'No'))
-    df['Strain_%'] = strain_pct_list
-    df['Settlement_m'] = settlement_list
-    df['u0_design'] = u0_design_list
-    df['sigma_ve_design'] = sigma_ve_design_list
-    df['K_sigma'] = k_sigma_list
-    df['MSF'] = msf_list
-
-    total_settlement = float(df['Settlement_m'].sum())
-    return df, total_settlement
+    out = _cpt_factor_of_safety(df, pga, gwl_design, UNIT_WT_WATER, rd_of, msf_of, k_sigma_of)
+    return out, float(out['Settlement_m'].sum())
 
 def _create_single_method_sheet(workbook, sheet_name, df, metadata, plot_image_bytes=None, unit_system='imperial'):
     """sheet"""
@@ -1981,6 +1970,9 @@ def _create_single_method_sheet(workbook, sheet_name, df, metadata, plot_image_b
                 fmt = float_fmt_3
             else:
                 fmt = center_fmt
+            # Layers above the water table (or clay) have no CRR/FS: 99 and empty numbers are shown as a dash
+            if isinstance(value, (float, np.floating)) and (not np.isfinite(value) or (base_name == 'FS' and value >= 50)):
+                value, fmt = '-', center_fmt
             worksheet.write(DATA_START_ROW + row_idx, col_idx, value, fmt)
     
     # 
@@ -2033,10 +2025,10 @@ def _create_single_method_sheet(workbook, sheet_name, df, metadata, plot_image_b
             "   rd = 1.174 - 0.0267*z (30<z<=75 ft)",
             "",
             "2. Cyclic Stress Ratio (CSR)",
-            "   CSR = 0.65 * (σv/σv') * PGA * rd / MSF",
+            "   CSR = 0.65 * (σv/σv') * PGA * rd",
             "",
             "3. SPT Corrections",
-            "   N60 = N * CE * CB * CR * CS",
+            "   N60 = N * CE/0.60  (enter N already corrected for borehole, rod and sampler)",
             "   CN = (Pa/σv')^0.5 <= 1.7",
             "   (N1)60 = N60 * CN",
             "",
@@ -2069,10 +2061,10 @@ def _create_single_method_sheet(workbook, sheet_name, df, metadata, plot_image_b
             "   CRR = exp( (N1)60cs/14.1 + ... - 2.8 )",
             "",
             "5. Magnitude Scaling Factor (MSF)",
-            "   MSF = 6.9*exp(-Mw/4) - 0.058",
+            "   MSF = 1 + (MSFmax - 1)*(8.64*exp(-Mw/4) - 1.325),  MSFmax = 1.09 + ((N1)60cs/31.5)^2 <= 2.2",
             "",
             "6. Factor of Safety",
-            "   FS = CRR / CSR"
+            "   FS = (CRR7.5 * MSF * Kσ) / CSR"
         ]
     
     #  "Methodology & Formulas"（）
@@ -2104,7 +2096,7 @@ def _write_cpt_methodology_to_worksheet(worksheet, workbook, method_code, start_
             ('   If Ic(n=0.5) > 2.6 → Trial 3: n=0.7', ''),
             ('', ''),
             ('2. Clean-sand correction (Kc)', ''),
-            ('   Ic ≤ 1.64: Kc = 1.0', ''),
+            ('   Ic ≤ 1.64, or Ic < 2.36 with F < 0.5%: Kc = 1.0', ''),
             ('   Ic > 1.64: Kc = −0.403×Ic⁴ + 5.581×Ic³ − 21.63×Ic² + 33.75×Ic − 17.88', ''),
             ('   (qc1N)cs = Kc × qc1N', ''),
             ('', ''),
@@ -2112,13 +2104,21 @@ def _write_cpt_methodology_to_worksheet(worksheet, workbook, method_code, start_
             ('   (qc1N)cs < 50: CRR7.5 = 0.833×((qc1N)cs/1000) + 0.05', ''),
             ('   50 ≤ (qc1N)cs < 160: CRR7.5 = 93×((qc1N)cs/1000)³ + 0.08', ''),
             ('', ''),
-            ('4. CSR, rd, MSF, Kσ, FS (same as I&B)', ''),
+            ('   (qc1N)cs ≥ 160: too dense to liquefy', ''),
+            ('', ''),
+            ('4. CSR, rd, MSF, Kσ, FS', ''),
+            ('   rd = 1 − 0.00765z (z ≤ 9.15 m); 1.174 − 0.0267z (≤ 23 m); 0.744 − 0.008z (≤ 30 m); 0.5 below', ''),
+            ('   MSF = 10^2.24 / Mw^2.56 ≤ 1.5', ''),
+            ('   Kσ = (σ\'v/Pa)^(f−1) for σ\'v > Pa,  f = 1 − 0.005×Dr, 0.6 to 0.8', ''),
+            ('   FS = CRR7.5 × MSF × Kσ / CSR, below the design water table only', ''),
+            ('', ''),
+            ('5. Settlement: strain curves of Zhang, Robertson & Brachman (2002)', ''),
         ]
     else:
         title = 'Methodology & Formulas — Boulanger & Idriss (2014) CPT Liquefaction'
         formulas = [
-            ('1. FCeq from preliminary Ic', ''),
-            ('   FCeq = 1.375×Ic³ − 3.51×Ic² − 1.43×Ic − 16.5', 'clamped [0, 100]'),
+            ('1. Fines content FCeq from Ic', ''),
+            ('   FCeq = 80×Ic − 137', 'limited to 0–100; Ic uses Q = (qt−σv)/Pa × (Pa/σ\'v)^n'),
             ('', ''),
             ('2. Iterative CN convergence (|ΔCN| ≤ 0.001)', ''),
             ('   Start CN = 1.0. Loop:', ''),
@@ -2132,6 +2132,11 @@ def _write_cpt_methodology_to_worksheet(worksheet, workbook, method_code, start_
             ('   CRR7.5 = exp(qc1Ncs/113 + (qc1Ncs/1000)² − (qc1Ncs/140)³ + (qc1Ncs/137)⁴ − 2.8)', ''),
             ('', ''),
             ('4. CSR, rd, MSF, Kσ, FS', ''),
+            ('   MSF = 1 + (MSFmax−1)×(8.64×exp(−Mw/4) − 1.325),  MSFmax = 1.09 + (qc1Ncs/180)³ ≤ 2.2', ''),
+            ('   Kσ = 1 − Cσ×ln(σ\'v/Pa) ≤ 1.1,  Cσ = 1/(37.3 − 8.27×(qc1Ncs)^0.264) ≤ 0.3', ''),
+            ('   FS = CRR7.5 × MSF × Kσ / CSR, below the design water table only', ''),
+            ('', ''),
+            ('5. Settlement: strain curves of Zhang, Robertson & Brachman (2002)', ''),
         ]
     title_fmt = workbook.add_format({
         'bold': True, 'font_size': 14, 'bg_color': 'white', 'border': 1, 'border_color': 'white'
@@ -2218,7 +2223,7 @@ def _create_spt_methodology_sheet(workbook, method_code, unit_system='imperial')
             "",
             "2. Iterative SPT Correction (CN depends on (N1)60cs, which depends on CN)",
             "   Start: CN = 1.0. Loop until |ΔCN| < 0.001:",
-            "   (N1)60 = N×CE×CB×CR×CS×CN",
+            "   (N1)60 = N×(CE/0.60)×CN",
             "   ΔN1,60 = exp(1.63 + 9.7/(FC+0.01) − (15.7/(FC+0.01))²)",
             "   (N1)60cs = (N1)60 + ΔN1,60",
             "   m = 0.784 − 0.0768×√(N1)60cs",
@@ -2317,7 +2322,7 @@ def _create_symbol_description_sheet(workbook, unit_system='imperial', test_type
             ('CRR7.5', 'Cyclic resistance ratio at Mw=7.5. Base resistance from qc1Ncs; piecewise curve (Robertson) or B&I 2014 formula. Screened-out rows are left blank.', '-', '-'),
             ('CRR', 'Cyclic resistance ratio (capacity). CRR = CRR7.5 × MSF × Kσ. Screened-out rows are left blank.', '-', '-'),
             ('FS', 'Factor of safety. FS = CRR/CSR. FS < 1.0 → liquefaction likely; FS ≥ 1.0 → no liquefaction. Screened-out rows are left blank.', '-', '-'),
-            ('Strain', 'Volumetric strain (%). Post-liquefaction volumetric strain from Zhang et al. (2002) style; function of FS and qc1Ncs.', '%', '%'),
+            ('Strain', 'Volumetric strain (%). Volumetric strain after liquefaction, Zhang, Robertson & Brachman (2002); function of FS and qc1Ncs.', '%', '%'),
             ('S', 'Settlement increment. Vertical settlement of the layer from liquefaction. S = (Strain/100) × layer thickness.', 'm', 'ft'),
         ]
         for idx, (sym, desc, mu, iu) in enumerate(cpt_symbols, start=3):
@@ -2369,7 +2374,7 @@ def _create_symbol_description_sheet(workbook, unit_system='imperial', test_type
     common_symbols = [
         ('rd', 'Stress reduction factor. Depth-dependent factor reducing CSR with depth. NCEER: Liao & Whitman; I&B 2014: rd = exp(α(z)+β(z)×Mw).'),
         ('α, β', 'Parameters for rd. I&B 2014: α(z) = −1.012−1.126×sin(z/11.73+5.133), β(z) = 0.106+0.118×sin(z/11.28+5.142). z in m.'),
-        ('N60', 'SPT N-value corrected for 60% hammer efficiency. N60 = N × CE × CB × CR × CS. Energy correction factors.'),
+        ('N60', 'SPT N-value corrected for 60% hammer efficiency. N60 = N × CE/0.60. Enter N already corrected for borehole diameter, rod length and sampler (CB, CR, CS).'),
         ('(N1)60', 'Overburden-corrected SPT. (N1)60 = N60 × CN. Normalized to effective stress of 1 atm.'),
         ('(N1)60cs', 'Equivalent clean-sand blow count. (N1)60cs = (N1)60 + ΔN1,60. Fines-corrected; used for CRR7.5.'),
         ('CN', 'Overburden correction factor. CN = (Pa/σ\'v)^m ≤ 1.7. I&B: m from iterative (N1)60cs; NCEER: m = 0.5.'),

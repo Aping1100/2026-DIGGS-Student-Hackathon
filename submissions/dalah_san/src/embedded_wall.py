@@ -1108,7 +1108,7 @@ def _draw_heave(g: Ground, L: float, B: Optional[float], hv: Dict[str, float], u
     ax.plot(ln(B1 * np.cos(th)), ln(toe + B1 * np.sin(th)), color=gc.C_WARN, lw=2.4)
     ax.plot([ln(-0.7071 * B1), 0], [ln(toe + 0.7071 * B1), ln(toe)], color=gc.C_WARN, lw=1.6, ls=(0, (4, 3)))
     ax.plot([ln(B1)] * 2, [0, ln(toe)], color=gc.C_WARN, lw=2.4)
-    ax.text(ln(B1 / 2), ln(g.De * 0.68), "soil weight + surcharge\n(driving)", fontsize=9, ha="center", va="center", bbox=gc.label_box())
+    ax.text(ln(B1 / 2), ln(g.De * (0.68 if g.dw_ret > 0.9 * g.De or g.dw_ret < 0.4 * g.De else 0.3)), "soil weight + surcharge\n(driving)", fontsize=9, ha="center", va="center", bbox=gc.label_box())
     ax.text(ln(B1 / 2), ln(toe), "very wide cut" if wide else f"B1 = {gc.show_text(B1, 'length', us)}", fontsize=9, ha="center", va="center", bbox=gc.label_box())
     ax.set_aspect("equal", adjustable="datalim" if B1 < 0.3 * L else "box")
     ax.set_title(f"Basal heave FS = {hv['fs']:.2f}" + (", very stiff wall" if hv["stiff"] else ", embedment not counted"), fontsize=11, loc="left", fontweight="bold")

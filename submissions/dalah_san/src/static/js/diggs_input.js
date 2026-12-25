@@ -28,7 +28,7 @@
     function fillRetainingWall(layers) {
         const field = (key) => byId(`dt-retaining-wall-${key}`);
         const u = factors(unitsOf('dt-retaining-wall-units'));
-        const set = (key, v) => { field(key).value = tidy(v); };
+        const set = (key, v) => { field(key).value = tidy(v); field(key).dispatchEvent(new Event('input', { bubbles: true })); }; // the event redraws the input diagram
         const H = (Number(field('stem_height').value) + Number(field('base_thickness').value)) / u.len;
         const behind = layers.filter((r) => r.top < H);
         const thick = (r) => Math.min(r.bottom, H) - r.top;
@@ -91,7 +91,7 @@
         },
         cantilever: { before: () => byId('cantilever-num-layers').parentElement.parentElement, fill: (layers) => { window.updateCantileverStratigraphicTable(wallRows(layers)); return []; }, table: 'cantilever-stratigraphic-table' },
         pile: { before: () => document.querySelector('#pile-foundation-page .dt-layers').closest('.card'), fill: fillPile, card: true },
-        retaining: { before: () => document.querySelector('#retaining-wall-page .dt-grid'), fill: fillRetainingWall, card: true },
+        retaining: { before: () => document.querySelector('#retaining-wall-page .dt-sketch'), fill: fillRetainingWall, card: true },
     };
 
     const statusOf = (tool) => byId(`diggs-status-${tool}`);
