@@ -37,6 +37,8 @@ UNITS: Dict[str, Tuple[str, str, float, int, int]] = {
     "section_m": ("cm³/m", "in³/ft", 0.0186000744, 0, 2),
     "modulus": ("GPa", "ksi", 145.0377377, 1, 0),
     "steel": ("MPa", "ksi", 0.1450377377, 0, 1),
+    "soil_modulus": ("MPa", "ksf", 20.88543423, 1, 0),
+    "cv": ("m²/yr", "ft²/yr", 10.76391042, 2, 1),
     "inertia": ("cm⁴", "in⁴", 1.0 / 41.62314256, 0, 0),
     "nh": ("kN/m³", "pci", 0.0036839606, 0, 1),
     "angle": ("°", "°", 1.0, 1, 1),

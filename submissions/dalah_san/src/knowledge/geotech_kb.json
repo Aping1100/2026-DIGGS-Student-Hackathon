@@ -374,6 +374,72 @@
       "tex": ["\\text{Sand, short, free: } H_u = \\dfrac{\\gamma' D L^3 K_p}{2\\,(e + L)}", "\\text{Sand, short, fixed: } H_u = 1.5\\,\\gamma' D L^2 K_p", "\\text{Sand, long, free: } M_y = H_u\\left(e + \\dfrac{2}{3}f\\right), \\quad f = 0.82\\sqrt{\\dfrac{H_u}{\\gamma' D K_p}}", "\\text{Clay: soil reaction } 9\\,S_u D \\text{ below } 1.5D", "\\text{Clay, long, free: } M_y = H_u\\left(e + 1.5D + \\dfrac{1}{2}f\\right), \\quad f = \\dfrac{H_u}{9\\,S_u D}", "\\text{Fixed head, long: replace } M_y \\text{ by } 2M_y"],
       "limits": ["One uniform soil over the upper part of the pile.", "Gives strength, not movement: check deflection separately."],
       "sources": [["DAS_FE", "§9.18, pp. 456-470"], ["SOPE2", "§18.6.1, Example 18.7"]]
+    },
+    {
+      "id": "settlement-stress",
+      "topic": "Shallow foundation",
+      "title": "Net pressure and stress increase below a footing",
+      "tools": ["foundation-settlement"],
+      "summary": "Settlement comes from the net pressure: the footing pressure minus the weight of the soil that was dug out. The increase fades with depth, by Boussinesq elastic theory or by the simple 2:1 spread.",
+      "formulas": ["q(net) = P/(B·L) − σv0 at the base", "2:1 spread: Δσ = q·B·L/((B + z)(L + z))", "Boussinesq, corner: Δσ = q/2π·[atan(a·b/(z·R)) + (a·b·z/R)(1/(a² + z²) + 1/(b² + z²))]"],
+      "tex": ["q_{net} = \\dfrac{P}{B\\,L} - \\sigma_{v0}", "\\text{2:1 spread: } \\Delta\\sigma = \\dfrac{q\\,B\\,L}{(B+z)(L+z)}", "\\Delta\\sigma = \\dfrac{q}{2\\pi}\\left[\\tan^{-1}\\dfrac{a\\,b}{z\\,R} + \\dfrac{a\\,b\\,z}{R}\\left(\\dfrac{1}{a^2+z^2} + \\dfrac{1}{b^2+z^2}\\right)\\right], \\quad R = \\sqrt{a^2+b^2+z^2}"],
+      "limits": ["Continue the soil layers down to where the increase is less than 10% of the existing stress, or to rock.", "The stress under the centre is larger than the average under the footing. The centre is the safer choice for clay."],
+      "sources": [["UFC10", "Chapter 4"]]
+    },
+    {
+      "id": "settlement-schmertmann",
+      "topic": "Shallow foundation",
+      "title": "Settlement on sand: Schmertmann",
+      "tools": ["foundation-settlement"],
+      "summary": "Adds up the strain of thin slices below a rigid footing. The influence factor grows to a peak at B/2 (square) or B (strip), then falls to zero at 2B or 4B. C1 is for embedment, C2 for creep.",
+      "formulas": ["s = C1·C2·q(net)·Σ(Iz·Δz/Es)", "C1 = 1 − 0.5·σ'z0/q(net) ≥ 0.5", "C2 = 1 + 0.2·log(t/0.1 yr)", "Izp = 0.5 + 0.1·√(q(net)/σ'zp)"],
+      "tex": ["s = C_1\\,C_2\\,q_{net}\\sum\\dfrac{I_z\\,\\Delta z}{E_s}", "C_1 = 1 - 0.5\\,\\dfrac{\\sigma'_{z0}}{q_{net}} \\ge 0.5", "C_2 = 1 + 0.2\\,\\log\\dfrac{t}{0.1\\text{ yr}}", "I_{zp} = 0.5 + 0.1\\sqrt{\\dfrac{q_{net}}{\\sigma'_{zp}}}"],
+      "limits": ["Es from N60 is an average correlation (10, 17.5 or 30 ksf per blow for silty sand, clean sand, gravel; 40% more for a strip). A CPT or a load test is better.", "Between square and strip (L/B from 1 to 10) the tool interpolates."],
+      "sources": [["UFC10", "§5-4.1.2, Eq. 5-7 to 5-9, Table 5-3, Figure 5-7"]]
+    },
+    {
+      "id": "settlement-elastic",
+      "topic": "Shallow foundation",
+      "title": "Elastic immediate settlement",
+      "tools": ["foundation-settlement"],
+      "summary": "Average settlement of a flexible loaded area on elastic ground. The tool adds up the layers with Steinbrenner's formula, down to 5B. It is also used for the undrained, immediate settlement of clay with Eu and ν = 0.5.",
+      "formulas": ["s = Σ q(net)·(1 − ν²)/Ei·(I(z bottom) − I(z top))"],
+      "tex": ["s = \\sum\\dfrac{q_{net}\\,(1-\\nu^2)}{E_i}\\left[I(z_{bot}) - I(z_{top})\\right]"],
+      "limits": ["Poisson's ratio is 0.3 for sand and 0.5 for clay without drainage.", "The reduction for embedment is left out, which is on the safe side.", "Clay close to bearing failure (FS below about 3) settles more than this."],
+      "sources": [["UFC10", "§5-4.1.1, §5-5.1, Figure 5-6, Figure 5-10"]]
+    },
+    {
+      "id": "settlement-consolidation",
+      "topic": "Shallow foundation",
+      "title": "Primary consolidation of clay",
+      "tools": ["foundation-settlement"],
+      "summary": "Clay slowly loses water under new load. Below the preconsolidation stress σ'p it settles little (Cr); above it, much more (Cc). σ'p = OCR·σ'v0.",
+      "formulas": ["s = H/(1 + e0)·[Cr·log(σ'p/σ'v0) + Cc·log((σ'v0 + Δσ)/σ'p)]", "If σ'v0 + Δσ ≤ σ'p: s = H/(1 + e0)·Cr·log((σ'v0 + Δσ)/σ'v0)"],
+      "tex": ["s = \\dfrac{H}{1+e_0}\\left[C_r\\log\\dfrac{\\sigma'_p}{\\sigma'_{v0}} + C_c\\log\\dfrac{\\sigma'_{v0}+\\Delta\\sigma}{\\sigma'_p}\\right]", "\\text{If } \\sigma'_{v0}+\\Delta\\sigma \\le \\sigma'_p: \\; s = \\dfrac{H}{1+e_0}\\,C_r\\log\\dfrac{\\sigma'_{v0}+\\Delta\\sigma}{\\sigma'_{v0}}"],
+      "limits": ["Cc, Cr, e0 and σ'p should come from consolidation tests on good samples.", "The formula is one-dimensional. For stiff clay under a small footing the real value is lower."],
+      "sources": [["UFC10", "§5-5.2, Eq. 5-12 to 5-14, Figure 5-13"]]
+    },
+    {
+      "id": "settlement-time",
+      "topic": "Shallow foundation",
+      "title": "Time rate and secondary compression",
+      "tools": ["foundation-settlement"],
+      "summary": "The excess water pressure leaves through the nearest sand. Four times the drainage length takes sixteen times as long. After that the clay keeps creeping slowly.",
+      "formulas": ["Tv = cv·t/Hdr²;  50%: Tv = 0.197;  90%: Tv = 0.848", "ss = Cα/(1 + e0)·H·log(t/tp)"],
+      "tex": ["T_v = \\dfrac{c_v\\,t}{H_{dr}^2}; \\qquad 50\\%: T_v = 0.197; \\qquad 90\\%: T_v = 0.848", "s_s = \\dfrac{C_\\alpha}{1+e_0}\\,H\\,\\log\\dfrac{t}{t_p}"],
+      "limits": ["The tool solves the vertical flow equation in thin slices, so layers with different cv and a stress increase that fades with depth are included.", "Cα/Cc is typically 0.04 for inorganic clay, 0.05 for organic clay and 0.06 for peat. The tool uses Cr in place of Cc while the clay stays below σ'p.", "tp is taken at 95% of primary consolidation."],
+      "sources": [["UFC10", "§5-5.3, §5-5.4, Eq. 5-15 and 5-18, Table 5-6, Figure 5-23"]]
+    },
+    {
+      "id": "settlement-limits",
+      "topic": "Shallow foundation",
+      "title": "How much settlement is acceptable",
+      "tools": ["foundation-settlement"],
+      "summary": "IBC asks the geotechnical report to state the expected total and differential settlement, but gives no general limit. The difference between columns does the damage, not the total.",
+      "formulas": ["Angular distortion = differential settlement/column distance ≤ 1/500"],
+      "tex": ["\\dfrac{\\delta}{l} \\le \\dfrac{1}{500}"],
+      "limits": ["1 in (25 mm) total is a common limit for footings in practice. The structural engineer sets the real one.", "Differential settlement is estimated as 75% of the total on sand and 100% on clay."],
+      "sources": [["IBC24", "§1803.6"], ["UFC01", "angular distortion limit"], ["UFC10", "§5-6"]]
     }
   ]
 }

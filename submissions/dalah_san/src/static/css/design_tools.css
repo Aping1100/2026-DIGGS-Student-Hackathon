@@ -87,7 +87,7 @@ input[name="diaphragm-surcharge-mode"] { width: 18px; height: 18px; flex: none; 
 
 /* Input diagram of the retaining wall. Colours follow the light / dark theme through the text colour. */
 .dt-sketch-box { overflow-x: auto; }
-.dt-sketch svg { display: block; width: 100%; min-width: 560px; max-width: 860px; margin: 0 auto; color: var(--text-primary); }
+.dt-sketch svg { display: block; width: 100%; min-width: 460px; max-width: 860px; margin: 0 auto; color: var(--text-primary); }
 .dt-sketch text { fill: currentColor; stroke: none; font-size: 14px; font-family: inherit; }
 .dt-sketch path { fill: none; stroke: currentColor; stroke-width: 1.4; }
 .dt-sketch .dt-ground { fill: rgba(163, 124, 82, 0.32); stroke: none; }
@@ -104,3 +104,25 @@ input[name="diaphragm-surcharge-mode"] { width: 18px; height: 18px; flex: none; 
 .dt-sketch .dt-dim.is-on path:not(.dt-hit) { stroke-width: 2.6; }
 html[data-theme="light"] .dt-sketch .dt-water { color: #14598f; }
 html[data-theme="light"] .dt-sketch .dt-dim[data-dim]:hover, html[data-theme="light"] .dt-sketch .dt-dim.is-on { color: #6a2fa0; }
+
+/* Inputs on the left in compact rows, the diagram stays in view on the right */
+.dt-split { display: grid; grid-template-columns: minmax(350px, 5fr) 7fr; gap: 16px; align-items: start; margin-bottom: 16px; }
+.dt-split .dt-inputs .dt-card { margin-bottom: 10px; padding: 12px 16px; }
+.dt-split .section-header { margin-bottom: 6px; padding-bottom: 4px; }
+.dt-split .dt-field { grid-template-columns: minmax(0, 1fr) 158px; gap: 8px; margin-bottom: 3px; }
+.dt-split .dt-field label { font-size: 13px; line-height: 1.25; }
+.dt-split .dt-field input, .dt-split .dt-field select { height: 30px; padding: 2px 8px; font-size: 13px; }
+.dt-split .dt-unit { width: 42px; }
+.dt-split .dt-sketch { position: sticky; top: 12px; margin-bottom: 0; }
+@media (max-width: 1150px) { .dt-split { grid-template-columns: minmax(0, 1fr); } .dt-split .dt-sketch { position: static; order: -1; } }
+.dt-layers input:disabled { opacity: 0.25; cursor: not-allowed; }
+.dt-tabs { display: flex; gap: 8px; margin-bottom: 22px; border-bottom: 2px solid rgba(184, 169, 201, 0.4); }
+.dt-tabs button { padding: 12px 24px; border: 0; border-bottom: 3px solid transparent; background: transparent; color: var(--text-secondary); font-size: 14px; font-weight: 700; cursor: pointer; }
+.dt-tabs button.active { color: var(--c-tab); border-bottom-color: var(--c-tab); }
+.dt-split .dt-field select { min-height: 30px; padding: 2px 8px !important; }
+.dt-split .dt-sketch { padding: 12px 16px; }
+.dt-layers th, .dt-layers td { padding: 5px 4px; }
+.dt-layers td { min-width: 62px; }
+.dt-layers td:nth-child(2) { min-width: 104px; }
+.dt-layers td:last-child { min-width: 0; }
+.dt-layers td .dt-small { margin-top: 0; }

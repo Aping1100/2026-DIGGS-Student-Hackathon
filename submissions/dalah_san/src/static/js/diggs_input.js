@@ -24,6 +24,17 @@
         return ['OCR of clay is entered as 1 (normally consolidated). It is only used by the β method, which also needs φ\' of the clay.'];
     }
 
+    // N in a DIGGS file is the field value, so it is only a first estimate of N60.
+    function fillSettlement(layers) {
+        const u = factors(unitsOf('dt-foundation-settlement-units'));
+        window.designTools.setLayers('foundation-settlement', layers.map((r) => [r.code, r.type, tidy(r.bottom * u.len), tidy(r.gamma * u.gamma, 2), r.type === 'D' ? r.n ?? '' : '',
+            r.type === 'U' && r.su ? tidy(300 * r.su * (u.stress === 1 ? 0.001 : u.stress)) : '', '', '', '', '', '']));
+        const notes = ['N from the file was entered as N60. Correct it for the hammer energy if you know it.'];
+        if (layers.some((r) => r.type === 'D' && r.n == null)) notes.push('Some sand layers have no N value: type N60 or Es.');
+        if (layers.some((r) => r.type === 'U')) notes.push('Clay layers need Cc, Cr, e0, OCR and cv from consolidation tests. Eu was estimated as 300·Su.');
+        return notes;
+    }
+
     // The borehole is taken to start at the top of the wall.
     function fillRetainingWall(layers) {
         const field = (key) => byId(`dt-retaining-wall-${key}`);
@@ -91,7 +102,8 @@
         },
         cantilever: { before: () => byId('cantilever-num-layers').parentElement.parentElement, fill: (layers) => { window.updateCantileverStratigraphicTable(wallRows(layers)); return []; }, table: 'cantilever-stratigraphic-table' },
         pile: { before: () => document.querySelector('#pile-foundation-page .dt-layers').closest('.card'), fill: fillPile, card: true },
-        retaining: { before: () => document.querySelector('#retaining-wall-page .dt-sketch'), fill: fillRetainingWall, card: true },
+        settlement: { before: () => document.querySelector('#foundation-settlement-page .dt-split'), fill: fillSettlement, card: true, plain: true },
+        retaining: { before: () => document.querySelector('#retaining-wall-page .dt-split'), fill: fillRetainingWall, card: true },
     };
 
     const statusOf = (tool) => byId(`diggs-status-${tool}`);

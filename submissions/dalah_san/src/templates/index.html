@@ -15,7 +15,7 @@
     <!-- Leaflet CSS (local, to satisfy strict CSP that blocks external CDNs) -->
     <link rel="stylesheet" href="{{ url_for('static', filename='vendor/leaflet/leaflet.css') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}?v=5">
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/design_tools.css') }}?v=5">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/design_tools.css') }}?v=6">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/theme.css') }}?v=5">
     <script src="{{ url_for('static', filename='js/theme.js') }}?v=1"></script>
 </head>
@@ -1729,6 +1729,13 @@
             <h2>Shallow Foundation</h2>
         </div>
 
+        <div class="dt-tabs" role="tablist">
+            <button type="button" role="tab" class="active" aria-selected="true" data-sf-tab="bearing" onclick="switchShallowTab('bearing')">Bearing Capacity</button>
+            <button type="button" role="tab" aria-selected="false" data-sf-tab="settlement" onclick="switchShallowTab('settlement')">Settlement</button>
+        </div>
+        <div id="foundation-settlement-page" hidden></div>
+
+        <div id="sf-bearing-tab">
         <!-- Unit System (reference: Liquefaction) -->
         <div class="card" style="margin-bottom: 20px;">
             <div class="section-header">
@@ -1992,6 +1999,7 @@
         </style>
 
         <!-- Results area removed (Bearing Capacity Results) -->
+        </div>
     </div>
 
     <!-- Forms are built by static/js/design_tools.js -->
@@ -2086,8 +2094,8 @@ window.addEventListener('unhandledrejection', function(e) {
         });
     </script>
     <script src="{{ url_for('static', filename='js/script.js') }}?v=6" defer></script>
-    <script src="{{ url_for('static', filename='js/design_tools.js') }}?v=5" defer></script>
-    <script src="{{ url_for('static', filename='js/diggs_input.js') }}?v=3" defer></script>
+    <script src="{{ url_for('static', filename='js/design_tools.js') }}?v=6" defer></script>
+    <script src="{{ url_for('static', filename='js/diggs_input.js') }}?v=4" defer></script>
 <div id="infoPanel" class="floating-panel">
     <div class="panel-header">
         <span>Calculation points illustration</span>
