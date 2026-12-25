@@ -30,6 +30,7 @@ import pile_lateral as pl
 import pile_settlement as ps
 import retaining_wall as rw
 import shallow_foundation as sf
+import overall_stability as overall
 import slope_stability as ss
 import soil_nail as sn
 import support_design as sd
@@ -620,7 +621,6 @@ class SupportDesign(Base):
 
 class SlopeStability(Base):
     FT, PSF, PCF = 0.3048, 0.04788026, 0.1570875
-    WALL = dict(geometry="wall", height=10, wall_depth=2.5, condition="temporary", layers=[dict(code="SM", type="D", bottom=30, gamma=18, phi=33)])
 
     def fs(self, **data):
         return ss.analyse(data).raw
@@ -656,11 +656,6 @@ class SlopeStability(Base):
         self.assertEqual(r["by"], "line")
         self.assertLess(r["FS"], 0.9 * r["case"]["fs"]["spencer"])
 
-    def test_anchors_hold_the_wall(self):
-        anchors = dict(anchors="yes", anchor_depths="2.5, 6.25", anchor_load="436, 446", anchor_free="4.7, 4.5", anchor_bond="8.7, 8.9", anchor_inclination=15, anchor_spacing=2.5)
-        plain, held = self.fs(**self.WALL), self.fs(**self.WALL, **anchors)
-        self.assertGreater(held["FS"], plain["FS"] + 0.1)
-
     def test_yield_coefficient_gives_fs_one(self):
         r = self.fs(**CASES["slope-stability"])
         self.assertLess(r["FS_seismic"], r["FS"])
@@ -671,6 +666,79 @@ class SlopeStability(Base):
         for change in (dict(height=0), dict(slope_ratio=-1), dict(layers=[]), dict(anchors="yes", anchor_depths="2, 4", anchor_load="100, 200, 300", anchor_free="5", anchor_bond="5", anchor_spacing=2)):
             with self.assertRaises(gc.InputError):
                 ss.analyse(dict(CASES["slope-stability"], **change))
+
+
+class OverallStability(Base):
+    """Walls: slip surfaces below the wall, from the entries of each wall tool."""
+    SAND = [ss.Layer("SM", True, 0, 30, 18, 33, 0, 0)]
+    ANCHORS = dict(de=10, dl=12.5, supports="2.5, 6.25", spacing=2.5, inclination=15, free_length=6, bond_length=8, layers=[dict(code="SM", type="D", bottom=30, gamma=18, phi=33)])
+
+    @staticmethod
+    def required(rep, label):
+        return next(c["required"] for c in rep.checks if c["label"] == label)
+
+    def solve(self, *a, info, kh=0.0, **k):
+        rep = gc.Report("x", "x", "metric")
+        overall.add(rep, overall.wall_section(*a, **k), info, 1.3, kh)
+        return rep.raw
+
+    def test_same_result_as_the_former_wall_option_of_the_slope_page(self):
+        self.near(self.solve(10, 2.5, self.SAND, 30, info=dict(D=2.5, front=0, heel=0))["overall_fs"], 1.6233, .1)
+        r = self.solve(10, 2.5, self.SAND, 30, 1, 4, 10, (4, 11), 10, info=dict(D=2.5, front=1, heel=4), kh=.1)
+        self.near(r["overall_fs"], 1.1509, .1)
+        self.near(r["overall_fs_seismic"], 0.9759, .1)
+
+    def test_strip_load_equals_a_limited_surcharge_and_lowers_fs(self):
+        info = dict(D=2.5, front=0, heel=0)
+        none, all_over = (self.solve(10, 2.5, self.SAND, 30, q=q, info=info)["overall_fs"] for q in (0, 40))
+        strip = self.solve(10, 2.5, self.SAND, 30, strips=[(40, 0, 500)], info=info)["overall_fs"]
+        self.near(strip, all_over, .01)
+        self.assertLess(all_over, none)
+
+    def test_anchors_count_and_struts_do_not(self):
+        fs = lambda **k: sd.analyse(dict(self.ANCHORS, **k)).raw["overall_fs"]
+        short, long = fs(), fs(free_length=14)
+        strut = fs(support="strut", strut_d=610, strut_t=12.7, strut_fy=248, strut_length=20)
+        self.near(strut, 1.6233, .1)
+        self.assertGreater(long, strut + .1)
+        self.assertGreaterEqual(long, short)
+
+    def test_excavation_tools_use_their_own_ground(self):
+        for tool in (ew.cantilever_report, ew.supported_report):
+            data = dict(de=8, dl=18, ds=6, dw_ret=3, dw_exc=8, layers=LAYERS)
+            plain, loaded = tool(data), tool(dict(data, surcharge_q=50, overall="permanent"))
+            self.assertLess(loaded.raw["overall_fs"], plain.raw["overall_fs"])
+            self.assertIn("1.3", self.required(plain, "Overall stability, FS"))
+            self.assertIn("1.5", self.required(loaded, "Overall stability, FS"))
+            off = tool(dict(data, overall="skip"))
+            self.assertNotIn("overall_fs", off.raw)
+            self.assertEqual(len(plain.figures), len(off.figures) + 2)
+        same = [t(data).raw["overall_fs"] for t in (ew.cantilever_report, ew.supported_report)]
+        self.near(*same, .01)
+
+    def test_strength_ratio_grows_with_depth_and_short_layers_are_extended(self):
+        layers = [dict(code="CL", type="U", bottom=12, gamma=18, su=.3)]
+        rep = ew.cantilever_report(dict(de=4, dl=12, dw_ret=2, dw_exc=4, su_mode="ratio", layers=layers))
+        su = [ly.su for ly in rep.raw["overall"]["s"].layers]
+        self.assertEqual(su, sorted(su))
+        self.assertGreater(len(su), 5)
+        self.assertTrue(any("extended below the wall tip" in n for n in rep.notes))
+
+    def test_retaining_wall(self):
+        wall = CASES["retaining-wall"]
+        dry, wet, quake = (rw.analyse(dict(wall, **k)) for k in ({}, dict(water_depth=2, gamma1_sat=20), dict(kh=.2)))
+        self.assertLess(wet.raw["overall_fs"], dry.raw["overall_fs"])
+        self.assertLess(quake.raw["overall_fs_seismic"], dry.raw["overall_fs"])
+        self.assertIn("1.1", self.required(quake, "Seismic overall stability, FS"))
+        shallow = rw.analyse(dict(wall, firm_depth=.5, phi2=0, c2=60)).raw["overall_fs"]
+        self.assertGreater(shallow, rw.analyse(dict(wall, phi2=0, c2=60)).raw["overall_fs"] - .01)
+        rock = rw.analyse(dict(wall, foundation="rock"))
+        self.assertEqual(next(c["status"] for c in rock.checks if c["label"] == "Overall stability, FS"), "N/A")
+        self.assertTrue(rw.analyse(dict(wall, embedment=7)).checks)
+
+    def test_slope_page_sends_walls_to_their_own_pages(self):
+        with self.assertRaisesRegex(gc.InputError, "Retaining Wall"):
+            ss.analyse(dict(CASES["slope-stability"], geometry="wall"))
 
 
 class MseWall(Base):

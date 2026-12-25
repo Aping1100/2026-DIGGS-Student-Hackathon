@@ -421,7 +421,7 @@
         return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Section through the pile and the soil layers, with a plan of the pile group">${out.join('')}</svg>`;
     }
 
-    /* ------------------------------------------------------------------ input sketch of the slope or wall */
+    /* ------------------------------------------------------------------ input sketch of the slope */
     function slopeDiagram(value, unit, rows) {
         const W = 560, HT = 400, base = HT - 14;
         const num = (k, usual) => { const v = parseFloat(value(k)); return v > 0 ? v : usual; };
@@ -429,9 +429,9 @@
         const list = (k) => value(k).split(/[,;]/).filter((v) => v.trim() !== '').map(Number).filter(Number.isFinite);
         const text = (k, sym) => (value(k) !== '' ? `${sym} = ${value(k)} ${unit(k)}`.trim() : sym);
         const label = (x, y, t, anchor = 'middle') => `<text x="${x}" y="${y}" text-anchor="${anchor}">${esc(t)}</text>`;
-        const kind = value('geometry'), wall = kind === 'wall';
+        const kind = value('geometry');
         const datum = kind === 'points' && list('ground_y').length ? Math.min(...list('ground_y')) : 0;
-        let H = num('height', 10), crest = wall ? 0 : num('slope_ratio', 2) * H, pts;
+        let H = num('height', 10), crest = num('slope_ratio', 2) * H, pts;
         const rise = Math.tan((Math.min(40, zero('back_slope')) * Math.PI) / 180);
         if (kind === 'points') {
             const x = list('ground_x'), y = list('ground_y');
@@ -442,11 +442,11 @@
             pts = pts.map(([a, b]) => [a, b - low]);
             crest = pts.find((p) => p[1] >= H - 1e-9)[0];
         }
-        const D = wall ? zero('wall_depth') : 0, long = value('anchors') === 'yes' ? ['anchor_free', 'anchor_bond'].reduce((sum, k) => sum + (list(k).length ? Math.max(0, ...list(k)) : 0.6 * H), 0) : 0;
-        const side = Math.max(1.1 * H, 0.35 * crest, wall ? 1.08 * long : 1.08 * long - 0.8 * crest);
+        const long = value('anchors') === 'yes' ? ['anchor_free', 'anchor_bond'].reduce((sum, k) => sum + (list(k).length ? Math.max(0, ...list(k)) : 0.6 * H), 0) : 0;
+        const side = Math.max(1.1 * H, 0.35 * crest, 1.08 * long - 0.8 * crest);
         const x0 = pts ? pts[0][0] - 0.2 * H : -Math.max(0.9 * H, 0.3 * crest), x1 = pts ? pts[pts.length - 1][0] + 0.2 * H : crest + side;
         if (!pts) pts = [[0, 0], [crest, H], [x1, H + (x1 - crest) * rise]];
-        const peak = Math.max(...pts.map((p) => p[1])), deep = Math.max(0.45 * H, 1.35 * D);
+        const peak = Math.max(...pts.map((p) => p[1])), deep = 0.45 * H;
         const s = Math.min((W - 20) / (x1 - x0), (base - 62) / (peak + deep));
         const X = (v) => +(10 + ((W - 20) - s * (x1 - x0)) / 2 + (v - x0) * s).toFixed(1), Y = (v) => +(62 + (peak - v) * s).toFixed(1), bottom = Math.min(base, Y(-deep));
         const ground = (x) => {
@@ -475,28 +475,21 @@
         const water = value('water');
         if (water === 'levels') {
             const back = H - zero('water_depth'), front = -(parseFloat(value('water_front')) || 0), at = crest + num('water_distance', H);
-            const enter = front > 0 && !wall && kind !== 'points' ? (front / H) * crest : 0;
-            const d = wall ? `M${X(x0)} ${Y(front)}H${X(0)}V${Y(back)}H${X(x1)}`
-                : `M${X(x0)} ${Y(front)}H${X(enter)}` + Array.from({ length: 41 }, (_, i) => enter + ((x1 - enter) * i) / 40).map((x) => `L${X(x)} ${Y(Math.min(ground(x), at > enter ? Math.min(back, front + ((back - front) * (x - enter)) / (at - enter)) : back))}`).join('');
+            const enter = front > 0 && kind !== 'points' ? (front / H) * crest : 0;
+            const d = `M${X(x0)} ${Y(front)}H${X(enter)}` + Array.from({ length: 41 }, (_, i) => enter + ((x1 - enter) * i) / 40).map((x) => `L${X(x)} ${Y(Math.min(ground(x), at > enter ? Math.min(back, front + ((back - front) * (x - enter)) / (at - enter)) : back))}`).join('');
             out.push(`<g class="dt-dim dt-water" data-dim="water_depth"><path stroke-dasharray="8 4" d="${d}"/>${label(X(x1) - 6, Y(Math.min(back, ground(x1))) - 6, text('water_depth', 'dw'), 'end')}</g>`);
         } else if (water === 'points') {
             const x = list('water_x'), y = list('water_y');
             if (x.length > 1 && x.length === y.length) out.push(`<g class="dt-dim dt-water" data-dim="water_y"><path stroke-dasharray="8 4" d="M${x.map((v, i) => `${X(v)} ${Y(y[i] - datum)}`).join('L')}"/></g>`);
         }
         out.push(`<path class="dt-surface" d="${face}"/>`);
-        if (wall) {
-            const a = zero('base_front'), b = zero('base_back');
-            out.push(`<rect class="dt-concrete" x="${X(0) - 7}" y="${Y(H) - 4}" width="7" height="${(Y(-D) - Y(H) + 4).toFixed(1)}"/>`);
-            if (a + b > 0) out.push(`<rect class="dt-concrete" x="${X(-a) - 7}" y="${Y(-D) - 8}" width="${(X(b) - X(-a) + 7).toFixed(1)}" height="8"/>`);
-            if (D > 0) out.push(dim('wall_depth', `M${X(0) - 24} ${Y(0)}V${Y(-D)}`, `${tick(X(0) - 24, Y(0))}${tick(X(0) - 24, Y(-D))}${label(X(0) - 32, (Y(0) + Y(-D)) / 2 + 5, text('wall_depth', 'D'), 'end')}`));
-        }
         if (value('anchors') === 'yes') {
             const inc = (zero('anchor_inclination') * Math.PI) / 180, c = Math.cos(inc), n = Math.sin(inc), free = list('anchor_free'), bond = list('anchor_bond');
             out.push('<g class="dt-dim" data-dim="anchor_depths">');
             list('anchor_depths').filter((d) => d >= 0 && d < H).forEach((d, i) => {
                 const f = free[i] ?? free[0] ?? 0.6 * H, e = f + (bond[i] ?? bond[0] ?? 0.6 * H), y = H - d;
                 let x = 0;
-                for (let k = 0; k <= 400 && !wall; k++) { x = pts[0][0] + ((crest - pts[0][0]) * k) / 400; if (ground(x) >= y) break; }
+                for (let k = 0; k <= 400; k++) { x = pts[0][0] + ((crest - pts[0][0]) * k) / 400; if (ground(x) >= y) break; }
                 out.push(`<path d="M${X(x)} ${Y(y)}L${X(x + f * c)} ${Y(y - f * n)}"/><path style="stroke-width:7" d="M${X(x + f * c)} ${Y(y - f * n)}L${X(x + e * c)} ${Y(y - e * n)}"/>`);
             });
             out.push('</g>');
@@ -510,7 +503,7 @@
         }
         const q = zero('surcharge_q');
         if (q) {
-            const a = crest + Math.max(zero('surcharge_from'), wall ? 1e-6 : 0), b = Math.min(value('surcharge_width') === '' ? x1 : a + num('surcharge_width', 1), x1), n = Math.max(1, Math.min(14, Math.floor((X(b) - X(a)) / 22)));
+            const a = crest + zero('surcharge_from'), b = Math.min(value('surcharge_width') === '' ? x1 : a + num('surcharge_width', 1), x1), n = Math.max(1, Math.min(14, Math.floor((X(b) - X(a)) / 22)));
             if (b > a) {
                 const arrows = Array.from({ length: n + 1 }, (_, i) => a + ((b - a) * i) / n).map((x) => { const u = X(x), v = Y(ground(x)); return `M${u} ${v - 20}V${v - 3}M${u - 3} ${v - 8}L${u} ${v - 3}L${u + 3} ${v - 8}`; }).join('');
                 out.push(`<g class="dt-dim" data-dim="surcharge_q"><path d="${arrows}M${X(a)} ${Y(ground(a)) - 20}L${X(b)} ${Y(ground(b)) - 20}"/>${label((X(a) + X(b)) / 2, Y(ground(b)) - 27, text('surcharge_q', 'q'))}</g>`);
@@ -521,30 +514,10 @@
         if (kind !== 'points') {
             const dx = X(x0) + 30, hy = (Y(0) + Y(H)) / 2;
             out.push(dim('height', `M${dx} ${Y(0)}V${Y(H)}`, `${tick(dx, Y(0))}${tick(dx, Y(H))}<path class="dt-guide" d="M${dx - 10} ${Y(H)}H${X(crest) - 8}"/>${label(dx + 8, hy, text('height', 'H'), 'start')}`));
-            if (!wall) out.push(`<g class="dt-dim" data-dim="slope_ratio">${label(X(crest / 2) - 10, Y(H / 2) - 8, `${value('slope_ratio')}H : 1V`, 'end')}</g>`);
+            out.push(`<g class="dt-dim" data-dim="slope_ratio">${label(X(crest / 2) - 10, Y(H / 2) - 8, `${value('slope_ratio')}H : 1V`, 'end')}</g>`);
         }
         if (zero('kh')) out.push(`<g class="dt-dim" data-dim="kh"><path d="M64 26H24m8 -5l-8 5l8 5"/>${label(72, 31, `kh = ${value('kh')}`, 'start')}</g>`);
-        return `<svg viewBox="0 0 ${W} ${Math.round(bottom + 10)}" role="img" aria-label="Section through the slope or wall with its soil layers">${out.join('')}</svg>`;
-    }
-
-    // Wall, soil, water, surcharge and support depths typed in the anchors and struts tab
-    function copyWall(page) {
-        const from = (k) => byId(`dt-support-design-${k}`)?.value ?? '', set = (k, v) => { byId(`dt-slope-stability-${k}`).value = v; };
-        const imperial = document.querySelector('input[name="dt-support-design-units"]:checked').value;
-        page.querySelector(`input[name="dt-slope-stability-units"][value="${imperial}"]`).click();
-        const H = Number(from('de')), anchored = from('support') === 'anchor';
-        set('geometry', 'wall'); set('height', from('de')); set('wall_depth', tidy(Math.max(0, Number(from('dl')) - H))); set('base_front', 0); set('base_back', 0); set('back_slope', 0);
-        const wet = from('water_depth') !== '' && Number(from('water_depth')) < H;
-        set('water', wet ? 'levels' : 'none'); set('water_depth', wet ? from('water_depth') : ''); set('water_front', 0);
-        set('surcharge_q', from('surcharge_q')); set('surcharge_from', 0); set('surcharge_width', '');
-        const rows = [...document.querySelectorAll('#support-design-page .dt-layers tbody tr')].map((tr) => ['code', 'type', 'bottom', 'gamma', 'phi', 'su'].map((k) => tr.querySelector(`[data-key="${k}"]`)).map((el) => (el.disabled ? '' : el.value)));
-        set('anchors', anchored ? 'yes' : 'none');
-        if (anchored) {
-            ['inclination', 'spacing'].forEach((k) => set(`anchor_${k}`, from(k)));
-            set('anchor_depths', from('supports')); set('anchor_free', from('free_length')); set('anchor_bond', from('bond_length')); set('anchor_load', '');
-        }
-        setLayers('slope-stability', rows.map(([code, type, bottom, gamma, phi, su]) => [code, type, bottom, gamma, phi, 0, su]));
-        return `Wall, soil, water and surcharge were copied.${anchored ? ' Type the anchor loads, free lengths and bond lengths from the results of that tab.' : ' Struts are not counted: they cannot hold a mass that slides under the wall.'}`;
+        return `<svg viewBox="0 0 ${W} ${Math.round(bottom + 10)}" role="img" aria-label="Section through the slope with its soil layers">${out.join('')}</svg>`;
     }
 
     // Excavation, soil, water and support depths typed in the supported wall tab
@@ -705,7 +678,7 @@
 
     const FORMS = {
         'retaining-wall': {
-            page: 'cantilever-wall-page', title: '', name: 'Retaining Wall', note: 'Concrete cantilever wall: overturning, sliding and bearing, with optional water and earthquake.',
+            page: 'cantilever-wall-page', title: '', name: 'Retaining Wall', note: 'Concrete cantilever wall: overturning, sliding, bearing and overall stability, with optional water and earthquake.',
             diagram: wallDiagram,
             sections: [
                 ['Earth pressure', [
@@ -721,10 +694,12 @@
                     ['surcharge', 'Surcharge q', 'stress', 10], ['water_depth', 'Water depth below top dw (blank = none)', 'length', '']]],
                 ['Soil under the base', [
                     ['foundation', 'Foundation', null, 'soil', [['soil', 'Soil'], ['rock', 'Rock']]], ['gamma2', 'Unit weight γ', 'gamma', 19], ['phi2', "Friction angle φ'", 'angle', 20], ['c2', "Cohesion c'", 'stress', 40],
-                    ['k1', 'Base friction k1 (δ = k1·φ)', 'none', 0.667], ['k2', 'Base adhesion k2 (ca = k2·c)', 'none', 0.667], ['passive_fraction', 'Passive pressure counted (0 to 1)', 'none', 0]]],
+                    ['k1', 'Base friction k1 (δ = k1·φ)', 'none', 0.667], ['k2', 'Base adhesion k2 (ca = k2·c)', 'none', 0.667], ['passive_fraction', 'Passive pressure counted (0 to 1)', 'none', 0],
+                    ['firm_depth', 'Firm ground below the base (blank = deep)', 'length', '']]],
                 ['Earthquake and safety factors', [
                     ['kh', 'Horizontal coefficient kh (full value; the tool applies 0.7)', 'none', 0], ['kv', 'Vertical coefficient kv', 'none', 0],
-                    ['fs_overturning', 'Required FS, overturning (IBC: 1.5 or more)', 'none', 1.5], ['fs_sliding', 'Required FS, sliding (IBC: 1.5 or more)', 'none', 1.5], ['fs_bearing', 'Required FS, bearing', 'none', 3]]],
+                    ['fs_overturning', 'Required FS, overturning (IBC: 1.5 or more)', 'none', 1.5], ['fs_sliding', 'Required FS, sliding (IBC: 1.5 or more)', 'none', 1.5], ['fs_bearing', 'Required FS, bearing', 'none', 3],
+                    ['overall', 'Overall stability', null, 'permanent', [['permanent', 'Permanent or critical (FS 1.5)'], ['temporary', 'Temporary (FS 1.3)']]]]],
             ],
         },
         'mse-wall': {
@@ -867,12 +842,13 @@
             ],
         },
         'support-design': {
-            page: 'support-design-page', title: '', name: 'Anchor and Strut Design', note: 'Loads on ground anchors or struts, then the size of the anchor, strut, wale and wall section.',
+            page: 'support-design-page', title: '', name: 'Anchor and Strut Design', note: 'Loads on ground anchors or struts, the size of the anchor, strut, wale and wall section, and overall stability.',
             diagram: supportDiagram, copy: ['Copy from Supported Wall', copySupports],
             sections: [
                 ['Excavation and supports', [
                     ['support', 'Support type', null, 'anchor', [['anchor', 'Ground anchors'], ['strut', 'Struts']]], ['de', 'Excavation depth H', 'length', 10], ['dl', 'Wall length, top to tip', 'length', 14],
-                    ['supports', 'Support depths, top to bottom', 'lengths', '2, 5, 8'], ['spacing', 'Horizontal spacing s', 'length', 2.5], ['width', 'Excavation width (blank = very wide)', 'length', 20]]],
+                    ['supports', 'Support depths, top to bottom', 'lengths', '2, 5, 8'], ['spacing', 'Horizontal spacing s', 'length', 2.5], ['width', 'Excavation width (blank = very wide)', 'length', 20],
+                    ['overall', 'Overall stability', null, 'temporary', [['permanent', 'Permanent or critical (FS 1.5)'], ['temporary', 'Temporary (FS 1.3)'], ['skip', 'Skip']]]]],
                 ['Loads', [
                     ['surcharge_q', 'Surcharge q', 'stress', 10], ['surcharge_k', 'Surcharge factor K (blank = Ka; 1.0 in clay)', 'none', ''], ['surcharge_sh', 'Extra uniform lateral pressure', 'stress', 0],
                     ['water_depth', 'Water depth behind the wall (blank = none)', 'length', ''],
@@ -913,20 +889,18 @@
             },
         },
         'slope-stability': {
-            page: 'slope-stability-page', title: 'Slope & Overall Stability', note: 'Slopes, retaining walls and supported cuts: five methods of slices, with a search for the critical slip surface.',
-            diagram: slopeDiagram, copy: ['Copy from Anchors & Struts', copyWall],
+            page: 'slope-stability-page', title: 'Slope Stability', note: 'Natural slopes, cuts and embankments: five methods of slices, with a search for the critical slip surface. Walls and excavations have this check on their own pages.',
+            diagram: slopeDiagram,
             sections: [
                 ['Ground', [
-                    ['geometry', 'Shape', null, 'slope', [['slope', 'Simple slope'], ['wall', 'Wall or supported cut'], ['points', 'Own section (points)']]],
-                    ['height', 'Height H', 'length', 10, null, { geometry: ['slope', 'wall'] }], ['slope_ratio', 'Slope, horizontal to 1 vertical', 'none', 2, null, { geometry: ['slope'] }],
-                    ['wall_depth', 'Wall bottom below the ground in front', 'length', 3, null, { geometry: ['wall'] }], ['base_front', 'Base in front of the wall face', 'length', 0, null, { geometry: ['wall'] }],
-                    ['base_back', 'Base behind the wall face', 'length', 0, null, { geometry: ['wall'] }],
+                    ['geometry', 'Shape', null, 'slope', [['slope', 'Simple slope'], ['points', 'Own section (points)']]],
+                    ['height', 'Height H', 'length', 10, null, { geometry: ['slope'] }], ['slope_ratio', 'Slope, horizontal to 1 vertical', 'none', 2, null, { geometry: ['slope'] }],
                     ['ground_x', 'Ground x, left (toe) to right', 'lengths', '0, 12, 16, 26, 40', null, { geometry: ['points'] }], ['ground_y', 'Ground elevations', 'lengths', '0, 5, 5, 10, 10', null, { geometry: ['points'] }],
-                    ['back_slope', 'Ground slope behind the crest', 'angle', 0, null, { geometry: ['slope', 'wall'] }]]],
+                    ['back_slope', 'Ground slope behind the crest', 'angle', 0, null, { geometry: ['slope'] }]]],
                 ['Water', [
                     ['water', 'Water', null, 'levels', [['none', 'None'], ['levels', 'Level behind and in front'], ['points', 'Water line (points)'], ['ru', 'Pore pressure ratio ru']]],
                     ['water_depth', 'Water depth behind, below the crest', 'length', 4, null, { water: ['levels'] }], ['water_front', 'Water depth in front, below the toe (minus = above)', 'length', 0, null, { water: ['levels'] }],
-                    ['water_distance', 'Distance of the level behind the crest (blank = H)', 'length', '', null, { water: ['levels'], geometry: ['slope', 'points'] }],
+                    ['water_distance', 'Distance of the level behind the crest (blank = H)', 'length', '', null, { water: ['levels'] }],
                     ['water_x', 'Water line x', 'lengths', '0, 20, 40', null, { water: ['points'] }], ['water_y', 'Water line elevations', 'lengths', '0, 4, 7', null, { water: ['points'] }], ['ru', 'ru', 'none', 0.2, null, { water: ['ru'] }]]],
                 ['Loads', [
                     ['surcharge_q', 'Surcharge q', 'stress', 10], ['surcharge_from', 'Distance from the crest', 'length', 1], ['surcharge_width', 'Surcharge width (blank = no end)', 'length', ''],
@@ -1145,7 +1119,7 @@
 
     window.runCantileverAnalysis = function () {
         run('cantilever-excavation', 'Cantilever Excavation', {
-            ...wallPayload('cantilever'), fs_required: valueOf('cantilever-fss-r'), surcharge_q: valueOf('cantilever-surcharge-q'), width: valueOf('cantilever-width'),
+            ...wallPayload('cantilever'), fs_required: valueOf('cantilever-fss-r'), surcharge_q: valueOf('cantilever-surcharge-q'), width: valueOf('cantilever-width'), overall: valueOf('cantilever-overall'),
         });
     };
 
@@ -1154,7 +1128,7 @@
         run('supported-wall', 'Supported Diaphragm Wall Depth', {
             ...wallPayload('diaphragm'), ds: valueOf('diaphragm-ds'), d1: valueOf('diaphragm-d1'), ocr: valueOf('diaphragm-ocr'), k0_clay: valueOf('diaphragm-k0-clay'), ms: valueOf('diaphragm-ms'), width: valueOf('diaphragm-width'), wall_type: valueOf('diaphragm-wall-type'),
             clay_method: valueOf('diaphragm-clay-method'), su_mode: valueOf('diaphragm-su-mode'), cw_c: ratioOf('diaphragm-cw-c'), cw_su: ratioOf('diaphragm-cw-su'),
-            fss_required: valueOf('diaphragm-fss-r'), fsh_required: valueOf('diaphragm-fsh-r'),
+            fss_required: valueOf('diaphragm-fss-r'), fsh_required: valueOf('diaphragm-fsh-r'), overall: valueOf('diaphragm-overall'),
             surcharge_q: strips ? 0 : valueOf('diaphragm-surcharge-q'), surcharge_sh: strips ? 0 : valueOf('diaphragm-surcharge-sh'),
             strips: strips ? [...document.querySelectorAll('#diaphragm-sub-table-body tr')].map((row) => ({
                 z: cell(row, 'diaphragm-sub-z'), a: cell(row, 'diaphragm-sub-a'), b: cell(row, 'diaphragm-sub-b'), q: cell(row, 'diaphragm-sub-q'),

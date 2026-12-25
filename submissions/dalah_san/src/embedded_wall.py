@@ -21,6 +21,7 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 import numpy as np
 
 import geo_common as gc
+import overall_stability as overall
 from geo_common import GAMMA_W, InputError, Reader, Report
 
 # Minimum safety factors, see the "wall-safety-us" entry of the knowledge base
@@ -396,7 +397,7 @@ def _common_notes(rep: Report, g: Ground, L: float) -> None:
         rep.notes.append("Clay (U) layers use total stress with Su; their water pressure is already inside the total stress.")
         if g.min_fluid > 0:
             rep.notes.append(f"Above excavation level, active pressure in clay is taken as at least {gc.show_text(g.min_fluid, 'gamma', us)} × depth.")
-    rep.notes.append("Not checked here: wall deflection, ground settlement and overall slope stability.")
+    rep.notes.append("Not checked here: wall deflection and ground settlement.")
     last = g.layers[-1]
     if L > last.bot + 1e-6:
         rep.warnings.append(f"The wall is deeper than the last soil layer ({gc.show_text(last.bot, 'length', us)}); that layer was extended downwards.")
@@ -740,6 +741,7 @@ def cantilever_report(data: Dict[str, Any]) -> Report:
     g, r = read_ground(data, supported=False)
     L = r.num("dl", "Wall length", "length", positive=True, hi=150)
     fs_req = r.num("fs_required", "Required FS", "factor", FS_PASSIVE, lo=1.0, hi=5)
+    fso = overall.read_use(r, "temporary", True)
     B = r.opt("width", "Excavation width", "length", positive=True)
     if L <= g.De:
         raise InputError("Wall length must be greater than the excavation depth.")
@@ -826,6 +828,7 @@ def cantilever_report(data: Dict[str, Any]) -> Report:
     if hv and not hv["keyed"]:
         _heave_table(rep, g, hv)
         rep.figure("Basal heave in clay", _draw_heave(g, L, B, hv, us), "Orange: soil weight and surcharge that push down. Red: surface where the clay resists.")
+    overall.excavation_check(rep, g, L, fso, B)
     rep.raw.update(fs=fs, need=need, theory=theory, L=L, heave=hv)
     return rep
 
@@ -986,6 +989,7 @@ def supported_report(data: Dict[str, Any]) -> Report:
     dtop = r.opt("d1", "Top support depth", "length", lo=0)
     fss = r.num("fss_required", "Required FS, lateral", "factor", FS_PASSIVE, lo=1, hi=5)
     fsh = r.num("fsh_required", "Required FS, heave", "factor", FS_HEAVE, lo=1, hi=5)
+    fso = overall.read_use(r, "temporary", True)
     B = r.opt("width", "Excavation width", "length", positive=True)
     stiff = r.choice("wall_type", "Wall type", ["stiff", "flexible"], "stiff") == "stiff"
     if L <= g.De:
@@ -1081,6 +1085,7 @@ def supported_report(data: Dict[str, Any]) -> Report:
     _support_loads(rep, g, L, B, ds if dtop is None else dtop, ds, bool(hv) and hv["fs"] < fsh)
     if hv and not hv["keyed"]:
         rep.figure("Basal heave in clay", _draw_heave(g, L, B, hv, us, ds), "Orange: soil weight and surcharge that push down. Red: surface where the clay resists.")
+    overall.excavation_check(rep, g, L, fso, B, struts=True)
     rep.raw.update(fs=fs, ratio=r1 / d1 if d1 > 0 else math.inf, heave=hv, piping=pip, need_k=need_k, need_h=need_h, kick=k1)
     return rep
 
