@@ -1,5 +1,5 @@
 """
-Design tool routes: retaining wall, pile foundation, cantilever excavation and
+Design tool routes: retaining wall, pile foundation, footing settlement, cantilever excavation and
 supported wall, plus the knowledge base they cite.
 
 /api/design/<tool>/calculate returns the full report, figures included, so the page
@@ -9,6 +9,7 @@ from flask import Blueprint, jsonify, request, send_file
 
 import knowledge_base
 from embedded_wall import cantilever_report, supported_report
+from foundation_settlement import analyse as settlement_report
 from pile_foundation import analyse as pile_report
 from retaining_wall import analyse as wall_report
 
@@ -17,6 +18,7 @@ design_bp = Blueprint("design", __name__, url_prefix="/api")
 TOOLS = {
     "retaining-wall": (wall_report, "Retaining_Wall_Report.xlsx"),
     "pile-foundation": (pile_report, "Pile_Foundation_Report.xlsx"),
+    "foundation-settlement": (settlement_report, "Foundation_Settlement_Report.xlsx"),
     "cantilever-excavation": (cantilever_report, "Cantilever_Excavation_Report.xlsx"),
     "supported-wall": (supported_report, "Supported_Wall_Report.xlsx"),
 }

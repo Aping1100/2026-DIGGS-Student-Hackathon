@@ -13,11 +13,13 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
+import numpy as np
 import openpyxl
 from flask import Flask
 
 import diggs_layers
 import embedded_wall as ew
+import foundation_settlement as fs
 import geo_common as gc
 import liquefaction as lq
 import pile_foundation as pf
@@ -320,7 +322,62 @@ CASES = {
     "pile-foundation": dict(diameter=.8, length=15, load=500, n1=2, n2=2, spacing=2.4, lateral=50, yield_moment=700, lateral_modulus=8000, layers=LAYERS),
     "cantilever-excavation": dict(de=4, dl=14, dw_ret=3, dw_exc=4, layers=LAYERS),
     "supported-wall": dict(de=8, dl=18, ds=6, dw_ret=3, dw_exc=8, layers=LAYERS),
+    "foundation-settlement": dict(width=2.5, length=3, depth=1.5, load=900, water_depth=2, column_spacing=8, layers=[
+        dict(code="SM", type="D", bottom=4, gamma=18.5, n60=18),
+        dict(code="CL", type="U", bottom=8, gamma=18, modulus=20, cc=.25, cr=.04, e0=.85, ocr=2, cv=3),
+        dict(code="SP", type="D", bottom=18, gamma=19.5, n60=30)]),
 }
+
+
+class FoundationSettlement(Base):
+    def test_consolidation_ufc_figure_5_13(self):
+        soil = fs.Soil("CL", 0, 10, False, 18, None, None, .2, .015, 1e-12, 3500 / 3000)  # Cc/(1 + e0) = 0.2, Cr/(1 + e0) = 0.015
+        case = fs.Case(1, 1, 0, 999, [soil], 50, "center", "elastic", False, .04)
+        ground = dict(s0=np.array([3000.0]), layer=np.array([0]), sand=np.array([False]), h=np.array([10.0]))
+        self.near(fs.primary(case, ground, np.array([1000.0]))[0][0] * 12, 1.5, 2)
+
+    def test_time_rate_matches_terzaghi(self):
+        n = 100
+        h, one = np.full(n, 10 / n), np.ones(n)
+        for top, drain in ((True, 5), (False, 10)):
+            d = fs.Drainage(h, 2 * one, 50 * one, .01 * h, top, True)
+            for degree, tv in ((.5, .197), (.9, .848)):
+                self.near(d.time_for(degree) * 2 / drain ** 2, tv, .5)
+
+    def test_layered_time_rate_ufc_figure_5_23(self):
+        n = 40  # the book converts the layers with sqrt(cv); mv proportional to 1/sqrt(cv) makes that exact
+        h = np.repeat([12 / n, 8 / n, 16 / n], n)
+        cv = np.repeat([.05, 1.5, .9], n)
+        self.near(fs.Drainage(h, cv, np.ones(3 * n), h / np.sqrt(cv) * 1e-4, True, True).degree(365), .56, 2)
+
+    def test_elastic_factors(self):
+        deep = np.array([1e5])
+        self.near(fs.elastic_factor(1, 1, deep, .5)[0] * .75, .71, 1)  # UFC 3-220-10 Figure 5-6
+        self.near(4 * fs.steinbrenner(.5, .5, deep, .3)[0], 1.122, .2)  # centre of a flexible square
+        self.near(fs.corner_factor(1.0, 1.0, 1.0), .1752, .1)
+
+    def test_schmertmann_by_hand(self):
+        r = fs.analyse(dict(width=2, length=2, depth=1, load=800, water_depth=10, design_life=.1,
+                            layers=[dict(code="SP", type="D", bottom=20, gamma=18, modulus=20)])).raw
+        izp, c1 = .5 + .1 * math.sqrt(182 / 36), 1 - .5 * 18 / 182
+        self.near(r["total"], c1 * 182 / 20000 * ((.1 + izp) / 2 + izp / 2 * 3), .1)
+
+    def test_no_settlement_below_the_excavated_weight(self):
+        r = fs.analyse(dict(CASES["foundation-settlement"], load=100))
+        self.assertEqual(r.raw["total"], 0)
+        self.assertTrue(r.warnings)
+
+    def test_allowed_pressure_gives_the_allowed_settlement(self):
+        data = dict(CASES["foundation-settlement"], allowed=20)
+        r = fs.analyse(data).raw
+        again = fs.analyse(dict(data, load=(r["allowed_q"] + r["gross"] - r["q"]) * 7.5)).raw
+        self.near(again["total"], .020, .2)
+
+    def test_missing_clay_values_are_named(self):
+        data = dict(CASES["foundation-settlement"])
+        data["layers"] = [dict(data["layers"][0]), dict(data["layers"][1], cc=""), data["layers"][2]]
+        with self.assertRaisesRegex(gc.InputError, "Layer 2 Cc"):
+            fs.analyse(data)
 
 
 class ShallowFoundation(Base):

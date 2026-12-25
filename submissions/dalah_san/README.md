@@ -12,6 +12,7 @@ Dalah San is a geotechnical engineering web application that integrates DIGGS XM
 Current completed modules used for submission:
 - Liquefaction analysis
 - Shallow foundation analysis
+- Shallow foundation settlement (Schmertmann and elastic methods, consolidation of clay with time, secondary compression)
 - Deep excavation safety checks (uplift and sand boil)
 - Supported diaphragm wall depth (toe kick-out, basal heave, piping)
 - Cantilever excavation (wall length, moment, shear)

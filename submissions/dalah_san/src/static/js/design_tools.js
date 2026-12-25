@@ -1,5 +1,5 @@
 /*
- * Design tools: Retaining Wall, Pile Foundation, Supported Wall, Cantilever Excavation, Knowledge Base.
+ * Design tools: Retaining Wall, Pile Foundation, Settlement, Supported Wall, Cantilever Excavation, Knowledge Base.
  * One result window shows checks, figures and tables on the page; Excel is an optional download.
  */
 (function () {
@@ -12,7 +12,7 @@
     const UNITS = {
         length: ['m', 'ft', 3.280839895], settlement: ['mm', 'in', 1 / 25.4], gamma: ['kN/m³', 'pcf', 6.365880354],
         stress: ['kPa', 'ksf', 1 / 47.88025898], force: ['kN', 'kip', 1 / 4.4482216153], moment: ['kN·m', 'kip·ft', 0.7375621493],
-        modulus: ['GPa', 'ksi', 145.0377377], steel: ['MPa', 'ksi', 0.1450377377], nh: ['kN/m³', 'pci', 0.0036839606],
+        modulus: ['GPa', 'ksi', 145.0377377], soil_modulus: ['MPa', 'ksf', 20.88543423], cv: ['m²/yr', 'ft²/yr', 10.76391042], steel: ['MPa', 'ksi', 0.1450377377], nh: ['kN/m³', 'pci', 0.0036839606],
         angle: ['°', '°', 1], none: ['', '', 1],
     };
     const tidy = (v) => String(Number(Number(v).toPrecision(4)));
@@ -193,6 +193,66 @@
         return `<svg viewBox="0 0 ${W} ${HT}" role="img" aria-label="Section of the retaining wall with the input dimensions">${out.join('')}</svg>`;
     }
 
+    /* ------------------------------------------------------------------ input sketch of the footing on its soil layers */
+    function footingDiagram(value, unit, rows) {
+        const W = 560, H = 440, left = 96, right = W - 14, top = 78, foot = H - 40;
+        const num = (k, usual) => { const v = parseFloat(value(k)); return v > 0 ? v : usual; };
+        const text = (k, sym) => (value(k) !== '' ? `${sym} = ${value(k)} ${unit(k)}`.trim() : sym);
+        const label = (x, y, t, anchor = 'middle') => `<text x="${x}" y="${y}" text-anchor="${anchor}">${esc(t)}</text>`;
+        const depths = rows.map((r) => Number(r.bottom)).filter((v) => v > 0);
+        const Df = Math.max(0, Number(value('depth')) || 0), B = num('width', 2);
+        const dw = Number(value('water_depth')), wet = value('water_depth') !== '' && dw >= 0;
+        const deep = Math.max(...depths, Df + B, 1);
+        const mid = (left + right) / 2, sy = (foot - top) / deep, sx = Math.min(sy, (right - left) * 0.42 / B);
+        const Y = (v) => +(top + v * sy).toFixed(1), half = (B * sx) / 2;
+        const out = [];
+        let z = 0;
+        rows.forEach((r) => {
+            const bottom = Number(r.bottom);
+            if (!(bottom > z)) return;
+            const clay = r.type === 'U';
+            let y = Y((z + bottom) / 2) + 5;
+            if (wet && Math.abs(y - 5 - Y(dw)) < 12) y = Y(dw) - Y(z) > 20 ? Y(dw) - 6 : Y(dw) + 16; // keep the text off the water line
+            const what = clay ? (r.cc ? `Cc = ${r.cc}, OCR = ${r.ocr || 1}` : '') : (r.modulus ? `Es = ${r.modulus}` : (r.n60 ? `N60 = ${r.n60}` : ''));
+            out.push(`<rect class="${clay ? 'dt-ground' : 'dt-backfill'}" x="${left}" y="${Y(z)}" width="${right - left}" height="${(Y(bottom) - Y(z)).toFixed(1)}"/>`);
+            out.push(`<path class="dt-guide" d="M${left} ${Y(bottom)}H${right}"/>`);
+            if (Y(bottom) - Y(z) > 15) out.push(label(right - 8, y, [r.code, what].filter(Boolean).join('  '), 'end'));
+            if (Y(bottom) - Y(z) > 15) out.push(label(left - 8, Y(bottom) + 5, tidy(bottom), 'end'));
+            z = bottom;
+        });
+        out.push(`<path class="dt-surface" d="M${left} ${Y(0)}H${right}"/>`);
+        if (wet && dw < deep) {
+            out.push(`<g class="dt-dim dt-water" data-dim="water_depth"><path class="dt-hit" d="M${left} ${Y(dw)}H${right}"/><path stroke-dasharray="8 4" d="M${left} ${Y(dw)}H${right}"/><path class="dt-solid" d="M${left + 14} ${Y(dw)}l-6 -9h12z"/>${label(left + 26, Y(dw) + 16, text('water_depth', 'dw'), 'start')}</g>`);
+        }
+        const yb = Y(Df), th = Math.max(8, Math.min(18, yb - Y(0) || 14));
+        out.push(`<path class="dt-concrete" d="M${mid - half} ${yb}V${yb - th}H${mid - 7}V${Y(0) - 14}H${mid + 7}V${yb - th}H${mid + half}V${yb}Z"/>`);
+        out.push(`<g class="dt-dim" data-dim="load"><path d="M${mid} ${Y(0) - 50}V${Y(0) - 18}m-5 -8l5 8l5 -8"/>${label(mid + 10, Y(0) - 36, text('load', 'P'), 'start')}</g>`);
+        const tick = (x, y) => `<path d="M${x - 4} ${y + 4}L${x + 4} ${y - 4}"/>`;
+        if (Df > 0) {
+            const x = mid - half - 22;
+            out.push(`<g class="dt-dim" data-dim="depth"><path class="dt-hit" d="M${x} ${Y(0)}V${yb}"/><path d="M${x} ${Y(0)}V${yb}"/>${tick(x, Y(0))}${tick(x, yb)}${label(x, Y(0) - 8, text('depth', 'Df'))}</g>`);
+        }
+        out.push(`<g class="dt-dim" data-dim="width"><path class="dt-hit" d="M${mid - half} ${yb + 14}H${mid + half}"/><path d="M${mid - half} ${yb + 14}H${mid + half}"/>${tick(mid - half, yb + 14)}${tick(mid + half, yb + 14)}${label(mid, yb + 32, text('width', 'B'))}</g>`);
+        out.push(`<g class="dt-dim" data-dim="length">${label(mid, H - 12, `${text('length', 'L')} (into the page)`)}</g>`);
+        return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Section through the footing and the soil layers">${out.join('')}</svg>`;
+    }
+
+    // Footing size, depth, load and layers typed in the bearing capacity tab
+    function copyBearing(page) {
+        const d = window.getSfPayload();
+        page.querySelector(`input[name="dt-foundation-settlement-units"][value="${d.unit_system}"]`).click();
+        const set = (k, v) => { byId(`dt-foundation-settlement-${k}`).value = tidy(v); };
+        const us = d.unit_system === 'imperial';
+        set('width', Math.min(d.Lx, d.Ly));
+        set('length', Math.max(d.Lx, d.Ly));
+        set('depth', d.Df);
+        set('water_depth', d.Dw);
+        set('load', Number(d.load_D.Pz) + Number(d.load_L.Pz));
+        // Eu = 300 Su, in MPa or ksf
+        setLayers('foundation-settlement', d.layers.map((r) => [r.soil, r.drainage_type, tidy(r.z_bot), tidy(r.gamma_t), '', r.drainage_type === 'U' && r.Su > 0 ? tidy(300 * r.Su / (us ? 1 : 1000)) : '', '', '', '', '', '']));
+        return 'Size, depth, water, D + L load and soil layers were copied. Now enter N60 (or Es) for sand, and Cc, Cr, e0, OCR and cv for clay. Eu of clay was estimated as 300·Su.';
+    }
+
     /* ------------------------------------------------------------------ forms built from a description */
     const FORMS = {
         'retaining-wall': {
@@ -217,6 +277,27 @@
                     ['kh', 'Horizontal coefficient kh (full value; the tool applies 0.7)', 'none', 0], ['kv', 'Vertical coefficient kv', 'none', 0],
                     ['fs_overturning', 'Required FS, overturning (IBC: 1.5 or more)', 'none', 1.5], ['fs_sliding', 'Required FS, sliding (IBC: 1.5 or more)', 'none', 1.5], ['fs_bearing', 'Required FS, bearing', 'none', 3]]],
             ],
+        },
+        'foundation-settlement': {
+            page: 'foundation-settlement-page', title: '', name: 'Foundation Settlement', note: 'Immediate settlement, consolidation of clay with time, and long-term creep under one footing.',
+            diagram: footingDiagram, copy: ['Copy from Bearing Capacity', copyBearing],
+            sections: [
+                ['Footing', [
+                    ['width', 'Width B', 'length', 2.5], ['length', 'Length L', 'length', 3], ['depth', 'Foundation depth Df', 'length', 1.5], ['water_depth', 'Water table depth (blank = none)', 'length', 2],
+                    ['load', 'Service load P, with footing and soil on it', 'force', 900]]],
+                ['Limits', [
+                    ['allowed', 'Allowed total settlement', 'settlement', 25.4], ['column_spacing', 'Distance to next column (blank = skip)', 'length', ''], ['design_life', 'Design life (years)', 'none', 50]]],
+                ['Method', [
+                    ['immediate_method', 'Sand, immediate (all are compared)', null, 'schmertmann', [['schmertmann', 'Schmertmann'], ['elastic', 'Elastic, layered']]],
+                    ['stress_method', 'Stress increase for clay', null, 'center', [['center', 'Boussinesq, centre'], ['average', 'Boussinesq, average'], ['2:1', '2:1 spread']]],
+                    ['bottom_drainage', 'Water can drain below the last layer', null, 'no', [['no', 'No'], ['yes', 'Yes']]], ['creep_ratio', 'Secondary compression Cα/Cc', 'none', 0.04]]],
+            ],
+            layers: {
+                columns: [['code', 'Layer', null, 'text'], ['type', 'Drainage', null, 'type'], ['bottom', 'Bottom depth', 'length'], ['gamma', 'γ', 'gamma'], ['n60', 'N60', 'none', 'D'], ['modulus', 'Es / Eu', 'soil_modulus'],
+                    ['cc', 'Cc', 'none', 'U'], ['cr', 'Cr', 'none', 'U'], ['e0', 'e0', 'none', 'U'], ['ocr', 'OCR', 'none', 'U'], ['cv', 'cv', 'cv', 'U']],
+                rows: [['SM', 'D', 4, 18.5, 18, '', '', '', '', '', ''], ['CL', 'U', 8, 18, '', 20, 0.25, 0.04, 0.85, 2, 3], ['SP', 'D', 18, 19.5, 30, '', '', '', '', '', '']],
+                hint: 'D (sand) needs N60 or Es; Es is estimated from N60 when it is blank. U (clay) needs Cc, Cr, e0 and OCR from consolidation tests; cv gives the time rate and Eu the immediate part. Layers above the base only add weight.',
+            },
         },
         'pile-foundation': {
             page: 'pile-foundation-page', title: 'Pile Foundation', note: 'Single pile and group: compression, uplift, settlement, downdrag and lateral load.',
@@ -262,10 +343,10 @@
 
     function layerRow(columns, values) {
         const cells = columns.map(([key, label, kind, type], i) => {
-            const v = values[i] ?? '';
+            const v = values[i] ?? '', only = type === 'D' || type === 'U' ? ` data-only="${type}"` : '';
             if (type === 'type') return `<td><select data-key="type" aria-label="${label}"><option value="D"${v === 'D' ? ' selected' : ''}>D (sand)</option><option value="U"${v === 'U' ? ' selected' : ''}>U (clay)</option></select></td>`;
             if (type === 'text') return `<td><input type="text" maxlength="20" data-key="${key}" aria-label="${label}" value="${esc(v)}"></td>`;
-            return `<td><input type="number" step="any" data-key="${key}" data-kind="${kind}" aria-label="${esc(label)}" value="${v}"></td>`;
+            return `<td><input type="number" step="any" data-key="${key}" data-kind="${kind}"${only} aria-label="${esc(label)}" value="${v}"></td>`;
         });
         return `<tr>${cells.join('')}<td><button type="button" class="dt-small" data-act="remove" aria-label="Remove layer">×</button></td></tr>`;
     }
@@ -278,14 +359,15 @@
             <div class="dt-scroll"><table class="data-table dt-layers"><thead><tr>${form.layers.columns.map(([, l, k]) => `<th>${esc(l)}${k && UNITS[k][0] ? ` (<span data-unit="${k}">${UNITS[k][0]}</span>)` : ''}</th>`).join('')}<th></th></tr></thead>
             <tbody>${form.layers.rows.map((r) => layerRow(form.layers.columns, r)).join('')}</tbody></table></div>
             <button type="button" class="dt-small" data-act="add">+ Add layer</button>
-            <p class="dt-hint">D (sand) uses φ'. U (clay) uses Su; the β method also needs φ' and OCR.</p></div>` : '';
-        page.innerHTML = `<div class="header"><h2>${esc(form.title)}</h2></div><p class="dt-note">${esc(form.note)}</p>
+            <p class="dt-hint">${esc(form.layers.hint || "D (sand) uses φ'. U (clay) uses Su; the β method also needs φ' and OCR.")}</p></div>` : '';
+        const cards = form.sections.map(([t, fields]) => `<div class="card dt-card"><div class="section-header">${esc(t)}</div>${fields.map((f) => fieldHtml(tool, f)).join('')}</div>`).join('');
+        page.innerHTML = `${form.title ? `<div class="header"><h2>${esc(form.title)}</h2></div>` : ''}<p class="dt-note">${esc(form.note)}</p>
             <div class="card dt-card dt-units"><strong>Unit system</strong>
                 <label><input type="radio" name="dt-${tool}-units" value="metric" checked> Metric (m, kN, kPa)</label>
-                <label><input type="radio" name="dt-${tool}-units" value="imperial"> Imperial (ft, kip, ksf)</label></div>
-            ${form.diagram ? `<div class="card dt-card dt-sketch"><div class="section-header">Input diagram</div><div class="dt-sketch-box"></div>
-                <p class="dt-hint">Drawn to scale from your inputs. Click a label to go to its field; the field you are in is highlighted here.</p></div>` : ''}
-            <div class="dt-grid">${form.sections.map(([t, fields]) => `<div class="card dt-card"><div class="section-header">${esc(t)}</div>${fields.map((f) => fieldHtml(tool, f)).join('')}</div>`).join('')}</div>
+                <label><input type="radio" name="dt-${tool}-units" value="imperial"> Imperial (ft, kip, ksf)</label>
+                ${form.copy ? `<button type="button" class="dt-small" data-act="copy">${esc(form.copy[0])}</button><span class="dt-hint" role="status"></span>` : ''}</div>
+            ${form.diagram ? `<div class="dt-split"><div class="dt-inputs">${cards}</div><div class="card dt-card dt-sketch"><div class="section-header">Input diagram</div><div class="dt-sketch-box"></div>
+                <p class="dt-hint">Drawn to scale from your inputs. Click a label to go to its field; the field you are in is highlighted here.</p></div></div>` : `<div class="dt-grid">${cards}</div>`}
             ${layerCard}
             <div class="dt-run"><button type="button" class="btn-run" data-act="run">Run Analysis and Preview</button><p class="dt-hint">Figures and results appear on this page. Excel is optional.</p></div>`;
 
@@ -293,12 +375,15 @@
             const rule = JSON.parse(el.dataset.show);
             el.hidden = !Object.entries(rule).every(([k, ok]) => ok.includes(byId(`dt-${tool}-${k}`).value));
         });
+        const shade = () => page.querySelectorAll('[data-only]').forEach((el) => { // columns that this kind of soil does not use
+            el.disabled = el.closest('tr').querySelector('[data-key="type"]').value !== el.dataset.only;
+        });
         let units = 'metric', focused = '';
         const sketch = page.querySelector('.dt-sketch-box');
         const mark = () => sketch?.querySelectorAll('[data-dim]').forEach((g) => g.classList.toggle('is-on', g.dataset.dim === focused));
         const draw = () => {
             if (!sketch) return;
-            sketch.innerHTML = form.diagram((k) => byId(`dt-${tool}-${k}`).value, (k) => byId(`dt-${tool}-${k}`).parentElement.querySelector('.dt-unit').textContent);
+            sketch.innerHTML = form.diagram((k) => byId(`dt-${tool}-${k}`).value, (k) => byId(`dt-${tool}-${k}`).parentElement.querySelector('.dt-unit').textContent, layerData());
             mark();
         };
         if (sketch) {
@@ -321,6 +406,7 @@
                 units = next;
             }
             refresh();
+            shade();
             draw();
         });
         page.addEventListener('click', (e) => {
@@ -332,8 +418,11 @@
                 last[2] = tidy(Number(last[2] || 0) + (units === 'imperial' ? 15 : 5));
                 body.insertAdjacentHTML('beforeend', layerRow(form.layers.columns, last));
             }
-            if (act === 'run') run(tool, form.title, collect());
+            if (act === 'remove' || act === 'add') { shade(); draw(); }
+            if (act === 'copy') e.target.nextElementSibling.textContent = form.copy[1](page);
+            if (act === 'run') run(tool, form.title || form.name, collect());
         });
+        const layerData = () => [...page.querySelectorAll('.dt-layers tbody tr')].map((tr) => Object.fromEntries([...tr.querySelectorAll('[data-key]')].map((el) => [el.dataset.key, el.disabled ? '' : el.value])));
         const collect = () => {
             const data = { unit_system: units };
             page.querySelectorAll('.dt-field').forEach((el) => {
@@ -342,11 +431,12 @@
                 data[input.dataset.key] = input.value;
             });
             if (form.layers) {
-                data.layers = [...page.querySelectorAll('.dt-layers tbody tr')].map((tr) => Object.fromEntries([...tr.querySelectorAll('[data-key]')].map((el) => [el.dataset.key, el.value])));
+                data.layers = layerData();
             }
             return data;
         };
         refresh();
+        shade();
         draw();
     }
 
@@ -446,8 +536,18 @@
 
     // Replaces the soil layers of a form. Rows follow the columns of the form and use its current units.
     function setLayers(tool, rows) {
-        byId(FORMS[tool].page).querySelector('.dt-layers tbody').innerHTML = rows.map((r) => layerRow(FORMS[tool].layers.columns, r)).join('');
+        const body = byId(FORMS[tool].page).querySelector('.dt-layers tbody');
+        body.innerHTML = rows.map((r) => layerRow(FORMS[tool].layers.columns, r)).join('');
+        body.dispatchEvent(new Event('change', { bubbles: true })); // redraws the sketch
     }
+
+    // Bearing capacity and settlement share the Shallow Foundation page
+    window.switchShallowTab = function (name) {
+        document.querySelectorAll('[data-sf-tab]').forEach((b) => { b.classList.toggle('active', b.dataset.sfTab === name); b.setAttribute('aria-selected', b.dataset.sfTab === name); });
+        byId('sf-bearing-tab').hidden = name !== 'bearing';
+        byId('foundation-settlement-page').hidden = name !== 'settlement';
+        window.dispatchEvent(new Event('resize')); // a map drawn while hidden needs its size
+    };
 
     window.designTools = { figuresHtml, loadKb, run, setLayers };
     document.addEventListener('DOMContentLoaded', () => Object.keys(FORMS).forEach(buildForm));
