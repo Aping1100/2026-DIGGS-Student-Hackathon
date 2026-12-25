@@ -1341,6 +1341,8 @@ window.changeTab = function changeTab(name) {
             pageId = 'pile-foundation-page';
     } else if (name === 'Retaining Wall') {
             pageId = 'retaining-wall-page';
+    } else if (name === 'Slope Stability') {
+            pageId = 'slope-stability-page';
     } else if (name === 'Knowledge Base') {
             pageId = 'knowledge-base-page';
             window.designTools?.loadKb();

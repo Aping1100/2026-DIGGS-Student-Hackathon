@@ -19,7 +19,10 @@
     "CFR625": {"short": "23 CFR 625.4", "full": "Federal Highway Administration. 23 CFR Part 625, Design Standards for Highways. eCFR, read December 2026."},
     "CTTS": {"short": "Caltrans Trenching and Shoring Manual (2025)", "full": "California Department of Transportation. Trenching and Shoring Manual, July 2025, Chapters 6 and 8."},
     "AISC360": {"short": "ANSI/AISC 360", "full": "American Institute of Steel Construction. ANSI/AISC 360, Specification for Structural Steel Buildings. General engineering knowledge; the standard itself was not among the texts read."},
-    "ACI318": {"short": "ACI 318", "full": "American Concrete Institute. ACI 318, Building Code Requirements for Structural Concrete. General engineering knowledge; the standard itself was not among the texts read."}
+    "ACI318": {"short": "ACI 318", "full": "American Concrete Institute. ACI 318, Building Code Requirements for Structural Concrete. General engineering knowledge; the standard itself was not among the texts read."},
+    "FK77": {"short": "Fredlund and Krahn (1977)", "full": "D. G. Fredlund and J. Krahn. Comparison of slope stability methods of analysis. Canadian Geotechnical Journal 14 (1977), 429-439."},
+    "SP67": {"short": "Spencer (1967)", "full": "E. Spencer. A method of analysis of the stability of embankments assuming parallel inter-slice forces. Géotechnique 17 (1967), 11-26."},
+    "CTSLOPE": {"short": "Caltrans Seismic Overall Slope Stability (2025)", "full": "California Department of Transportation. Geotechnical Manual, Seismic Overall Slope Stability, December 2025."}
   },
   "entries": [
     {
@@ -505,11 +508,11 @@
       "id": "ground-anchor",
       "topic": "Deep excavation",
       "title": "Ground anchor: load, free length, bond length, tendon",
-      "tools": ["support-design"],
+      "tools": ["support-design", "slope-stability"],
       "summary": "The free length passes the failure plane, the bond length behind it holds the load in the ground, and the tendon steel must carry the test load.",
       "formulas": ["Anchor load = T·s / cos i", "Free length: past the failure plane by H/5 or 1.5 m", "Free length at least 4.5 m (strand) or 3 m (bar)", "Bond length = FS·load / ultimate load transfer; FS = 2 in soil, 3 in rock", "Tendon: design load ≤ 0.6·fpu·A"],
       "tex": ["P = \\dfrac{T\\,s}{\\cos i}", "L_{free} \\ge \\dfrac{(H-z)\\cos\\alpha}{\\sin(\\alpha+i)} + \\max\\left(\\dfrac{H}{5},\\ 1.5\\text{ m}\\right)", null, "L_b = \\dfrac{FS\\,P}{q_{ult}}\\text{, FS} = 2 \\text{ (soil), } 3 \\text{ (rock)}", "P \\le 0.6\\,f_{pu}\\,A_{ps}"],
-      "limits": ["Published bond values are for a first design only. Load tests on site decide.", "Bond lengths beyond about 12 m (40 ft) in soil or 10 m (33 ft) in rock add little.", "At least 4.5 m (15 ft) of soil above the bond center, and 1.5 m (5 ft) between anchors.", "Overall stability around the anchors is a separate check."],
+      "limits": ["Published bond values are for a first design only. Load tests on site decide.", "Bond lengths beyond about 12 m (40 ft) in soil or 10 m (33 ft) in rock add little.", "At least 4.5 m (15 ft) of soil above the bond center, and 1.5 m (5 ft) between anchors.", "Overall stability around the anchors is a separate check: use Slope Stability."],
       "sources": [["GEC4", "§5.3.4 to §5.3.8, Tables 6 to 10"], ["UFC20", "§5-5.2, Table 5-20"]]
     },
     {
@@ -533,6 +536,50 @@
       "tex": ["M = \\dfrac{w\\,s^2}{10} \\text{ (three or more spans), } \\dfrac{w\\,s^2}{8} \\text{ (fewer)}", "S = \\dfrac{M}{0.55\\,F_y}", "1.6\\,M \\le \\phi M_n\\text{, } 1.6\\,V \\le \\phi V_c"],
       "limits": ["For soldier piles the moment per unit length is multiplied by the pile spacing.", "Concrete: crack width, bar cutoff and joints are not checked."],
       "sources": [["GEC4", "§5.4.1, §5.4.3, Table 13"], ["CTTS", "§6-3"], ["ACI318", "one-way slab strength"]]
+    },
+    {
+      "id": "slope-methods",
+      "topic": "Slope stability",
+      "title": "Methods of slices: Ordinary, Bishop, Janbu, Spencer, Morgenstern-Price",
+      "tools": ["slope-stability"],
+      "summary": "The sliding mass is cut into vertical slices. FS is the soil strength divided by the strength that is needed for balance. The methods differ in the forces between slices and in the balance they satisfy.",
+      "formulas": ["FS = strength / shear stress for balance", "Ordinary: FS = Σ[c'·l + (W·cos α − u·l)·tan φ'] / Σ(W·sin α)", "Bishop: FS = Σ{[c'·b + (W − u·b)·tan φ'] / m} / Σ(W·sin α), m = cos α + sin α·tan φ' / FS", "Janbu: horizontal force balance, then a correction for the depth of the surface", "Spencer: X = E·tan θ, one angle θ for all slices; force and moment balance", "Morgenstern-Price: X = λ·f(x)·E, f(x) = half sine; force and moment balance"],
+      "tex": ["FS = \\dfrac{\\tau_f}{\\tau_{mob}}", "FS = \\dfrac{\\sum\\left[c'\\,l + (W\\cos\\alpha - u\\,l)\\tan\\phi'\\right]}{\\sum W\\sin\\alpha}", "FS = \\dfrac{\\sum\\dfrac{c'\\,b + (W - u\\,b)\\tan\\phi'}{m_\\alpha}}{\\sum W\\sin\\alpha},\\quad m_\\alpha = \\cos\\alpha + \\dfrac{\\sin\\alpha\\tan\\phi'}{FS}", null, "X = E\\tan\\theta", "X = \\lambda\\,f(x)\\,E"],
+      "limits": ["Ordinary is usually low, and too low with high water pressure. It is shown for comparison only.", "Bishop is accurate for circles. Spencer and Morgenstern-Price satisfy all balance equations.", "The methods treat the soil as rigid slices: they give no movement.", "Rock joints, liquefied soil and rapid drawdown are not covered here."],
+      "sources": [["UFC10", "§7-3, §7-4.1"], ["FK77", "comparison of the methods"], ["SP67", "parallel forces between slices"]]
+    },
+    {
+      "id": "slope-search",
+      "topic": "Slope stability",
+      "title": "Search for the critical slip surface",
+      "tools": ["slope-stability"],
+      "summary": "FS belongs to one slip surface, so many surfaces are tried and the lowest FS counts. Circles suit uniform soil. A thin weak layer needs a surface that follows it.",
+      "formulas": ["Circle through the entry and exit points; deeper than the smallest slip depth", "Circle below the depth limit: cut off, follows the firm layer", "Thin weak layer: straight parts along the layer, solved with Spencer"],
+      "tex": [null, null, null],
+      "limits": ["Shallow face slides are left out of the search and reported as a separate check.", "Look at the figure: the critical surface must make sense for the ground.", "With a wall, the surface passes below the wall. Toe kick-out, basal heave and wall bending are separate checks."],
+      "sources": [["UFC10", "§7-2, §7-4.1, §7-6.7"]]
+    },
+    {
+      "id": "slope-water-earthquake",
+      "topic": "Slope stability",
+      "title": "Water, tension crack and earthquake",
+      "tools": ["slope-stability"],
+      "summary": "Water pressure lowers the strength of drained soil. Undrained soil uses Su without water pressure. An earthquake is a constant horizontal force on every slice.",
+      "formulas": ["Water line: u = γw·h", "Pore pressure ratio: u = ru·γ·z", "Water-filled crack: Pw = γw·zc² / 2", "Earthquake force on a slice = kh·W", "Yield coefficient ky: the kh that gives FS = 1"],
+      "tex": ["u = \\gamma_w\\,h_w", "u = r_u\\,\\gamma\\,z", "P_w = \\dfrac{\\gamma_w\\,z_c^2}{2}", "F_h = k_h\\,W", "FS(k_h = k_y) = 1"],
+      "limits": ["Pressure is taken as the height of the water line above the slip surface. Curved flow gives a little less.", "Standing water in front presses on the face and holds the slope.", "Soil that liquefies or loses strength needs another analysis."],
+      "sources": [["UFC10", "§7-5.1, §7-6.7"], ["GEC4", "§5.10.3.1"], ["CTSLOPE", "kh and required FS"]]
+    },
+    {
+      "id": "slope-required-fs",
+      "topic": "Slope stability",
+      "title": "Required factor of safety for slopes and overall stability",
+      "tools": ["slope-stability"],
+      "summary": "The IBC gives no single FS for slopes, so guidance is used. The locally adopted code or the reviewing agency decides.",
+      "formulas": ["Long-term: FS ≥ 1.5", "Temporary or end of construction: FS ≥ 1.3", "Earthquake with kh = half of the peak ground acceleration: FS ≥ 1.1"],
+      "tex": ["FS \\ge 1.5", "FS \\ge 1.3", "FS \\ge 1.1"],
+      "limits": ["The 1.5 and 1.3 values come from guidance for dams and anchored walls. They are common for other slopes.", "A higher FS is right where soil data are poor or a failure would hurt people or buildings."],
+      "sources": [["UFC10", "§7-8, Table 7-2"], ["UFC20", "§2-4.3.2, §4-5.1.5"], ["GEC4", "§5.8.3, §5.10.3.1"], ["CTSLOPE", "required FS"]]
     }
   ]
 }

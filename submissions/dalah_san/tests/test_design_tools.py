@@ -26,6 +26,7 @@ import liquefaction as lq
 import pile_foundation as pf
 import retaining_wall as rw
 import shallow_foundation as sf
+import slope_stability as ss
 import support_design as sd
 import usgs_mw
 from routes import diggs_routes, usgs_routes
@@ -320,6 +321,8 @@ class UsCodes(Base):
 LAYERS = [dict(code="SF", type="D", bottom=2, gamma=18, c=0, phi=28), dict(code="CL", type="U", bottom=9, gamma=18, su=60),
           dict(code="SM", type="D", bottom=30, gamma=19, c=0, phi=32)]
 CASES = {
+    "slope-stability": dict(geometry="slope", height=10, slope_ratio=2, water="levels", water_depth=4, surcharge_q=10, surcharge_from=1, kh=0.1,
+                            layers=[dict(code="CL", type="D", bottom=6, gamma=19, phi=28, c=8), dict(code="SM", type="D", bottom=25, gamma=19.5, phi=32, c=3)]),
     "retaining-wall": dict(stem_height=6, stem_top=.5, stem_bottom=.7, base_thickness=.7, toe=.7, heel=3.2, embedment=1.5, gamma1=18, phi1=30, gamma2=19, phi2=20, c2=40),
     "pile-foundation": dict(diameter=.8, length=15, load=500, n1=2, n2=2, spacing=2.4, lateral=50, yield_moment=700, lateral_modulus=8000, layers=LAYERS),
     "cantilever-excavation": dict(de=4, dl=14, dw_ret=3, dw_exc=4, layers=LAYERS),
@@ -435,6 +438,61 @@ class SupportDesign(Base):
         for depths in ("", "5, 2", "2, x", "2, 12"):
             with self.assertRaises(gc.InputError):
                 sd.analyse(dict(CASES["support-design"], supports=depths))
+
+
+class SlopeStability(Base):
+    FT, PSF, PCF = 0.3048, 0.04788026, 0.1570875
+    WALL = dict(geometry="wall", height=10, wall_depth=2.5, condition="temporary", layers=[dict(code="SM", type="D", bottom=30, gamma=18, phi=33)])
+
+    def fs(self, **data):
+        return ss.analyse(data).raw
+
+    def test_fredlund_krahn_1977(self):
+        ft = self.FT
+        soil = dict(geometry="slope", height=40 * ft, slope_ratio=2, limit_depth=80 * ft, layers=[dict(code="S", type="D", bottom=100 * ft, gamma=120 * self.PCF, phi=20, c=600 * self.PSF)],
+                    surface="own", circle_x=20 * ft, circle_y=70 * ft, circle_r=80 * ft)
+        dry, wet = self.fs(**soil), self.fs(**soil, water="ru", ru=0.25)
+        for r, expected in ((dry, dict(ordinary=1.928, bishop=2.080, spencer=2.073, mp=2.076)), (wet, dict(ordinary=1.607, bishop=1.766, spencer=1.761, mp=1.764))):
+            for method, value in expected.items():
+                self.near(r["case"]["fs"][method], value, 0.5)
+
+    def test_acads_benchmark_1a(self):
+        r = self.fs(geometry="slope", height=10, slope_ratio=2, limit_depth=15, layers=[dict(code="S", type="D", bottom=15, gamma=20, phi=19.6, c=3)])
+        self.near(r["case"]["fs"]["bishop"], 0.987, 0.5)
+        self.near(r["case"]["fs"]["spencer"], 0.986, 0.5)
+
+    def test_undrained_slopes_give_taylor_numbers(self):
+        for angle, number in ((60, 0.191), (53, 0.181), (75, 0.219)):
+            r = self.fs(geometry="slope", height=10, slope_ratio=1 / math.tan(math.radians(angle)), limit_depth=30, layers=[dict(code="C", type="U", bottom=30, gamma=18, su=40)])
+            self.near(40 / (r["case"]["fs"]["bishop"] * 18 * 10), number, 1)
+
+    def test_water_lowers_fs_and_standing_water_helps(self):
+        base = dict(CASES["slope-stability"], kh=0, surcharge_q=0)
+        dry, wet, pool = (self.fs(**dict(base, **w))["FS"] for w in (dict(water="none"), dict(water_depth=2), dict(water_depth=2, water_front=-6)))
+        self.assertLess(wet, dry)
+        self.assertLess(wet, pool)
+
+    def test_thin_weak_layer_needs_a_surface_of_straight_parts(self):
+        layers = [dict(code="CL", type="D", bottom=11, gamma=19, phi=26, c=8), dict(code="weak", type="U", bottom=11.5, gamma=18, su=15), dict(code="SP", type="D", bottom=20, gamma=20, phi=36)]
+        r = self.fs(geometry="slope", height=10, slope_ratio=2, layers=layers)
+        self.assertEqual(r["by"], "line")
+        self.assertLess(r["FS"], 0.9 * r["case"]["fs"]["spencer"])
+
+    def test_anchors_hold_the_wall(self):
+        anchors = dict(anchors="yes", anchor_depths="2.5, 6.25", anchor_load="436, 446", anchor_free="4.7, 4.5", anchor_bond="8.7, 8.9", anchor_inclination=15, anchor_spacing=2.5)
+        plain, held = self.fs(**self.WALL), self.fs(**self.WALL, **anchors)
+        self.assertGreater(held["FS"], plain["FS"] + 0.1)
+
+    def test_yield_coefficient_gives_fs_one(self):
+        r = self.fs(**CASES["slope-stability"])
+        self.assertLess(r["FS_seismic"], r["FS"])
+        again = self.fs(**dict(CASES["slope-stability"], kh=r["ky"]))
+        self.near(again["seismic"]["fs"]["spencer"], 1, 1)
+
+    def test_bad_input_is_refused(self):
+        for change in (dict(height=0), dict(slope_ratio=-1), dict(layers=[]), dict(anchors="yes", anchor_depths="2, 4", anchor_load="100, 200, 300", anchor_free="5", anchor_bond="5", anchor_spacing=2)):
+            with self.assertRaises(gc.InputError):
+                ss.analyse(dict(CASES["slope-stability"], **change))
 
 
 class FoundationSettlement(Base):

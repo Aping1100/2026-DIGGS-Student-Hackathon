@@ -14,8 +14,8 @@
     <script id="MathJax-script" async src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
     <!-- Leaflet CSS (local, to satisfy strict CSP that blocks external CDNs) -->
     <link rel="stylesheet" href="{{ url_for('static', filename='vendor/leaflet/leaflet.css') }}">
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}?v=5">
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/design_tools.css') }}?v=8">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}?v=6">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/design_tools.css') }}?v=9">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/theme.css') }}?v=5">
     <script src="{{ url_for('static', filename='js/theme.js') }}?v=1"></script>
 </head>
@@ -45,6 +45,10 @@
                     <span class="module-star-icon star-retaining icon-custom-star" aria-hidden="true"><svg viewBox="0 0 24 24"><path class="star-outline-only" d="M12 2.3 14.4 7.2 19.8 7.9 15.9 11.5 16.9 16.9 12 14.3 7.1 16.9 8.1 11.5 4.2 7.9 9.6 7.2Z"/></svg></span>
                     <span class="menu-item-title-wrap">Retaining Wall</span>
                 </li>
+                <li class="menu-item" data-tab="Slope Stability">
+                    <span class="module-star-icon star-slope icon-custom-star" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 2 13.9 8.2 19.1 4.9 15.8 10.1 22 12 15.8 13.9 19.1 19.1 13.9 15.8 12 22 10.1 15.8 4.9 19.1 8.2 13.9 2 12 8.2 10.1 4.9 4.9 10.1 8.2Z"/></svg></span>
+                    <span class="menu-item-title-wrap">Slope Stability</span>
+                </li>
                 <li class="menu-item" data-tab="Knowledge Base"><i class="material-icons" style="font-size: 20px; vertical-align: middle;">menu_book</i> Knowledge Base</li>
                 <li class="menu-item" data-tab="Feedback"><i class="material-icons" style="font-size: 20px; vertical-align: middle;">feedback</i> Feedback</li>
             </ul>
@@ -66,7 +70,7 @@
       var layer=document.getElementById('sidebar-click-layer');
       var sidebar=document.getElementById('sidebar');
       if(!layer||!sidebar)return;
-      var nameToPageId={ 'Welcome':'welcome-page','Deep Excavation':'deep-excavation-page','Shallow Foundation':'shallow-foundation-page','Foundation Piles':'pile-foundation-page','Retaining Wall':'retaining-wall-page','Knowledge Base':'knowledge-base-page','Soil Mechanics':'liquefaction-page','Soil Liquefaction':'liquefaction-page' };
+      var nameToPageId={ 'Welcome':'welcome-page','Deep Excavation':'deep-excavation-page','Shallow Foundation':'shallow-foundation-page','Foundation Piles':'pile-foundation-page','Retaining Wall':'retaining-wall-page','Slope Stability':'slope-stability-page','Knowledge Base':'knowledge-base-page','Soil Mechanics':'liquefaction-page','Soil Liquefaction':'liquefaction-page' };
       function doChangeTab(name){
         if(typeof closeFeedbackModal==='function')closeFeedbackModal();
         var pageId=nameToPageId[name];
@@ -145,6 +149,11 @@
                         <span class="feature-star-icon star-retaining icon-custom-star icon-custom-star-card" style="filter: drop-shadow(2px 2px 4px rgba(0,0,0,0.2)); animation: bounce 2s infinite 0.8s;"><svg viewBox="0 0 24 24"><path class="star-outline-only" d="M12 2.3 14.4 7.2 19.8 7.9 15.9 11.5 16.9 16.9 12 14.3 7.1 16.9 8.1 11.5 4.2 7.9 9.6 7.2Z"/></svg></span>
                         <h3 style="margin: 0 0 8px 0; font-size: 18px; font-weight: bold;">Retaining Wall</h3>
                         <p style="margin: 0; font-size: 13px; opacity: 0.95;">Overturning, sliding and bearing</p>
+                    </div>
+                    <div class="feature-card" onclick="window.changeTab('Slope Stability')" style="cursor: pointer; padding: 25px 20px; background: linear-gradient(135deg, rgba(255, 107, 157, 0.15) 0%, rgba(255, 215, 0, 0.12) 100%); border-radius: 20px; color: var(--text-primary); transition: all 0.4s ease; border: 2px solid var(--accent-color);">
+                        <span class="feature-star-icon star-slope icon-custom-star icon-custom-star-card" style="filter: drop-shadow(2px 2px 4px rgba(0,0,0,0.2)); animation: bounce 2s infinite 0.8s;"><svg viewBox="0 0 24 24"><path d="M12 2 13.9 8.2 19.1 4.9 15.8 10.1 22 12 15.8 13.9 19.1 19.1 13.9 15.8 12 22 10.1 15.8 4.9 19.1 8.2 13.9 2 12 8.2 10.1 4.9 4.9 10.1 8.2Z"/></svg></span>
+                        <h3 style="margin: 0 0 8px 0; font-size: 18px; font-weight: bold;">Slope Stability</h3>
+                        <p style="margin: 0; font-size: 13px; opacity: 0.95;">Slopes, walls and cuts, five methods</p>
                     </div>
                 </div>
                 <p style="margin-top: 28px; position: relative; z-index: 100;">
@@ -2014,6 +2023,7 @@
     <!-- Forms are built by static/js/design_tools.js -->
     <div id="pile-foundation-page" class="page-content" style="display: none;"></div>
     <div id="retaining-wall-page" class="page-content" style="display: none;"></div>
+    <div id="slope-stability-page" class="page-content" style="display: none;"></div>
     <div id="knowledge-base-page" class="page-content" style="display: none;"></div>
 
 </main>
@@ -2102,9 +2112,9 @@ window.addEventListener('unhandledrejection', function(e) {
             }, 100);
         });
     </script>
-    <script src="{{ url_for('static', filename='js/script.js') }}?v=8" defer></script>
-    <script src="{{ url_for('static', filename='js/design_tools.js') }}?v=8" defer></script>
-    <script src="{{ url_for('static', filename='js/diggs_input.js') }}?v=6" defer></script>
+    <script src="{{ url_for('static', filename='js/script.js') }}?v=9" defer></script>
+    <script src="{{ url_for('static', filename='js/design_tools.js') }}?v=9" defer></script>
+    <script src="{{ url_for('static', filename='js/diggs_input.js') }}?v=7" defer></script>
 <div id="infoPanel" class="floating-panel">
     <div class="panel-header">
         <span>Calculation points illustration</span>
