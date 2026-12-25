@@ -2,7 +2,7 @@
 <html lang="en" data-theme="dark">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, minimum-scale=1.0">
     <title>Dalah San - Smart Civil Engineering Calculator</title>
     <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🏗️</text></svg>">
     <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;700&display=swap" rel="stylesheet">
@@ -17,13 +17,20 @@
     <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}?v=6">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/design_tools.css') }}?v=10">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/theme.css') }}?v=5">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/mobile.css') }}?v=1">
     <script src="{{ url_for('static', filename='js/theme.js') }}?v=1"></script>
 </head>
 <body>
 
     <!-- ： z-index， + ， -->
+    <div class="mobile-bar">
+        <button type="button" id="menu-open" aria-label="Open menu" aria-controls="sidebar" aria-expanded="false"><i class="material-icons" aria-hidden="true">menu</i></button>
+        <span>Dalah San</span>
+    </div>
+    <div class="menu-backdrop" id="menu-backdrop"></div>
     <div id="sidebar-wrapper">
         <nav id="sidebar">
+            <button type="button" class="menu-close" id="menu-close" aria-label="Close menu"><i class="material-icons" aria-hidden="true">close</i></button>
             <div class="logo-area">
                 <p class="logo-text">Dalah San</p>
                 <span class="logo-sub">GEOTECHNICAL HUB</span>
@@ -105,6 +112,7 @@
       sidebar.querySelector('.menu-list').addEventListener('click',onMenuClick); // items below the layer on short screens
     })();
     </script>
+    <script src="{{ url_for('static', filename='js/mobile.js') }}?v=1"></script>
 
     <main id="main-content">
     <!-- Welcome Page (Default) -->
@@ -122,7 +130,7 @@
             </p>
             <p style="font-size: 16px; color: var(--text-secondary); margin-bottom: 20px; line-height: 1.6; letter-spacing: 1px; text-shadow: 0 0 15px rgba(255, 255, 255, 0.2); font-family: 'Cinzel', serif;">
                 Your comprehensive geotechnical engineering analysis platform.<br>
-                Select a module from the sidebar to get started!
+                Select a module from the menu to get started!
             </p>
                 <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 15px; margin-top: 12px; position: relative; z-index: 102 !important; pointer-events: auto !important;">
                     <div class="feature-card" id="liquefaction-card" style="cursor: pointer !important; padding: 25px 20px; background: linear-gradient(135deg, rgba(0, 217, 255, 0.2) 0%, rgba(123, 104, 238, 0.2) 100%); border-radius: 20px; color: var(--text-primary); transition: all 0.4s ease; box-shadow: 0 8px 32px rgba(0, 217, 255, 0.2); border: 2px solid var(--primary-color); position: relative; z-index: 1000 !important; pointer-events: auto !important;">
