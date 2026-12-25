@@ -2151,7 +2151,7 @@ function showAnalysisSummaryModal(results, metadata) {
                                     const fsVal = r?.FS ?? r?.['FS'];
                                     const liq = r?.Liquefy ?? '';
                                     const fsNum = (fsVal === null || fsVal === undefined) ? null : Number(fsVal);
-                                    const ok = fsNum !== null && !Number.isNaN(fsNum);
+                                    const ok = fsNum !== null && !Number.isNaN(fsNum) && fsNum < 50; // 99 = not evaluated
                                     const c = !ok ? '#64748b' : (fsNum < 1.0 ? '#dc2626' : (fsNum < 1.5 ? '#b45309' : '#047857'));
                                     return `<tr>
                                         <td style="padding:6px; border:1px solid #e2e8f0; text-align:right;">${escapeHtml(String(d))}</td>
@@ -2182,7 +2182,7 @@ function showAnalysisSummaryModal(results, metadata) {
                                 const crr = r?.CRR ?? r?.CRR_7_5 ?? r?.['CRR_7.5'] ?? '';
                                 const fsVal = r?.FS ?? r?.['FS'];
                                 const fsNum = (fsVal === null || fsVal === undefined) ? null : Number(fsVal);
-                                const ok = fsNum !== null && !Number.isNaN(fsNum);
+                                const ok = fsNum !== null && !Number.isNaN(fsNum) && fsNum < 50; // 99 = not evaluated
                                 const c = !ok ? '#64748b' : (fsNum < 1.0 ? '#dc2626' : (fsNum < 1.5 ? '#b45309' : '#047857'));
                                 return `<tr>
                                     <td style="padding:6px; border:1px solid #e2e8f0; text-align:right;">${escapeHtml(String(d))}</td>
@@ -2281,8 +2281,9 @@ function showAnalysisSummaryModal(results, metadata) {
         const getFS = (r) => parseFsValue(r != null && (r['FS'] !== undefined && r['FS'] !== null) ? r['FS'] : r?.FS);
         const fsVals = resultsArray.map(getFS).filter(v => v !== null);
         const minFS = fsVals.length > 0 ? Math.min(...fsVals) : null;
-        const avgFS = fsVals.length > 0 ?
-            (fsVals.reduce((sum, v) => sum + v, 0) / fsVals.length).toFixed(2) : '—';
+        const evaluated = fsVals.filter(v => v < 50); // 99 marks layers that are not evaluated
+        const avgFS = evaluated.length > 0 ?
+            (evaluated.reduce((sum, v) => sum + v, 0) / evaluated.length).toFixed(2) : '—';
         
         const methodDisplayName = metadata.method_short || metadata.method || 'Idriss & Boulanger (2014)';
         

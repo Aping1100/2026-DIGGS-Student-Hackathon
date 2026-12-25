@@ -15,8 +15,8 @@
     <!-- Leaflet CSS (local, to satisfy strict CSP that blocks external CDNs) -->
     <link rel="stylesheet" href="{{ url_for('static', filename='vendor/leaflet/leaflet.css') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}?v=5">
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/design_tools.css') }}?v=4">
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/theme.css') }}?v=4">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/design_tools.css') }}?v=5">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/theme.css') }}?v=5">
     <script src="{{ url_for('static', filename='js/theme.js') }}?v=1"></script>
 </head>
 <body>
@@ -2085,9 +2085,9 @@ window.addEventListener('unhandledrejection', function(e) {
             }, 100);
         });
     </script>
-    <script src="{{ url_for('static', filename='js/script.js') }}?v=5" defer></script>
-    <script src="{{ url_for('static', filename='js/design_tools.js') }}?v=4" defer></script>
-    <script src="{{ url_for('static', filename='js/diggs_input.js') }}?v=2" defer></script>
+    <script src="{{ url_for('static', filename='js/script.js') }}?v=6" defer></script>
+    <script src="{{ url_for('static', filename='js/design_tools.js') }}?v=5" defer></script>
+    <script src="{{ url_for('static', filename='js/diggs_input.js') }}?v=3" defer></script>
 <div id="infoPanel" class="floating-panel">
     <div class="panel-header">
         <span>Calculation points illustration</span>
@@ -2600,22 +2600,21 @@ window.addEventListener('unhandledrejection', function(e) {
                         </div>
 
                         <div>
-                            <div style="font-weight: 700; color: #333;">4B) BI2014 internal normalization for CRR (iterative stress exponent n)</div>
+                            <div style="font-weight: 700; color: #333;">4B) Normalization inside the BI2014 method</div>
                             <div style="margin-left: 14px; margin-top: 6px;">
-                                The BI2014 implementation does <strong>not</strong> compute CRR directly from the preview <code>Qt</code>.
-                                It uses an iterative procedure to compute <code>Qtn</code> (and a derived <code>Ic</code>) with a stress exponent <code>n</code> that depends on <code>Ic</code> and stress level:
+                                Soil behaviour index, iterated on the stress exponent <code>n</code>:
                                 <div style="margin-top: 6px;">
-                                    <code>Cn = (Pa / σ′v0)<sup>n</sup></code>, capped (typ. ≤ 1.7)<br>
-                                    <code>Qtn = ((qt − σ′v0) / Pa) × Cn</code> (implementation form; Pa = 101.325 kPa)<br>
+                                    <code>Qtn = ((qt − σv0) / Pa) × (Pa / σ′v0)<sup>n</sup></code><br>
                                     <code>Ic = √[(3.47 − log10(Qtn))² + (1.22 + log10(Fr))²]</code><br>
-                                    <code>n = clamp(0.381 Ic + 0.05 (σ′v0/Pa) − 0.15, 0.5, 1.0)</code><br>
-                                    Iterate the above until <code>n</code> stabilizes.
+                                    <code>n = 0.381 Ic + 0.05 (σ′v0/Pa) − 0.15</code>, 0.5 to 1.0
                                 </div>
-                                Clean-sand / fines correction uses a Robertson-style <code>Kc(Ic)</code> polynomial (for sand-like ranges), producing:
+                                Fines content and clean-sand tip resistance:
                                 <div style="margin-top: 6px;">
-                                    <code>Qtn,cs = Qtn × Kc</code>
+                                    <code>FC = 80 Ic − 137</code>, 0 to 100%<br>
+                                    <code>qc1N = C<sub>N</sub> qt / Pa</code>, <code>C<sub>N</sub> = (Pa / σ′v0)<sup>m</sup> ≤ 1.7</code>, <code>m = 1.338 − 0.249 (qc1Ncs)<sup>0.264</sup></code><br>
+                                    <code>qc1Ncs = qc1N + (11.9 + qc1N/14.6) exp(1.63 − 9.7/(FC+2) − (15.7/(FC+2))²)</code>
                                 </div>
-                                In the exported BI2014 results table this appears as <code>Qtn_cs</code>.
+                                Readings with <code>Ic &gt; 2.6</code> are treated as clay-like and are not evaluated.
                             </div>
                         </div>
                     </div>
@@ -2636,35 +2635,30 @@ window.addEventListener('unhandledrejection', function(e) {
                         </div>
                         Cyclic resistance ratio at Mw=7.5 (capacity baseline):
                         <div style="margin: 6px 0 0 14px;">
-                            <code>CRR<sub>7.5</sub> = exp( Q/113 + (Q/1000)² − (Q/140)³ + (Q/12500)⁴ − 2.8 )</code><br>
-                            where <code>Q</code> is the clean-sand equivalent normalized resistance used by the BI2014 implementation (i.e., <code>Qtn,cs</code> / <code>Qtn_cs</code> in the output).
+                            <code>CRR<sub>7.5</sub> = exp( Q/113 + (Q/1000)² − (Q/140)³ + (Q/137)⁴ − 2.8 )</code><br>
+                            where <code>Q = qc1Ncs</code>, the clean-sand tip resistance from step 4B.
                         </div>
                         Magnitude scaling factor (MSF):
                         <div style="margin: 6px 0 0 14px;">
-                            <code>MSF = 6.9 exp(−Mw/4) − 0.058</code>, clipped to [1.0, 1.8]
+                            <code>MSF = 1 + (MSF<sub>max</sub> − 1)(8.64 exp(−Mw/4) − 1.325)</code><br>
+                            <code>MSF<sub>max</sub> = 1.09 + (Q/180)³ ≤ 2.2</code>
                         </div>
                         Overburden correction (Kσ):
                         <div style="margin: 6px 0 0 14px;">
-                            <div style="margin-bottom: 6px;">
-                                <strong>Implemented in this tool (engineering simplification):</strong><br>
-                                <code>Kσ = 1.0</code> if <code>σ′v0,design ≤ Pa</code>, else <code>Kσ = 1.0 − 0.3 ln(σ′v0,design / Pa)</code><br>
-                                where <code>Pa = 101.325 kPa</code>.
-                            </div>
-                            <div style="color: #444;">
-                                Note: BI2014 provides a more detailed formulation where the coefficient depends on relative density / CPT state. Many engineering tools adopt the fixed-coefficient form above for robustness and simplicity.
-                            </div>
+                            <code>Kσ = 1 − Cσ ln(σ′v0,design / Pa) ≤ 1.1</code><br>
+                            <code>Cσ = 1 / (37.3 − 8.27 Q<sup>0.264</sup>) ≤ 0.3</code>, <code>Pa = 101.325 kPa</code>
                         </div>
                         Final factor of safety:
                         <div style="margin: 6px 0 0 14px;">
-                            <code>FS = (CRR<sub>7.5</sub> × MSF × Kσ) / CSR</code>
+                            <code>FS = (CRR<sub>7.5</sub> × MSF × Kσ) / CSR</code>. Soil above the design water table is not evaluated.
                         </div>
                     </div>
                 </div>
 
                 <div style="margin-bottom: 0;">
-                    <div style="font-weight: 800; color: #333; margin-bottom: 6px;">6) Settlement (simplified post-liquefaction)</div>
+                    <div style="font-weight: 800; color: #333; margin-bottom: 6px;">6) Settlement after liquefaction (Zhang, Robertson &amp; Brachman, 2002)</div>
                     <div style="margin-left: 14px;">
-                        If <code>FS &lt; 1</code> (sand-like), the tool estimates strain as a function of <code>Q</code> and <code>FS</code>, then computes layer settlement:
+                        For sand-like soil below the water table with <code>FS &lt; 2</code>, the volumetric strain comes from the published curves for <code>FS</code> and <code>Q</code>, with straight-line interpolation between curves:
                         <div style="margin: 6px 0 0 14px;">
                             <code>s(z) = (strain% / 100) × Δz</code>, and total settlement is the sum over depth.
                         </div>

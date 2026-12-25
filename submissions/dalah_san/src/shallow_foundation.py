@@ -227,10 +227,18 @@ def bearing_method_display(method: str) -> str:
 def _bc_factors_classical(phi_deg: float, method: str) -> Tuple[float, float, float]:
     """Return (Nc, Nq, Ngamma) for classical bearing capacity theories.
 
-    - Nq and Nc follow the classical closed-form expressions.
-    - Ngamma differs by method (primary difference across the 4 theories).
+    - Terzaghi (1943) has its own Nq and Nc (rough base, Nc = 5.7 at phi = 0); its Ngamma was only
+      published as a chart, so the usual closed-form fit (Coduto, 2001) is used.
+    - The other three share the Prandtl-Reissner Nq and Nc and differ in Ngamma.
     """
     phi = float(phi_deg)
+    if str(method or "") == "Terzaghi1943":
+        if phi <= 0.0:
+            return (5.7, 1.0, 0.0)
+        r = math.radians(phi)
+        nq = math.exp(2.0 * math.pi * (0.75 - phi / 360.0) * math.tan(r)) / (2.0 * math.cos(math.radians(45.0 + phi / 2.0)) ** 2)
+        ng = 2.0 * (nq + 1.0) * math.tan(r) / (1.0 + 0.4 * math.sin(4.0 * r))
+        return (round((nq - 1.0) / math.tan(r), 6), round(nq, 6), round(ng, 6))
     if phi <= 0.0:
         # Classical undrained (phi=0) bearing capacity factors
         return (5.14, 1.0, 0.0)
@@ -241,9 +249,7 @@ def _bc_factors_classical(phi_deg: float, method: str) -> Tuple[float, float, fl
     nc = (nq - 1.0) / tanp
 
     m = str(method or "")
-    if m == "Terzaghi1943":
-        ng = (nq - 1.0) * math.tan(math.radians(1.4 * phi))
-    elif m == "Meyerhof1963":
+    if m == "Meyerhof1963":
         # Common engineering form for Meyerhof Nγ
         ng = (nq - 1.0) * math.tan(math.radians(1.4 * phi))
     elif m == "Hansen1970":
@@ -289,51 +295,67 @@ def get_bearing_capacity_factors(phi_f: float, method: str) -> Tuple[float, floa
     return _bc_factors_classical(phi_f, m)
 
 
-def _correction_factors(method: str, df: float, b_prime: float, l_prime: float, phi_f: float, beta_deg: float) -> Dict[str, float]:
-    """Return correction factors (shape, depth, inclination).
+def _correction_factors(method: str, df: float, b_prime: float, l_prime: float, phi_f: float, beta_deg: float,
+                        b_full: Optional[float] = None, v: float = 1.0, h_b: float = 0.0, h_l: float = 0.0,
+                        c: float = 0.0) -> Dict[str, float]:
+    """Shape, depth and load inclination factors; every method uses its own published set.
 
-    - Terzaghi (1943): no correction factors (all = 1.0).
-    - Meyerhof (1963): apply s, d, i factors.
-    - Hansen (1970): apply s, d, i factors (base/slope factors default to 1.0 in this implementation).
-    - Vesic (1973): uses Hansen correction factors; Nγ differs.
+    Shape and inclination use the effective size B', L'; depth uses the full width B (B' would overstate it).
+    v, h_b, h_l: vertical load and horizontal load along B' and L'. c: strength that adds to sliding resistance.
     """
     m = _normalize_bearing_method(method)
-    if m == "Terzaghi1943":
-        return {
-            "Fcs": 1.0, "Fcd": 1.0, "Fci": 1.0,
-            "Fqs": 1.0, "Fqd": 1.0, "Fqi": 1.0,
-            "Fgs": 1.0, "Fgd": 1.0, "Fgi": 1.0,
-        }
+    B, L = max(float(b_prime), 1e-6), max(float(l_prime), 1e-6)
+    ratio = B / L
+    depth = max(float(df), 0.0) / max(float(b_full or b_prime), 1e-6)
+    beta = min(max(float(beta_deg), 0.0), 90.0)
+    phi = max(float(phi_f), 0.0)
+    r = math.radians(phi)
+    nc, nq, _ = _bc_factors_classical(phi, m)
+    H = math.hypot(h_b, h_l)
+    one = {k: 1.0 for k in ("Fcs", "Fcd", "Fci", "Fqs", "Fqd", "Fqi", "Fgs", "Fgd", "Fgi")}
 
-    b_eff = max(float(b_prime), 1e-6)
-    l_eff = max(float(l_prime), 1e-6)
-    df_eff = max(float(df), 0.0)
-    beta = max(float(beta_deg), 0.0)
+    def angle_factors() -> Dict[str, float]:  # Meyerhof: only the load angle matters
+        i = (1.0 - beta / 90.0) ** 2
+        return {"Fci": i, "Fqi": i, "Fgi": (1.0 - beta / phi) ** 2 if beta < phi else 0.0}
 
-    # Shape factors (rectangular)
-    br = b_eff / l_eff
-    fcs = 1.0 + 0.2 * br
-    fqs = 1.0 + 0.1 * br
-    fgs = max(0.6, 1.0 - 0.4 * br)
+    if m == "Terzaghi1943":  # strip 1.0 and square 1.3 / 0.8, linear between; no depth or inclination factors
+        return {**one, "Fcs": 1.0 + 0.3 * ratio, "Fgs": 1.0 - 0.2 * ratio}
 
-    # Depth factors (common engineering forms)
-    fcd = 1.0 + 0.2 * (df_eff / b_eff)
-    fqd = 1.0 + 0.1 * (df_eff / b_eff)
-    fgd = 1.0
+    if m == "TWN112":
+        return {**one, "Fcs": 1.0 + 0.2 * ratio, "Fqs": 1.0 + 0.1 * ratio, "Fgs": max(0.6, 1.0 - 0.4 * ratio),
+                "Fcd": 1.0 + 0.2 * depth, "Fqd": 1.0 + 0.1 * depth, **angle_factors()}
 
-    # Inclination factors
-    fci = (1.0 - beta / 90.0) ** 2 if beta < 90.0 else 0.0
-    fqi = (1.0 - beta / 90.0) ** 2 if beta < 90.0 else 0.0
-    if phi_f <= 0.0:
-        fgi = 0.0
+    if m == "Meyerhof1963":
+        kp = math.tan(math.radians(45.0) + r / 2.0) ** 2
+        s = 1.0 + 0.1 * kp * ratio if phi >= 10.0 else 1.0
+        d = 1.0 + 0.1 * math.sqrt(kp) * depth if phi >= 10.0 else 1.0
+        return {"Fcs": 1.0 + 0.2 * kp * ratio, "Fqs": s, "Fgs": s,
+                "Fcd": 1.0 + 0.2 * math.sqrt(kp) * depth, "Fqd": d, "Fgd": d, **angle_factors()}
+
+    # Hansen (1970) and Vesic (1973)
+    k = depth if depth <= 1.0 else math.atan(depth)
+    hansen = m == "Hansen1970"
+    out = {**one, "Fcs": 1.0 + (nq / nc if phi > 0 else 0.2) * ratio,
+           "Fqs": 1.0 + (math.sin(r) if hansen else math.tan(r)) * ratio, "Fgs": max(0.6, 1.0 - 0.4 * ratio),
+           "Fcd": 1.0 + 0.4 * k, "Fqd": 1.0 + 2.0 * math.tan(r) * (1.0 - math.sin(r)) ** 2 * k}
+    # exponent of Vesic for a load at any angle in plan (AASHTO LRFD 10.6.3.1.2a)
+    toward_b = (h_b / H) ** 2 if H > 0 else 1.0
+    n = (2.0 + ratio) / (1.0 + ratio) * toward_b + (2.0 + 1.0 / ratio) / (1.0 + 1.0 / ratio) * (1.0 - toward_b)
+    if phi <= 0.0:
+        used = H / (B * L * c) if c > 0 else (math.inf if H > 0 else 0.0)
+        if hansen:
+            out["Fci"] = 0.5 + 0.5 * math.sqrt(max(0.0, 1.0 - used)) if used <= 1.0 else 0.0
+        else:
+            out["Fci"] = max(0.0, 1.0 - n * used / nc)
+        out["Fgi"] = 1.0  # Ngamma is 0
+        return out
+    share = H / max(v + B * L * c / math.tan(r), 1e-9)
+    if hansen:
+        out["Fqi"], out["Fgi"] = max(0.0, 1.0 - 0.5 * share) ** 5, max(0.0, 1.0 - 0.7 * share) ** 5
     else:
-        fgi = (1.0 - beta / float(phi_f)) ** 2 if beta < float(phi_f) else 0.0
-
-    return {
-        "Fcs": float(fcs), "Fcd": float(fcd), "Fci": float(fci),
-        "Fqs": float(fqs), "Fqd": float(fqd), "Fqi": float(fqi),
-        "Fgs": float(fgs), "Fgd": float(fgd), "Fgi": max(0.0, float(fgi)),
-    }
+        out["Fqi"], out["Fgi"] = max(0.0, 1.0 - share) ** n, max(0.0, 1.0 - share) ** (n + 1.0)
+    out["Fci"] = max(0.0, out["Fqi"] - (1.0 - out["Fqi"]) / (nq - 1.0))
+    return out
 
 
 def _parse_loads(data: Dict[str, Any], unit_system: str) -> Dict[str, Dict[str, float]]:
@@ -682,7 +704,8 @@ def run_shallow_foundation_analysis(data: Dict[str, Any]) -> Dict[str, Any]:
         # Inclination
         beta_x = math.degrees(math.atan(abs(vsx / psz)))
         beta_y = math.degrees(math.atan(abs(vsy / psz)))
-        beta = max(beta_x, beta_y)
+        beta = math.degrees(math.atan(math.hypot(vsx, vsy) / psz))
+        h_b, h_l = (vsx, vsy) if lx_p <= ly_p else (vsy, vsx)
 
         # gamma1 below base (Df to Df+B')
         gamma1 = _average_gamma_prime(layers, df, df + b_prime, dw)
@@ -691,7 +714,7 @@ def run_shallow_foundation_analysis(data: Dict[str, Any]) -> Dict[str, Any]:
         nc, nq, ng = get_bearing_capacity_factors(phi_f, bearing_method)
 
         # Correction factors
-        fac = _correction_factors(bearing_method, df, b_prime, l_prime, phi_f, beta)
+        fac = _correction_factors(bearing_method, df, b_prime, l_prime, phi_f, beta, B, psz, abs(h_b), abs(h_l), cf)
 
         # Ultimate bearing capacity
         quf = (
@@ -799,7 +822,9 @@ def run_shallow_foundation_analysis(data: Dict[str, Any]) -> Dict[str, Any]:
             "B": B,
             "gamma_w": GAMMA_W,
             "bearing_method": bearing_method,
-            "bearing_method_display": bearing_method_display(bearing_method),
+            "bearing_method_display": bearing_method_display(bearing_method)
+            + (" - vertical load only: horizontal load is not reduced here" if bearing_method == "Terzaghi1943"
+               and any(r["Vsx"] or r["Vsy"] for r in service_rows) else ""),
             "unit_system": "metric",
         },
         "layers": [
@@ -1316,15 +1341,15 @@ def generate_shallow_foundation_excel(result: Dict[str, Any]) -> io.BytesIO:
         (CellRichText("B", _rich_sup("′")), _desc_note("Effective footing width", "min(Lx′, Ly′)"), length_u),
         (CellRichText("β", _rich_sub("x")), _desc_note("Load inclination angle in x", "atan(|Vsx/Psz|)"), "deg"),
         (CellRichText("β", _rich_sub("y")), _desc_note("Load inclination angle in y", "atan(|Vsy/Psz|)"), "deg"),
-        ("β", _desc_note("Controlling inclination angle", "max(βx, βy)"), "deg"),
+        ("β", _desc_note("Load inclination angle", "atan(√(Vsx² + Vsy²)/Psz)"), "deg"),
         ("cf", _desc_note("Foundation-level strength parameter", "Su for U; c′ for D"), pressure_u),
         (CellRichText("φ", _rich_sub("f")), _desc_note("Foundation-level friction angle", "0 for U"), "deg"),
         (CellRichText("γ", _rich_sub("2")), _desc_note("Equivalent effective unit weight above base", "σ′v(Df)/Df"), weight_u),
         (CellRichText("γ", _rich_sub("1")), _desc_note("Equivalent effective unit weight below base", "over depth B′"), weight_u),
         (CellRichText("σ", _rich_sup("′"), _rich_sub("v")), _desc_note("Effective vertical stress", "Used in overburden / γ₂"), pressure_u),
-        ("Nc", _desc_note("Bearing capacity factor", "TWN-112"), "-"),
-        ("Nq", _desc_note("Bearing capacity factor", "TWN-112"), "-"),
-        (CellRichText("N", _rich_sub("γ")), _desc_note("Bearing capacity factor", "TWN-112"), "-"),
+        ("Nc", _desc_note("Bearing capacity factor", str((result.get("metadata") or {}).get("bearing_method_display", "")).split(" - ")[0]), "-"),
+        ("Nq", _desc_note("Bearing capacity factor", str((result.get("metadata") or {}).get("bearing_method_display", "")).split(" - ")[0]), "-"),
+        (CellRichText("N", _rich_sub("γ")), _desc_note("Bearing capacity factor", str((result.get("metadata") or {}).get("bearing_method_display", "")).split(" - ")[0]), "-"),
         (CellRichText("F", _rich_sub("cs")), _desc_note("Strength reduction coefficient", "Shape"), "-"),
         (CellRichText("F", _rich_sub("cd")), _desc_note("Strength reduction coefficient", "Depth"), "-"),
         (CellRichText("F", _rich_sub("ci")), _desc_note("Strength reduction coefficient", "Inclination"), "-"),

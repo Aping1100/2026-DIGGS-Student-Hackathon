@@ -118,22 +118,98 @@
         }
     }
 
+    /* ------------------------------------------------------------------ input sketch of the retaining wall */
+    // Drawn to scale from the current inputs. Each group carries the key of its field, so the two can point at each other.
+    function wallDiagram(value, unit) {
+        const W = 760, HT = 452;
+        const len = (k, usual) => { const v = parseFloat(value(k)); return v > 0 ? v : usual; };
+        const H = len('stem_height', 6);
+        const given = (k) => value(k) !== '' && Number.isFinite(Number(value(k)));
+        const size = (k, usual) => (given(k) ? Math.max(0, Number(value(k))) : usual * H);
+        const t1 = size('stem_top', 0.08), t2 = Math.max(size('stem_bottom', 0.12), t1), t3 = size('base_thickness', 0.12);
+        const toe = size('toe', 0.12), heel = size('heel', 0.5), D = size('embedment', 0.25);
+        const beta = Math.min(45, Math.max(0, Number(value('backfill_slope')) || 0));
+        const B = toe + t2 + heel;
+        let side = Math.max(0.3 * H, 0.25 * B), rise, S;
+        for (let i = 0; i < 12; i++) { // keep at least 150 px behind the heel for the labels
+            rise = (heel + side) * Math.tan(beta * Math.PI / 180);
+            S = Math.min((W - 190) / (B + side), (W - 340) / B, (HT - 162) / (Math.max(H + rise, D - t3) + t3));
+            side = Math.max(side, 150 / S);
+        }
+        const x0 = 165 + ((W - 190) - S * (B + side)) / 2, yb = HT - 100;
+        const X = (v) => +(x0 + v * S).toFixed(1), Y = (v) => +(yb - v * S).toFixed(1);
+        const right = B + side, top = H + t3, face = toe + t2;
+        const text = (k, sym) => (given(k) ? `${sym} = ${value(k)} ${unit(k)}`.replace(" °", "°").trim() : sym);
+        const label = (x, y, t, anchor = 'middle') => `<text x="${x}" y="${y}" text-anchor="${anchor}">${esc(t)}</text>`;
+        const dim = (k, x1, y1, x2, y2, body) => {
+            const tick = (x, y) => `<path d="M${x - 4} ${y + 4}L${x + 4} ${y - 4}"/>`;
+            return `<g class="dt-dim" data-dim="${k}"><path class="dt-hit" d="M${x1} ${y1}L${x2} ${y2}"/><path d="M${x1} ${y1}L${x2} ${y2}"/>${tick(x1, y1)}${tick(x2, y2)}${body}</g>`;
+        };
+        const guide = (d) => `<path class="dt-guide" d="${d}"/>`;
+        const poly = (cls, pts) => `<path class="${cls}" d="M${pts.map(([x, y]) => `${X(x)} ${Y(y)}`).join('L')}Z"/>`;
+        const out = [];
+        // Ground, backfill and wall
+        out.push(`<rect class="dt-ground" x="20" y="${Math.min(Y(D), Y(0))}" width="${X(0) - 20}" height="${HT - 10 - Math.min(Y(D), Y(0))}"/>`);
+        out.push(`<rect class="dt-ground" x="${X(0)}" y="${Y(0)}" width="${X(right) - X(0)}" height="${HT - 10 - Y(0)}"/>`);
+        if (D > t3) out.push(poly('dt-ground', [[0, t3], [toe, t3], [toe + (t2 - t1) * Math.min(1, (D - t3) / H), Math.min(D, top)], [0, Math.min(D, top)]]));
+        out.push(poly('dt-backfill', [[face, t3], [B, t3], [B, 0], [right, 0], [right, top + rise], [face, top]]));
+        out.push(poly('dt-concrete', [[0, 0], [B, 0], [B, t3], [face, t3], [face, top], [face - t1, top], [toe, t3], [0, t3]]));
+        out.push(`<path class="dt-surface" d="M${X(face)} ${Y(top)}L${X(right)} ${Y(top + rise)}M20 ${Y(D)}L${X(toe + (D > t3 ? (t2 - t1) * Math.min(1, (D - t3) / H) : 0))} ${Y(D)}"/>`);
+        // Water behind the wall
+        const dw = Number(value('water_depth'));
+        if (given('water_depth') && dw >= 0 && dw < H + t3) {
+            const y = Y(top - dw), x = X(right) - 14;
+            out.push(`<g class="dt-dim dt-water" data-dim="water_depth"><path class="dt-hit" d="M${X(face)} ${y}L${X(right)} ${y}"/><path stroke-dasharray="8 4" d="M${X(face)} ${y}L${X(right)} ${y}"/><path class="dt-solid" d="M${x} ${y}l-6 -9h12z"/>${label(X(right) - 26, dw > 0.75 * H ? Math.min(y, Y(t3)) - 7 : y + 16, text('water_depth', 'dw'), 'end')}</g>`);
+        }
+        // Surcharge and slope
+        const q = Number(value('surcharge')) || 0;
+        const ground = (x) => Y(top + (x - face) * Math.tan(beta * Math.PI / 180));
+        if (q > 0) {
+            let arrows = '';
+            for (let i = 0; i < 6; i++) { const x = face + (right - face) * (i + 0.5) / 6, y = ground(x); arrows += `<path d="M${X(x)} ${y - 26}V${y - 4}m-4 -6l4 6l4 -6"/>`; }
+            out.push(`<g class="dt-dim" data-dim="surcharge">${arrows}<path d="M${X(face)} ${ground(face) - 26}L${X(right)} ${ground(right) - 26}"/>${label(X((face + right) / 2), ground((face + right) / 2) - 34 - (beta ? 10 : 0), text('surcharge', 'q'))}</g>`);
+        }
+        if (beta > 0) out.push(`<g class="dt-dim" data-dim="backfill_slope">${guide(`M${X(face)} ${Y(top)}H${X(right)}`)}${label(X(right) - 4, Y(top) + 16, text('backfill_slope', 'β'), 'end')}</g>`);
+        const kh = Number(value('kh')) || 0;
+        const mid = X(face + (right - face) / 2);
+        if (kh > 0) out.push(`<g class="dt-dim" data-dim="kh"><path d="M${mid + 34} ${Y(t3 + 0.25 * H)}h-68m8 -5l-8 5l8 5"/>${label(mid, Y(t3 + 0.25 * H) - 8, text('kh', 'kh'))}</g>`);
+        // Soil properties
+        const soil = (x, y, keys, anchor) => keys.map(([k, sym], i) => `<g class="dt-dim" data-dim="${k}">${label(x, y + 18 * i, text(k, sym), anchor)}</g>`).join('');
+        out.push(soil(mid, Y(t3 + 0.6 * H), [['gamma1', 'γ'], ['phi1', "φ'"]], 'middle'));
+        out.push(`<g>${['gamma2', 'phi2', 'c2'].map((k, i) => `<g class="dt-dim" data-dim="${k}">${label(X(right) - 4, HT - 48 + 17 * i, text(k, ['γ', "φ'", "c'"][i]), 'end')}</g>`).join('')}</g>`);
+        // Dimensions
+        const xH = X(0) - 105, xD = X(0) - 45;
+        out.push(guide(`M${xH - 6} ${Y(top)}H${X(face - t1)}M${xH - 6} ${Y(t3)}H${X(0)}M${xD - 6} ${Y(0)}H${X(0)}`));
+        out.push(dim('stem_height', xH, Y(top), xH, Y(t3), `<g transform="translate(${xH - 7} ${(Y(top) + Y(t3)) / 2}) rotate(-90)">${label(0, 0, text('stem_height', 'H'))}</g>`));
+        out.push(dim('embedment', xD, Y(D), xD, Y(0), label(xD, Y(D) - 9, text('embedment', 'D'))));
+        out.push(dim('stem_top', X(face - t1), Y(top) - 12, X(face), Y(top) - 12, label(X(face - t1) - 8, Y(top) - 8, text('stem_top', 't1'), 'end')));
+        out.push(dim('base_thickness', X(B) + 12, Y(t3), X(B) + 12, Y(0), label(X(B) + 20, (Y(0) + Y(t3)) / 2 + 5, text('base_thickness', 't3'), 'start')));
+        const y1 = yb + 22, y2 = yb + 66;
+        out.push(guide([0, toe, face, B].map((x) => `M${X(x)} ${yb}V${y1 + 6}`).join('') + `M${X(0)} ${y1}V${y2 + 6}M${X(B)} ${y1}V${y2 + 6}`));
+        out.push(dim('toe', X(0), y1, X(toe), y1, label(X(0) - 8, y1 + 5, text('toe', 'Toe'), 'end')));
+        out.push(dim('stem_bottom', X(toe), y1, X(face), y1, label(X(toe) + (X(face) - X(toe)) / 2, y1 + 24, text('stem_bottom', 't2'))));
+        out.push(dim('heel', X(face), y1, X(B), y1, (X(B) - X(face) > 95 ? label((X(face) + X(B)) / 2, y1 - 6, text('heel', 'Heel')) : label(X(B) + 8, y1 + 5, text('heel', 'Heel'), 'start'))));
+        out.push(`<g class="dt-dim"><path d="M${X(0)} ${y2}H${X(B)}"/><path d="M${X(0) - 4} ${y2 + 4}l8 -8M${X(B) - 4} ${y2 + 4}l8 -8"/>${label((X(0) + X(B)) / 2, y2 + 18, `B = ${tidy(B)} ${unit('toe')}`)}</g>`);
+        return `<svg viewBox="0 0 ${W} ${HT}" role="img" aria-label="Section of the retaining wall with the input dimensions">${out.join('')}</svg>`;
+    }
+
     /* ------------------------------------------------------------------ forms built from a description */
     const FORMS = {
         'retaining-wall': {
             page: 'retaining-wall-page', title: 'Retaining Wall', note: 'Concrete cantilever wall: overturning, sliding and bearing, with optional water and earthquake.',
+            diagram: wallDiagram,
             sections: [
                 ['Earth pressure', [
                     ['pressure_method', 'Method for the checks (all methods are compared)', null, 'Rankine', [['Rankine', 'Rankine'], ['Coulomb', 'Coulomb'], ['Caquot-Kerisel', 'Caquot-Kerisel (log spiral)'], ['At-rest', 'At-rest K0 (wall cannot move)'], ['IBC active', 'IBC table, active'], ['IBC at-rest', 'IBC table, at-rest']]],
                     ['delta_ratio', "Wall friction δ/φ' (Coulomb, Caquot-Kerisel)", 'none', 0.667], ['ocr', 'Overconsolidation ratio OCR (at-rest)', 'none', 1],
                     ['soil_class', 'Backfill class for the IBC table', null, '', [['', 'Not given'], ...['GW', 'GP', 'GM', 'GC', 'SW', 'SP', 'SM', 'SM-SC', 'SC', 'ML', 'ML-CL', 'CL'].map((c) => [c, c])]]]],
                 ['Wall size', [
-                    ['stem_height', 'Stem height (above base)', 'length', 6], ['stem_top', 'Stem thickness, top', 'length', 0.5], ['stem_bottom', 'Stem thickness, bottom', 'length', 0.7],
-                    ['base_thickness', 'Base thickness', 'length', 0.7], ['toe', 'Toe length', 'length', 0.7], ['heel', 'Heel length', 'length', 3.2],
+                    ['stem_height', 'Stem height H (above base)', 'length', 6], ['stem_top', 'Stem thickness, top t1', 'length', 0.5], ['stem_bottom', 'Stem thickness, bottom t2', 'length', 0.7],
+                    ['base_thickness', 'Base thickness t3', 'length', 0.7], ['toe', 'Toe length', 'length', 0.7], ['heel', 'Heel length', 'length', 3.2],
                     ['embedment', 'Soil depth in front, D', 'length', 1.5], ['gamma_c', 'Concrete unit weight', 'gamma', 23.6]]],
                 ['Soil behind the wall', [
-                    ['backfill_slope', 'Backfill slope', 'angle', 0], ['gamma1', 'Unit weight γ', 'gamma', 18], ['gamma1_sat', 'Saturated unit weight', 'gamma', 20], ['phi1', "Friction angle φ'", 'angle', 30],
-                    ['surcharge', 'Surcharge q', 'stress', 10], ['water_depth', 'Water depth below top (blank = none)', 'length', '']]],
+                    ['backfill_slope', 'Backfill slope β', 'angle', 0], ['gamma1', 'Unit weight γ', 'gamma', 18], ['gamma1_sat', 'Saturated unit weight', 'gamma', 20], ['phi1', "Friction angle φ'", 'angle', 30],
+                    ['surcharge', 'Surcharge q', 'stress', 10], ['water_depth', 'Water depth below top dw (blank = none)', 'length', '']]],
                 ['Soil under the base', [
                     ['foundation', 'Foundation', null, 'soil', [['soil', 'Soil'], ['rock', 'Rock']]], ['gamma2', 'Unit weight γ', 'gamma', 19], ['phi2', "Friction angle φ'", 'angle', 20], ['c2', "Cohesion c'", 'stress', 40],
                     ['k1', 'Base friction k1 (δ = k1·φ)', 'none', 0.667], ['k2', 'Base adhesion k2 (ca = k2·c)', 'none', 0.667], ['passive_fraction', 'Passive pressure counted (0 to 1)', 'none', 0]]],
@@ -207,6 +283,8 @@
             <div class="card dt-card dt-units"><strong>Unit system</strong>
                 <label><input type="radio" name="dt-${tool}-units" value="metric" checked> Metric (m, kN, kPa)</label>
                 <label><input type="radio" name="dt-${tool}-units" value="imperial"> Imperial (ft, kip, ksf)</label></div>
+            ${form.diagram ? `<div class="card dt-card dt-sketch"><div class="section-header">Input diagram</div><div class="dt-sketch-box"></div>
+                <p class="dt-hint">Drawn to scale from your inputs. Click a label to go to its field; the field you are in is highlighted here.</p></div>` : ''}
             <div class="dt-grid">${form.sections.map(([t, fields]) => `<div class="card dt-card"><div class="section-header">${esc(t)}</div>${fields.map((f) => fieldHtml(tool, f)).join('')}</div>`).join('')}</div>
             ${layerCard}
             <div class="dt-run"><button type="button" class="btn-run" data-act="run">Run Analysis and Preview</button><p class="dt-hint">Figures and results appear on this page. Excel is optional.</p></div>`;
@@ -215,7 +293,23 @@
             const rule = JSON.parse(el.dataset.show);
             el.hidden = !Object.entries(rule).every(([k, ok]) => ok.includes(byId(`dt-${tool}-${k}`).value));
         });
-        let units = 'metric';
+        let units = 'metric', focused = '';
+        const sketch = page.querySelector('.dt-sketch-box');
+        const mark = () => sketch?.querySelectorAll('[data-dim]').forEach((g) => g.classList.toggle('is-on', g.dataset.dim === focused));
+        const draw = () => {
+            if (!sketch) return;
+            sketch.innerHTML = form.diagram((k) => byId(`dt-${tool}-${k}`).value, (k) => byId(`dt-${tool}-${k}`).parentElement.querySelector('.dt-unit').textContent);
+            mark();
+        };
+        if (sketch) {
+            page.addEventListener('input', draw);
+            page.addEventListener('focusin', (e) => { focused = e.target.dataset?.key || ''; mark(); });
+            page.addEventListener('focusout', () => { focused = ''; mark(); });
+            sketch.addEventListener('click', (e) => {
+                const field = byId(`dt-${tool}-${e.target.closest('[data-dim]')?.dataset.dim}`);
+                if (field) { field.scrollIntoView({ block: 'center' }); field.focus({ preventScroll: true }); field.select(); }
+            });
+        }
         page.addEventListener('change', (e) => {
             if (e.target.name === `dt-${tool}-units`) {
                 const next = e.target.value;
@@ -227,6 +321,7 @@
                 units = next;
             }
             refresh();
+            draw();
         });
         page.addEventListener('click', (e) => {
             const act = e.target.closest('[data-act]')?.dataset.act;
@@ -252,6 +347,7 @@
             return data;
         };
         refresh();
+        draw();
     }
 
     /* ------------------------------------------------------------------ deep excavation tabs */
