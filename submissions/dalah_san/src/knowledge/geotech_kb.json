@@ -16,7 +16,10 @@
     "USACE2502": {"short": "USACE EM 1110-2-2502 (1989)", "full": "U.S. Army Corps of Engineers. EM 1110-2-2502, Retaining and Flood Walls (1989). Values taken from School of PE Vol. 2, Table 16.1."},
     "HO98": {"short": "Hsieh and Ou (1998)", "full": "P.-G. Hsieh and C.-Y. Ou. Shape of ground surface settlement profiles caused by excavation. Canadian Geotechnical Journal 35 (1998). Known here from later studies that quote it."},
     "BURLAND": {"short": "Burland and Wroth (1974); Burland (1995)", "full": "J. B. Burland and C. P. Wroth, Settlement of buildings and associated damage (1974); J. B. Burland, Assessment of risk of damage to buildings due to tunnelling and excavation (1995). General engineering knowledge; not among the supplied books."},
-    "CFR625": {"short": "23 CFR 625.4", "full": "Federal Highway Administration. 23 CFR Part 625, Design Standards for Highways. eCFR, read December 2026."}
+    "CFR625": {"short": "23 CFR 625.4", "full": "Federal Highway Administration. 23 CFR Part 625, Design Standards for Highways. eCFR, read December 2026."},
+    "CTTS": {"short": "Caltrans Trenching and Shoring Manual (2025)", "full": "California Department of Transportation. Trenching and Shoring Manual, July 2025, Chapters 6 and 8."},
+    "AISC360": {"short": "ANSI/AISC 360", "full": "American Institute of Steel Construction. ANSI/AISC 360, Specification for Structural Steel Buildings. General engineering knowledge; the standard itself was not among the texts read."},
+    "ACI318": {"short": "ACI 318", "full": "American Concrete Institute. ACI 318, Building Code Requirements for Structural Concrete. General engineering knowledge; the standard itself was not among the texts read."}
   },
   "entries": [
     {
@@ -87,7 +90,7 @@
       "id": "osha-excavation",
       "topic": "US codes",
       "title": "Worker safety in excavations",
-      "tools": ["cantilever-excavation", "supported-wall", "excavation"],
+      "tools": ["cantilever-excavation", "supported-wall", "excavation", "support-design"],
       "summary": "Federal rules that apply to almost every excavation on a construction site. Some states have stricter ones.",
       "formulas": [],
       "limits": ["5 ft (1.5 m) or deeper: protective system, unless in stable rock. Shallower too if a cave-in looks possible.", "Deeper than 20 ft (6.1 m): designed by a registered professional engineer.", "Keep spoil and equipment at least 2 ft (0.6 m) from the edge.", "A competent person inspects daily and after rain.", "Control water, and protect neighboring structures."],
@@ -172,7 +175,7 @@
       "id": "apparent-pressure",
       "topic": "Earth pressure",
       "title": "Apparent pressure for struts and anchors",
-      "tools": ["supported-wall"],
+      "tools": ["supported-wall", "support-design"],
       "summary": "Measured strut loads do not follow a triangle, so struts and anchors are sized with an envelope over the excavation height. Braced walls use Terzaghi-Peck; anchored walls use the FHWA shapes; soft clay above N = 5.14 uses Henkel.",
       "formulas": ["Sand: p = 0.65·Ka·σ'v(H)", "Stiff clay (N = γH/Su ≤ 4): p = 0.4·γ·H (upper value)", "Soft clay (N > 4): p = (1 − 4m/N)·γ·H, not less than 0.3·γ·H", "FHWA sand: same total load as 0.65·Ka·γ·H², trapezoid shape", "Sand and clay layers: total load = 1.3 × active load"],
       "tex": ["\\text{Sand: } p = 0.65\\,K_a\\,\\sigma'_v(H)", "\\text{Stiff clay } \\left(N = \\dfrac{\\gamma H}{S_u} \\le 4\\right)\\text{: } p = 0.4\\,\\gamma H \\text{ (upper value)}", "Soft clay \\((N > 4)\\text{: } p = \\left(1 - \\dfrac{4m}{N}\\right)\\gamma H\\), not less than \\(0.3\\,\\gamma H\\)", "FHWA sand: same total load as \\(0.65\\,K_a\\,\\gamma H^2\\), trapezoid shape", null],
@@ -486,6 +489,50 @@
       "tex": ["\\dfrac{\\Delta}{L} = \\left(\\dfrac{L}{12\\,t} + \\dfrac{3\\,I\\,E}{2\\,t\\,L\\,H\\,G}\\right)\\varepsilon_b", "\\dfrac{\\Delta}{L} = \\left(1 + \\dfrac{H L^2 G}{18\\,I\\,E}\\right)\\varepsilon_d", "\\text{Bending: } \\varepsilon = \\varepsilon_b + \\varepsilon_h", "\\text{Shear: } \\varepsilon = 0.35\\,\\varepsilon_h + \\sqrt{(0.65\\,\\varepsilon_h)^2 + \\varepsilon_d^2}", "\\text{Class limits (\\%): } 0.05, \\; 0.075, \\; 0.15, \\; 0.3"],
       "limits": ["E/G = 2.6. Sagging: t = H/2 and I = H³/12. Hogging: t = H and I = H³/3. Here H is the building height.", "The beam formulas were checked against beam theory. The original papers were not read for this knowledge base."],
       "sources": [["BURLAND", "deep beam model and strain limits"]]
+    },
+    {
+      "id": "support-loads",
+      "topic": "Deep excavation",
+      "title": "Loads on anchors and struts",
+      "tools": ["support-design"],
+      "summary": "The apparent pressure diagram, water and surcharge are shared between the supports by two methods: tributary area or hinge. The larger value is used unless you choose one method.",
+      "formulas": ["Tributary area: each level takes the pressure halfway to its neighbors", "Hinge: wall spans are simple beams between supports; moments at all but the top support are zero", "Wall moment, tributary area: M = p·l²/10", "Surcharge: Δσh = K·q"],
+      "tex": [null, null, "M = \\dfrac{p\\,l^2}{10}", "\\Delta\\sigma_h = K\\,q"],
+      "limits": ["The diagrams describe the finished cut. Check construction stages separately.", "With one support level both methods take moments about the excavation bottom.", "The reaction at the excavation bottom must be carried by the soil in front of the wall."],
+      "sources": [["GEC4", "§5.2.10, §5.4.1, Figures 38 and 39, Appendix A"], ["CTTS", "§8-4"], ["UFC20", "§4-8.3"]]
+    },
+    {
+      "id": "ground-anchor",
+      "topic": "Deep excavation",
+      "title": "Ground anchor: load, free length, bond length, tendon",
+      "tools": ["support-design"],
+      "summary": "The free length passes the failure plane, the bond length behind it holds the load in the ground, and the tendon steel must carry the test load.",
+      "formulas": ["Anchor load = T·s / cos i", "Free length: past the failure plane by H/5 or 1.5 m", "Free length at least 4.5 m (strand) or 3 m (bar)", "Bond length = FS·load / ultimate load transfer; FS = 2 in soil, 3 in rock", "Tendon: design load ≤ 0.6·fpu·A"],
+      "tex": ["P = \\dfrac{T\\,s}{\\cos i}", "L_{free} \\ge \\dfrac{(H-z)\\cos\\alpha}{\\sin(\\alpha+i)} + \\max\\left(\\dfrac{H}{5},\\ 1.5\\text{ m}\\right)", null, "L_b = \\dfrac{FS\\,P}{q_{ult}}\\text{, FS} = 2 \\text{ (soil), } 3 \\text{ (rock)}", "P \\le 0.6\\,f_{pu}\\,A_{ps}"],
+      "limits": ["Published bond values are for a first design only. Load tests on site decide.", "Bond lengths beyond about 12 m (40 ft) in soil or 10 m (33 ft) in rock add little.", "At least 4.5 m (15 ft) of soil above the bond center, and 1.5 m (5 ft) between anchors.", "Overall stability around the anchors is a separate check."],
+      "sources": [["GEC4", "§5.3.4 to §5.3.8, Tables 6 to 10"], ["UFC20", "§5-5.2, Table 5-20"]]
+    },
+    {
+      "id": "strut-design",
+      "topic": "Deep excavation",
+      "title": "Struts: compression with bending",
+      "tools": ["support-design"],
+      "summary": "A strut carries the wall load and, when it is heated, a temperature load. Its own weight bends it, so compression and bending are checked together.",
+      "formulas": ["Strut load = T·s / cos θ + temperature load", "Temperature load = restraint·α·ΔT·E·A", "Allowed compression = Pn / 1.67", "Use = P/Pa + (8/9)·M/Ma for P/Pa ≥ 0.2, otherwise P/(2Pa) + M/Ma"],
+      "tex": ["P = \\dfrac{T\\,s}{\\cos\\theta} + P_T", "P_T = r\\,\\alpha\\,\\Delta T\\,E\\,A", "P_a = \\dfrac{P_n}{1.67}", "\\dfrac{P}{P_a} + \\dfrac{8}{9}\\dfrac{M}{M_a} \\le 1 \\text{ for } \\dfrac{P}{P_a} \\ge 0.2\\text{; otherwise } \\dfrac{P}{2P_a} + \\dfrac{M}{M_a} \\le 1"],
+      "limits": ["Pinned ends. The moment is enlarged for the axial load.", "Full end restraint is an upper limit for the temperature load; real walls give way a little.", "Connections, stiffeners and corner struts are not checked."],
+      "sources": [["AISC360", "Chapters E, F and H"], ["CTTS", "§6-2, §6-4"], ["UFC20", "§2-4.4"]]
+    },
+    {
+      "id": "wale-wall-section",
+      "topic": "Deep excavation",
+      "title": "Wale and wall section",
+      "tools": ["support-design"],
+      "summary": "The wale spans between supports along the wall. The wall spans between levels. Steel is checked by allowable stress, concrete by strength design.",
+      "formulas": ["Wale, three or more spans: M = w·s²/10; fewer: M = w·s²/8", "Steel: S = M / (0.55·Fy)", "Concrete: 1.6·M ≤ φMn, 1.6·V ≤ φVc"],
+      "tex": ["M = \\dfrac{w\\,s^2}{10} \\text{ (three or more spans), } \\dfrac{w\\,s^2}{8} \\text{ (fewer)}", "S = \\dfrac{M}{0.55\\,F_y}", "1.6\\,M \\le \\phi M_n\\text{, } 1.6\\,V \\le \\phi V_c"],
+      "limits": ["For soldier piles the moment per unit length is multiplied by the pile spacing.", "Concrete: crack width, bar cutoff and joints are not checked."],
+      "sources": [["GEC4", "§5.4.1, §5.4.3, Table 13"], ["CTTS", "§6-3"], ["ACI318", "one-way slab strength"]]
     }
   ]
 }

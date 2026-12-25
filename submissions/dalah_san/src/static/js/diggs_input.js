@@ -24,6 +24,12 @@
         return ['OCR of clay is entered as 1 (normally consolidated). It is only used by the β method, which also needs φ\' of the clay.'];
     }
 
+    function fillSupport(layers) {
+        const u = factors(unitsOf('dt-support-design-units'));
+        window.designTools.setLayers('support-design', layers.map((r) => [r.code, r.type, tidy(r.bottom * u.len), tidy(r.gamma * u.gamma, 2), r.type === 'D' ? r.phi ?? '' : '', r.type === 'U' && r.su ? tidy(r.su * u.stress) : '']));
+        return ['Choose the ground at the bond length yourself: it is not read from the file.'];
+    }
+
     // N in a DIGGS file is the field value, so it is only a first estimate of N60.
     function fillSettlement(layers) {
         const u = factors(unitsOf('dt-foundation-settlement-units'));
@@ -109,6 +115,7 @@
         cantilever: { before: () => byId('cantilever-num-layers').parentElement.parentElement, fill: (layers) => { window.updateCantileverStratigraphicTable(wallRows(layers)); return []; }, table: 'cantilever-stratigraphic-table' },
         pile: { before: () => document.querySelector('#pile-foundation-page .dt-layers').closest('.card'), fill: fillPile, card: true },
         movement: { before: () => document.querySelector('#excavation-movement-page .dt-split'), fill: fillMovement, card: true, plain: true },
+        support: { before: () => document.querySelector('#support-design-page .dt-split'), fill: fillSupport, card: true },
         settlement: { before: () => document.querySelector('#foundation-settlement-page .dt-split'), fill: fillSettlement, card: true, plain: true },
         retaining: { before: () => document.querySelector('#retaining-wall-page .dt-split'), fill: fillRetainingWall, card: true },
     };

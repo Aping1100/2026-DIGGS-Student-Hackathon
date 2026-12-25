@@ -13,6 +13,7 @@ from excavation_movement import analyse as movement_report
 from foundation_settlement import analyse as settlement_report
 from pile_foundation import analyse as pile_report
 from retaining_wall import analyse as wall_report
+from support_design import analyse as support_report
 
 design_bp = Blueprint("design", __name__, url_prefix="/api")
 
@@ -21,6 +22,7 @@ TOOLS = {
     "pile-foundation": (pile_report, "Pile_Foundation_Report.xlsx"),
     "foundation-settlement": (settlement_report, "Foundation_Settlement_Report.xlsx"),
     "excavation-movement": (movement_report, "Excavation_Movement_Report.xlsx"),
+    "support-design": (support_report, "Anchor_and_Strut_Report.xlsx"),
     "cantilever-excavation": (cantilever_report, "Cantilever_Excavation_Report.xlsx"),
     "supported-wall": (supported_report, "Supported_Wall_Report.xlsx"),
 }

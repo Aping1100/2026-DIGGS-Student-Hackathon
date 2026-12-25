@@ -11283,6 +11283,9 @@ function switchExcavationTab(tabName) {
     } else if (tabName === 'excavation-movement') {
         tabIndex = 3;
         document.getElementById('excavation-movement-page').style.display = 'block';
+    } else if (tabName === 'support-design') {
+        tabIndex = 4;
+        document.getElementById('support-design-page').style.display = 'block';
     }
     
     // 

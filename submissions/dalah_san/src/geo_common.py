@@ -35,6 +35,10 @@ UNITS: Dict[str, Tuple[str, str, float, int, int]] = {
     "moment": ("kN·m", "kip·ft", 0.7375621493, 1, 1),
     "moment_m": ("kN·m/m", "kip·ft/ft", 0.2248089431, 1, 2),
     "section_m": ("cm³/m", "in³/ft", 0.0186000744, 0, 2),
+    "section": ("cm³", "in³", 1.0 / 16.387064, 0, 1),
+    "steel_area": ("cm²", "in²", 0.15500031, 1, 2),
+    "steel_area_run": ("cm²/m", "in²/ft", 0.0472440945, 1, 2),
+    "temperature": ("°C", "°F", 1.8, 0, 0),  # a temperature difference
     "modulus": ("GPa", "ksi", 145.0377377, 1, 0),
     "steel": ("MPa", "ksi", 0.1450377377, 0, 1),
     "soil_modulus": ("MPa", "ksf", 20.88543423, 1, 0),
