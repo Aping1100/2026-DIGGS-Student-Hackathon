@@ -1,0 +1,48 @@
+/* Phones and small tablets: the menu slides in from the left when the user asks for it.
+   Loaded last. Above 900 px nothing here applies. */
+.mobile-bar, .menu-backdrop, .menu-close { display: none; }
+
+@media (max-width: 900px) {
+    :root { --sidebar-width: 0px; --bar-height: 54px; }
+
+    .mobile-bar { position: fixed; top: 0; left: 0; right: 0; z-index: 900; display: flex; align-items: center; gap: 10px; height: var(--bar-height); padding: 0 10px; background: #161c29; border-bottom: 1px solid rgba(255, 255, 255, 0.14); }
+    .mobile-bar button, .menu-close { display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 8px; background: transparent; color: var(--text-heading); cursor: pointer; }
+    .mobile-bar button:focus-visible, .menu-close:focus-visible { outline: 2px solid var(--c-info); outline-offset: -2px; }
+    .mobile-bar span { color: var(--text-heading); font: 700 20px/1 'Cinzel', 'Montserrat', serif; letter-spacing: 2px; }
+    html[data-theme="light"] .mobile-bar { background: #ffffff; border-bottom-color: #d5dbe5; }
+
+    #sidebar-wrapper { width: min(280px, 84vw); height: 100vh; height: 100dvh; transform: translateX(-102%); visibility: hidden; transition: transform 0.22s ease, visibility 0.22s; }
+    #sidebar-click-layer { display: none; }
+    #sidebar { background: #161c29; overflow-y: auto; overscroll-behavior: contain; }
+    html[data-theme="light"] #sidebar { background: #ffffff; }
+    .menu-close { position: absolute; top: 14px; right: 8px; z-index: 11; }
+    .menu-list { flex-shrink: 0; }
+    .menu-open #sidebar-wrapper { transform: none; visibility: visible; }
+    .menu-backdrop { position: fixed; inset: 0; z-index: 2147483646; background: rgba(8, 11, 18, 0.55); }
+    .menu-open .menu-backdrop { display: block; }
+    .menu-open, .menu-open body { overflow: hidden; }
+
+    #main-content { width: 100%; padding: calc(var(--bar-height) + 18px) 14px 32px; }
+}
+@media (max-width: 900px) and (prefers-reduced-motion: reduce) { #sidebar-wrapper { transition: none; } }
+
+/* Phones: the older pages have fixed columns in the page itself, so they are overridden here. */
+@media (max-width: 760px) {
+    #main-content [style*="grid-template-columns: 1fr 1fr;"],
+    #main-content [style*="grid-template-columns: 1fr 380px"],
+    #main-content [style*="grid-template-columns: 1.5fr 1fr"] { grid-template-columns: minmax(0, 1fr) !important; }
+    #main-content [style*="grid-template-columns: 1fr 1fr 1fr"] { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+    #main-content label[style*="nowrap"] { flex: 1 1 0; min-width: 40% !important; white-space: normal !important; }
+    #main-content label[style*="nowrap"] ~ :is(select, div), #main-content label[style*="nowrap"] ~ div select { min-width: 0; }
+    #main-content [style*="min-width: 2"]:not(label) { min-width: min(100%, 240px) !important; }
+    #main-content [style*="align-items: flex-end"] { flex-wrap: wrap; }
+    #main-content [style*="align-items: flex-end"] > .form-group { flex: 1 1 130px; min-width: 0 !important; }
+    #usgs-input-section { grid-template-columns: minmax(0, 1fr); }
+    #search-address-btn { width: auto; max-width: none !important; }
+    #main-content .card { padding: 16px 14px; }
+    #main-content .header h2, #liquefaction-title, #current-title { font-size: 21px; letter-spacing: 0.1rem; }
+    #main-content .header { margin-bottom: 14px !important; }
+    #welcome-page h1 { font-size: clamp(30px, 10vw, 52px) !important; letter-spacing: 3px !important; }
+    .dt-tabs, #main-content :has(> .excavation-tab-btn) { overflow-x: auto; scrollbar-width: thin; }
+    .dt-tabs button, .excavation-tab-btn { flex: 0 0 auto; padding: 10px 14px !important; white-space: nowrap; }
+}
