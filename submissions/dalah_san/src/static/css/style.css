@@ -151,7 +151,6 @@ body::before {
     z-index: -3;
     pointer-events: none;
     animation: kenBurns 60s ease-in-out infinite;
-    transform: translate(var(--parallax-x, 0), var(--parallax-y, 0));
     will-change: transform;
     transition: transform 0.1s ease-out;
 }
@@ -2833,4 +2832,10 @@ hr {
         transparent 100%
     );
     margin: 20px 0;
+}
+
+/* People who ask their device for less motion get a still background */
+@media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
+    #particle-container { display: none; }
 }

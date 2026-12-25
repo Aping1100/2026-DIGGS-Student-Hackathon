@@ -312,20 +312,6 @@ function updateUnitSystem() {
         }
     });
     
-    // 7. （）
-    const stratTable = document.getElementById('stratigraphic-table');
-    if (stratTable) {
-        const headers = stratTable.querySelectorAll('thead th');
-        headers.forEach((th) => {
-            const text = th.textContent.trim();
-            if (text.includes('Depth (m)') || text.includes('Depth (ft)')) {
-                th.textContent = `Depth (${currentUnits.depth})`;
-            } else if (text.includes('γt (tf/m³)') || text.includes('γt (kN/m³)') || text.includes('γt (pcf)')) {
-                th.textContent = `γt (${currentUnits.unitWeight})`;
-            }
-        });
-    }
-
     // Convert existing liquefaction table values when user switches unit system.
     // Without this, labels change but numbers stay in old units and calculations become wrong.
     if (unitChanged) {
@@ -1109,6 +1095,9 @@ document.addEventListener("DOMContentLoaded", function() {
     // （）
     const latInput = document.getElementById('latitude-input');
     const lonInput = document.getElementById('longitude-input');
+    ['manual-pga', 'manual-mw', 'latitude-input', 'longitude-input', 'deagg-vs30', 'risk-category-select', 'code-model-select']
+        .forEach((id) => document.getElementById(id)?.addEventListener('input', showSeismicInUse));
+    showSeismicInUse();
     if (latInput && lonInput) {
         latInput.addEventListener('change', updateMapFromInputs);
         lonInput.addEventListener('change', updateMapFromInputs);
@@ -1230,16 +1219,18 @@ function toggleInputMode() {
             map.touchZoom.disable();
             map.doubleClickZoom.disable();
             map.scrollWheelZoom.disable();
-            if (marker) marker.draggable.disable();
+            if (marker) marker.dragging.disable();
         } else {
             map.dragging.enable();
             map.touchZoom.enable();
             map.doubleClickZoom.enable();
             map.scrollWheelZoom.enable();
-            if (marker) marker.draggable.enable();
+            if (marker) marker.dragging.enable();
         }
     }
     
+    showSeismicInUse();
+
     // Switching away from Geosetta: clear points layer to keep map clean for USGS/manual workflows
     if (!isGeosettaMode) {
         clearGeosettaLayer(true);
@@ -1511,34 +1502,78 @@ window.changeTab = function changeTab(name) {
 // 3.  ()
 // ==========================================
 // Reads PGA, magnitude, units and all borings or soundings from the page. Returns null after telling the user what is missing.
-function collectLiquefactionRequest() {
-    // 1. 
-    const manualRadio = document.querySelector('input[name="input-mode"][value="manual"]');
-    const isManualMode = manualRadio && manualRadio.checked;
+const DEFAULT_MW = 7.5;
 
-    let pga, mw, gwtDrill, gwtDesign;
+// The entries a USGS answer belongs to. When they change, the answer no longer counts.
+function usgsInputKey() {
+    return ['latitude-input', 'longitude-input', 'deagg-vs30', 'risk-category-select', 'code-model-select']
+        .map((id) => document.getElementById(id)?.value ?? '').join('|');
+}
 
-    if (isManualMode) {
-        // 
-        const pgaInput = document.getElementById('manual-pga');
-        const mwInput = document.getElementById('manual-mw');
+// The last USGS answer, or null when there is none or when the location or site entries changed since.
+function currentUsgsData() {
+    return window.usgsSeismicData && window.usgsSeismicKey === usgsInputKey() ? window.usgsSeismicData : null;
+}
 
-        pga = parseFloat(pgaInput ? pgaInput.value : 0.45);
-        mw = parseFloat(mwInput ? mwInput.value : 7.5);
-        gwtDrill = 2.0; // will be overridden by borehole/sounding groundwater level inputs
-        gwtDesign = 2.0;
-    } else {
-        // USGS  -  USGS 
-        // PGA  USGS  manual-pga （ updatePGAInForm  manual-pga）
-        const pgaInput = document.getElementById('manual-pga');
-        const mwInput = document.getElementById('usgs-mw');
-        const gwtInput = document.getElementById('usgs-gwt');
+function usgsMagnitude(data) {
+    const mw = Number(data.meanMw2475 ?? data.meanMw);
+    return mw > 0 ? mw : null;
+}
 
-        pga = parseFloat(pgaInput ? pgaInput.value : 0.45);
-        mw = parseFloat(mwInput ? mwInput.value : (window.usgsMwValue || 7.5));
-        gwtDrill = parseFloat(gwtInput ? gwtInput.value : 2.0);
-        gwtDesign = gwtDrill;
+// PGA_M and magnitude for the analysis: from the manual boxes or from USGS, never a mix of both.
+// Returns null after telling the user when USGS data are missing.
+function readSeismicInputs(check) {
+    if (getInputMode() === 'manual') {
+        return {
+            pga: check.number(document.getElementById('manual-pga'), 'PGA_M', { above: 0, max: 3, hint: 'in g, for example 0.45' }),
+            mw: check.number(document.getElementById('manual-mw'), 'Mw', { min: 4, max: 9.5 }),
+            usgs: null,
+        };
     }
+    const data = currentUsgsData();
+    if (!data) {
+        alert(window.usgsSeismicData
+            ? 'The location or site entries changed after the last USGS search. Click "Fetch Seismic Data from USGS" again, or switch to Manual Input.'
+            : 'No USGS data yet. Click "Fetch Seismic Data from USGS" first, or switch to Manual Input.');
+        document.getElementById('fetch-usgs-btn')?.scrollIntoView({ block: 'center' });
+        return null;
+    }
+    return { pga: data.pgaM, mw: Number((usgsMagnitude(data) ?? DEFAULT_MW).toFixed(2)), usgs: data };
+}
+
+// One line that says which PGA_M and magnitude the next run will use, and where they come from.
+function showSeismicInUse() {
+    const line = document.getElementById('seismic-in-use');
+    if (!line) return;
+    const vs30 = parseFloat(document.getElementById('deagg-vs30')?.value);
+    const rock = document.getElementById('vs30-note');
+    if (rock) rock.style.display = vs30 > 440 ? 'block' : 'none';
+    const results = document.getElementById('usgs-results');
+    const data = currentUsgsData();
+    if (results) results.classList.toggle('is-outdated', Boolean(window.usgsSeismicData) && !data);
+    let text;
+    let ready = true;
+    if (getInputMode() === 'manual') {
+        const value = (id) => document.getElementById(id)?.value || '-';
+        text = `PGA_M = ${value('manual-pga')} g, Mw = ${value('manual-mw')} (manual input)`;
+    } else if (data) {
+        const mw = usgsMagnitude(data);
+        text = `PGA_M = ${data.pgaM} g, Mw = ${(mw ?? DEFAULT_MW).toFixed(2)} (USGS, Site Class ${data.siteClass})`;
+        if (mw === null) text += `. USGS gave no magnitude for this site, so Mw ${DEFAULT_MW} is assumed; use Manual Input for another value.`;
+    } else {
+        ready = false;
+        text = window.usgsSeismicData ? 'Entries changed. Fetch the USGS data again.' : 'Fetch the USGS data first.';
+    }
+    line.classList.toggle('is-waiting', !ready);
+    line.querySelector('span').innerHTML = escapeHtml(text).replace('PGA_M', 'PGA<sub>M</sub>');
+}
+
+function collectLiquefactionRequest() {
+    const check = new InputCheck();
+    const seismic = readSeismicInputs(check);
+    if (!seismic) return null;
+    const { pga, mw } = seismic;
+    let gwtDrill, gwtDesign;
 
     // 2. 
     const testTypeRadio = document.querySelector('input[name="test-type"]:checked');
@@ -1564,11 +1599,8 @@ function collectLiquefactionRequest() {
             return null;
         }
 
-        //  GWL  fallback
         const gwtInput = document.getElementById('spt-gwt');
         const gwtDesignInput = document.getElementById('spt-gwt-design');
-        const globalGwtDrill = gwtInput ? (parseFloat(gwtInput.value) || gwtDrill) : gwtDrill;
-        const globalGwtDesign = gwtDesignInput ? (parseFloat(gwtDesignInput.value) || gwtDesign) : gwtDesign;
 
         const parsedBoreholes = [];
         for (let i = 0; i < boreholeSections.length; i++) {
@@ -1579,8 +1611,9 @@ function collectLiquefactionRequest() {
             const bhId = secId.startsWith('content-') ? secId.replace('content-', '') : secId || 'BH';
             const displayName = (tabEl && tabEl.textContent) ? String(tabEl.textContent).replace(/[×✕]\s*$/, '').trim() : bhId;  // without the close button
             const bhState = (typeof sptBoreholeData === 'object' && sptBoreholeData[bhId]) ? sptBoreholeData[bhId] : {};
-            const bhGwtDrill = (bhState && typeof bhState.gwt === 'number') ? bhState.gwt : globalGwtDrill;
-            const bhGwtDesign = (bhState && typeof bhState.gwtDesign === 'number') ? bhState.gwtDesign : globalGwtDesign;
+            const show = () => switchBoreholeTab(bhId);
+            const bhGwtDrill = check.number(gwtInput, `${displayName}, water level during drilling`, { min: 0, show, value: bhState.gwt ?? gwtInput?.value });
+            const bhGwtDesign = check.number(gwtDesignInput, `${displayName}, design water level`, { min: 0, show, value: bhState.gwtDesign ?? bhState.gwt ?? gwtDesignInput?.value });
 
             const tbody = section.querySelector('tbody');
             const tableRows = tbody ? Array.from(tbody.querySelectorAll('tr')) : [];
@@ -1597,16 +1630,22 @@ function collectLiquefactionRequest() {
                     const depthInput = allInputs[0];
                     const depthText = depthInput ? depthInput.value.trim() : '';
                     const depthMatch = depthText.match(/(\d+\.?\d*)\s*-\s*(\d+\.?\d*)/);
-                    if (!depthMatch) continue;
+                    const rowName = `${displayName}, row ${tableRows.indexOf(row) + 1}`;
+                    if (!depthMatch) {
+                        const blank = !depthText && [...numberInputs].every((el) => el.value === '');
+                        if (analyze && !blank) check.fail(depthInput, `${rowName}, depth: enter top and bottom, for example 3.0 - 4.5`, show);
+                        continue;
+                    }
                     if (!analyze) {
                         skipped.push({ top: parseFloat(depthMatch[1]), depth: parseFloat(depthMatch[2]) });
                         continue;
                     }
 
                     const endDepthRaw = parseFloat(depthMatch[2]);
-                    const gammaRaw = parseFloat(numberInputs[0].value);
-                    const spt_n = parseFloat(numberInputs[1].value);
-                    const fc = parseFloat(numberInputs[2].value);
+                    if (endDepthRaw <= parseFloat(depthMatch[1])) check.fail(depthInput, `${rowName}, depth: the bottom must be deeper than the top`, show);
+                    const gammaRaw = check.number(numberInputs[0], `${rowName}, unit weight`, { above: 0, show });
+                    const spt_n = check.number(numberInputs[1], `${rowName}, SPT N`, { min: 0, show });
+                    const fc = check.number(numberInputs[2], `${rowName}, fines content`, { min: 0, max: 100, show });
                     // Send in user units: imperial (ft, pcf) or metric (m, kN/m³)
                     const unitSys = (document.querySelector('input[name="unit-system"]:checked') || {}).value || 'imperial';
                     const endDepth = unitSys === 'imperial' ? endDepthRaw : endDepthRaw;  // ft or m
@@ -1639,6 +1678,7 @@ function collectLiquefactionRequest() {
             }
         }
 
+        if (!check.ok()) return null;
         if (parsedBoreholes.length === 0) {
             alert('Please select at least one layer for analysis (Analyze = Y). All layers are set to Y by default.');
             return null;
@@ -1666,8 +1706,6 @@ function collectLiquefactionRequest() {
 
         const cptGwtInput = document.getElementById('cpt-gwt');
         const cptGwtDesignInput = document.getElementById('cpt-gwt-design');
-        const globalCptGwtDrill = cptGwtInput ? (parseFloat(cptGwtInput.value) || gwtDrill) : gwtDrill;
-        const globalCptGwtDesign = cptGwtDesignInput ? (parseFloat(cptGwtDesignInput.value) || gwtDesign) : gwtDesign;
 
         const parsedSoundings = [];
         for (const tab of cptTabs) {
@@ -1676,13 +1714,16 @@ function collectLiquefactionRequest() {
 
             const tbody = document.getElementById(`cpt-table-body-${cptId}`);
             const rows = tbody ? Array.from(tbody.querySelectorAll('tr')) : [];
+            const displayName = String(tab.textContent).replace(/[×✕]\s*$/, '').trim() || cptId;
             const cptRows = [];
+            const show = () => switchCPTTab(cptId);
             for (const row of rows) {
                 const inputs = row.querySelectorAll('input');
-                if (inputs.length >= 3) {
-                    const depth = parseFloat(inputs[0].value);
-                    const qc = parseFloat(inputs[1].value);
-                    const fs = parseFloat(inputs[2].value);
+                if (inputs.length >= 3 && [...inputs].some((el) => el.value !== '')) {
+                    const rowName = `${displayName}, row ${rows.indexOf(row) + 1}`;
+                    const depth = check.number(inputs[0], `${rowName}, depth`, { min: 0, show });
+                    const qc = check.number(inputs[1], `${rowName}, qc`, { show });
+                    const fs = check.number(inputs[2], `${rowName}, fs`, { show });
                     const u2 = inputs[3] ? parseFloat(inputs[3].value) : null;
                     if (!isNaN(depth) && !isNaN(qc) && !isNaN(fs)) {
                         cptRows.push({
@@ -1701,12 +1742,12 @@ function collectLiquefactionRequest() {
             const bhState = (typeof cptBoreholeData === 'object' && cptBoreholeData[cptId]) ? cptBoreholeData[cptId] : {};
             const netAreaRatio = (netAreaRatioInput ? (parseFloat(netAreaRatioInput.value) || 0.8) : (parseFloat(bhState?.netAreaRatio) || 0.8));
             const gammaMethod = (gammaMethodSelect ? (gammaMethodSelect.value || 'robertson') : (bhState?.gammaMethod || 'robertson'));
-            const bhGwtDrill = (bhState && typeof bhState.gwt === 'number') ? bhState.gwt : globalCptGwtDrill;
-            const bhGwtDesign = (bhState && typeof bhState.gwtDesign === 'number') ? bhState.gwtDesign : globalCptGwtDesign;
+            const bhGwtDrill = check.number(cptGwtInput, `${displayName}, water level during testing`, { min: 0, show, value: bhState.gwt ?? cptGwtInput?.value });
+            const bhGwtDesign = check.number(cptGwtDesignInput, `${displayName}, design water level`, { min: 0, show, value: bhState.gwtDesign ?? bhState.gwt ?? cptGwtDesignInput?.value });
 
             parsedSoundings.push({
                 id: cptId,
-                name: cptId,
+                name: displayName,
                 gwt_drill: bhGwtDrill,
                 gwt_design: bhGwtDesign,
                 cpt_params: {
@@ -1717,6 +1758,7 @@ function collectLiquefactionRequest() {
             });
         }
 
+        if (!check.ok()) return null;
         if (parsedSoundings.length === 0) {
             alert('Please enter at least one valid CPT data row (Depth, qc, fs) in any tag');
             return null;
@@ -1725,10 +1767,7 @@ function collectLiquefactionRequest() {
         boreholesPayload = parsedSoundings;
 
         // Backward compatibility: keep a single CPT payload (use current active tab if possible)
-        const activeTab = document.querySelector('.cpt-borehole-tab[style*="background-color: rgb(74, 144, 226)"]') || 
-                          document.querySelector('.cpt-borehole-tab[style*="#2a5f9e"]') ||
-                          document.querySelector('.cpt-borehole-tab');
-        const currentCptId = activeTab ? activeTab.id.replace('cpt-tab-', '') : parsedSoundings[0].id;
+        const currentCptId = document.getElementById('cpt-sounding-no')?.value;
         const primary = parsedSoundings.find(s => s.id === currentCptId) || parsedSoundings[0];
         gwtDrill = primary.gwt_drill;
         gwtDesign = primary.gwt_design;
@@ -1841,6 +1880,7 @@ async function runLiquefactionAnalysis() {
         }
         
         // 5. （）
+        const usgs = getInputMode() === 'manual' ? null : currentUsgsData(); // a manual run has no location
         const latInput = document.getElementById('latitude-input');
         const lonInput = document.getElementById('longitude-input');
         const designCodeSelect = document.getElementById('design-code-select');
@@ -1849,12 +1889,12 @@ async function runLiquefactionAnalysis() {
         const excelRequestData = {
             ...requestData,
             project_name: 'Liquefaction Analysis',
-            latitude: latInput && latInput.value ? parseFloat(latInput.value) : 'N/A',
-            longitude: lonInput && lonInput.value ? parseFloat(lonInput.value) : 'N/A',
+            latitude: usgs ? parseFloat(latInput.value) : 'N/A',
+            longitude: usgs ? parseFloat(lonInput.value) : 'N/A',
             design_code: designCodeSelect ? designCodeSelect.value : 'ASCE 7-22',
             methods: testType === 'CPT' ? cptMethods : methods,
             cpt_methods: testType === 'CPT' ? cptMethods : undefined,
-            usgs_seismic: window.usgsSeismicData || null,
+            usgs_seismic: usgs,
             geosetta_selected: window.geosettaSelected || null,
             diggs_selected: window.diggsSelected || null
         };
@@ -2063,15 +2103,15 @@ function showAnalysisSummaryModal(results, metadata) {
             headerCols += `<th style="padding: 10px; border: 1px solid #e2e8f0; text-align: center;">Status</th>`;
         } else {
             headerCols += `<th style="padding: 10px; border: 1px solid #e2e8f0; text-align: center;">Min FS</th>`;
-            if (testType === 'CPT') headerCols += `<th style="padding: 10px; border: 1px solid #e2e8f0; text-align: center;">Settlement (m)</th>`;
+            if (testType === 'CPT') headerCols += `<th style="padding: 10px; border: 1px solid #e2e8f0; text-align: center;">Settlement (${metadata?.unit_system === 'metric' ? 'cm' : 'in'})</th>`;
             headerCols += `<th style="padding: 10px; border: 1px solid #e2e8f0; text-align: center;">Status</th>`;
         }
 
         let bodyRows = '';
         for (const bh of boreholes) {
             const tag = (bh && (bh.name || bh.id)) ? String(bh.name || bh.id) : 'Tag';
-            const gD = (bh && bh.gwt_drill !== undefined) ? bh.gwt_drill : '';
-            const gE = (bh && bh.gwt_design !== undefined) ? bh.gwt_design : '';
+            const gD = (bh && bh.gwt_drill !== undefined) ? fmt(bh.gwt_drill, 2) : '';
+            const gE = (bh && bh.gwt_design !== undefined) ? fmt(bh.gwt_design, 2) : '';
 
             bodyRows += `<tr>`;
             bodyRows += `<td style="padding: 10px; border: 1px solid #e2e8f0; text-align: left; font-weight: 700;">${escapeHtml(tag)}</td>`;
@@ -2102,7 +2142,8 @@ function showAnalysisSummaryModal(results, metadata) {
                     <strong style="color:${minFs !== null && minFs < 1.0 ? '#dc2626' : (minFs !== null && minFs < 1.5 ? '#b45309' : '#047857')};">${minFs === null ? '—' : fmt(minFs, 2)}</strong>
                 </td>`;
                 if (testType === 'CPT') {
-                    const sett = (bh && bh.metadata && bh.metadata.total_settlement_m !== undefined) ? bh.metadata.total_settlement_m : '';
+                    const total = Number(bh?.metadata?.total_settlement_m ?? NaN);
+                    const sett = Number.isFinite(total) ? (total * (metadata?.unit_system === 'metric' ? 100 : 39.3701)).toFixed(1) : '-';
                     bodyRows += `<td style="padding: 10px; border: 1px solid #e2e8f0; text-align: center;">${escapeHtml(String(sett))}</td>`;
                 }
                 bodyRows += `<td style="padding: 10px; border: 1px solid #e2e8f0; text-align: center;">${statusCell(minFs)}</td>`;
@@ -2515,6 +2556,23 @@ document.addEventListener('mousedown', function(event) {
     if (cptWorkflowModal && event.target === cptWorkflowModal) {
         closeCptWorkflowModal();
     }
+});
+
+// Esc closes the window that lies on top
+document.addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape') return;
+    const open = [
+        ['analysisSummaryModal', closeAnalysisSummaryModal], ['diggsInfoModal', closeDiggsInfoModal],
+        ['excavationAnalysisModal', closeExcavationAnalysisModal], ['sf-analysis-summary-modal', closeSfAnalysisSummaryModal],
+        ['cpt-workflow-modal', closeCptWorkflowModal], ['gwt-config-modal', closeGWTConfig],
+        ['water-pressure-modal', closeWaterPressureModal], ['seepage-fs-modal', closeSeepageFSModal],
+        ['sf-service-loads-info-modal', closeSfServiceLoadsInfoModal], ['return-period-modal', closeReturnPeriodModal],
+        ['nshm-model-modal', closeNshmModelModal], ['spt-diggs-notice-modal', closeSptDiggsNoticeModal],
+        ['diaphragm-diggs-soil-notice-modal', closeDiaphragmDiggsSoilNoticeModal], ['shallow-diggs-soil-notice-modal', closeShallowDiggsSoilNoticeModal],
+    ].filter(([id]) => { const el = document.getElementById(id); return el && getComputedStyle(el).display !== 'none'; })
+        .sort(([a], [b]) => (Number(getComputedStyle(document.getElementById(b)).zIndex) || 0) - (Number(getComputedStyle(document.getElementById(a)).zIndex) || 0));
+    if (open.length) open[0][1]();
+    else if (document.getElementById('feedback-modal')?.classList.contains('feedback-modal-open')) window.closeFeedbackModal?.();
 });
 
 // ==========================================
@@ -3299,7 +3357,7 @@ function updateDiggsTestIdDropdown() {
         });
     } else {
         //  summary ， detail cache  API 
-        const xmlFile = 'DIGGS_Student_Hackathon_large.XML';
+        const xmlFile = document.getElementById('diggs-xml-select')?.value || 'DIGGS_Student_Hackathon_large.XML';
         const cacheKey = `${xmlFile}::${featureId}`;
         
         if (diggsDetailCache[cacheKey]) {
@@ -3349,7 +3407,7 @@ function importDiggsData() {
         return;
     }
     
-    const xmlFile = 'DIGGS_Student_Hackathon_large.XML';
+    const xmlFile = document.getElementById('diggs-xml-select')?.value || 'DIGGS_Student_Hackathon_large.XML';
     
     //  API 
     fetch('/api/diggs/test_data', {
@@ -3388,6 +3446,17 @@ function importDiggsData() {
 }
 
 //  SPT borehole tab
+// Imported borings replace the sample ones, so that sample values never mix with real data.
+// A sample boring that the user edited stays.
+function dropSampleBorings() {
+    document.querySelectorAll('.borehole-section[data-sample]').forEach((section) => {
+        const bhId = section.id.replace('content-', '');
+        document.getElementById(`tab-${bhId}`)?.remove();
+        section.remove();
+        delete sptBoreholeData[bhId];
+    });
+}
+
 function findOrCreateBoreholeTab(boreholeId, boreholeName, testType) {
     //  boreholeId， BH-1
     if (!boreholeId) {
@@ -3413,6 +3482,8 @@ function findOrCreateBoreholeTab(boreholeId, boreholeName, testType) {
         return bhId;
     }
     
+    if (boreholeName !== `BH-${boreholeId}`) dropSampleBorings(); // "+" makes BH-2, BH-3...; anything else is an import
+
     // ， tab
     const numHolesSelect = document.getElementById('num-holes-select');
     const tabsContainer = document.getElementById('borehole-tabs');
@@ -3525,7 +3596,7 @@ function findOrCreateBoreholeTab(boreholeId, boreholeName, testType) {
         sptBoreholeData[bhId] = { gwt: 3.0, gwtDesign: 3.0 };
     }
     
-    //  tab
+    updateUnitSystem(); // column titles in the chosen units
     switchBoreholeTab(bhId);
     
     return bhId;
@@ -3612,6 +3683,10 @@ function importSPTData(testData, boreholeId = null, boreholeName = null) {
 
 // Batch import SPT tests for the same borehole (merge/sort/dedupe before rendering)
 // lithologyRowsForImport: [{from, to, legend_code, pi, fc, unit_weight}] -  lithology ， Soil ClassPIFCγt
+function incompleteNote(count) {
+    return count ? ` ${count} row(s) have no SPT N, unit weight or fines content in the file, so they are set to Analyze = N. Fill in the values and choose Y to include them.` : '';
+}
+
 function importSPTDataBatch(testDataList, boreholeId = null, boreholeName = null, lithologyUscs = null, lithologyRowsForImport = null) {
     //  API ： tests/data ； .tests/.data
     let raw = [];
@@ -3922,7 +3997,11 @@ function importSPTDataBatch(testDataList, boreholeId = null, boreholeName = null
         if (typeof setDiggsStatus === 'function') setDiggsStatus('Import produced 0 rows. Data format may be incorrect.', 'warning');
         return;
     }
+    let incomplete = 0;
     for (const r of rows) {
+        // a row without N, unit weight or fines content cannot be analyzed until the user fills it in
+        const complete = [r.nValue, r.unitWeight, r.fcVal].every((v) => v !== '' && v != null && Number.isFinite(Number(v)));
+        if (!complete) incomplete++;
         const depthStr = (isFinite(r.depthFrom) && isFinite(r.depthTo))
             ? `${r.depthFrom.toFixed(2)} - ${r.depthTo.toFixed(2)}`
             : '';
@@ -3946,8 +4025,8 @@ function importSPTDataBatch(testDataList, boreholeId = null, boreholeName = null
             </td>
             <td>
                 <select>
-                    <option value="Y" selected>Y</option>
-                    <option value="N">N</option>
+                    <option value="Y"${complete ? ' selected' : ''}>Y</option>
+                    <option value="N"${complete ? '' : ' selected'}>N</option>
                 </select>
             </td>
         `;
@@ -3958,12 +4037,13 @@ function importSPTDataBatch(testDataList, boreholeId = null, boreholeName = null
     switchBoreholeTab(bhId);
     if (contentDiv) contentDiv.style.display = 'block';
 
-    if (typeof setDiggsStatus === 'function') setDiggsStatus(`Imported ${rows.length} SPT row(s) to ${bhId}.`, 'success');
+    if (typeof setDiggsStatus === 'function') setDiggsStatus(`Imported ${rows.length} SPT row(s) to ${boreholeName || bhId}.${incompleteNote(incomplete)}`, incomplete ? 'warning' : 'success');
 
     setTimeout(() => {
         const table = document.getElementById(`spt-table-body-${bhId}`);
         if (table) table.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     }, 100);
+    return incomplete;
 }
 
 //  CPT tab
@@ -4229,6 +4309,17 @@ function renderCptDiggsBackgroundIntoNetAreaBlock(cptId, background) {
 }
 
 //  CPT （）
+// kPa in one unit of stress as written in a DIGGS file, or null when the name is unknown
+function kpaPerUnit(name) {
+    const unit = String(name || '').toLowerCase().replace(/\s|\[us\]/g, '');
+    if (/^(tsf|tonf\/ft)/.test(unit)) return 95.7605;
+    if (/^(ksf|k(ip|lbf?)f?\/ft)/.test(unit)) return 47.8803;
+    if (/^(psf|lbf?\/ft)/.test(unit)) return 0.0478803;
+    if (/^(psi|lbf?\/in)/.test(unit)) return 6.89476;
+    if (/^kgf?\/cm/.test(unit)) return 98.0665;
+    return { mpa: 1000, 'mn/m2': 1000, kpa: 1, 'kn/m2': 1, pa: 0.001, bar: 100 }[unit] ?? null;
+}
+
 function continueImportCPTData(testData, cptId) {
     //  CPT 
     const lp = document.getElementById('liquefaction-page');
@@ -4260,16 +4351,25 @@ function continueImportCPTData(testData, cptId) {
         depthsRaw = Array.from({ length: dataLen }, (_, i) => (i + 1) * 0.5);
     }
 
-    // Heuristic: if qc looks like MPa (median < 200), convert to kPa
-    try {
-        const qcNums = qcRaw.filter(v => typeof v === 'number' && isFinite(v));
-        const qcSorted = qcNums.slice().sort((a, b) => a - b);
-        const qcMed = qcSorted.length ? qcSorted[Math.floor(qcSorted.length / 2)] : null;
-        if (qcMed !== null && qcMed > 0 && qcMed < 200) {
-            qcRaw = qcRaw.map(v => (typeof v === 'number' && isFinite(v)) ? (v * 1000.0) : v);
-            fsRaw = fsRaw.map(v => (typeof v === 'number' && isFinite(v)) ? (v * 1000.0) : v);
+    // The file names the units (US files: tonf[US]/ft2). Guess only when it does not.
+    const units = testData.units || {};
+    const qcToKpa = kpaPerUnit(units.qc);
+    const fsToKpa = kpaPerUnit(units.fs) ?? qcToKpa;
+    if (qcToKpa) {
+        qcRaw = qcRaw.map((v) => (Number.isFinite(v) ? v * qcToKpa : v));
+        fsRaw = fsRaw.map((v) => (Number.isFinite(v) ? v * fsToKpa : v));
+    } else {
+        const sorted = qcRaw.filter((v) => Number.isFinite(v)).sort((a, b) => a - b);
+        const median = sorted[Math.floor(sorted.length / 2)];
+        if (median > 0 && median < 200) { // looks like MPa
+            qcRaw = qcRaw.map((v) => (Number.isFinite(v) ? v * 1000 : v));
+            fsRaw = fsRaw.map((v) => (Number.isFinite(v) ? v * 1000 : v));
         }
-    } catch (_) {}
+    }
+    // The table takes u2 as water head; a pressure becomes a head first (ft, like the depths)
+    const u2ToKpa = kpaPerUnit(units.u2);
+    if (u2ToKpa) u2Raw = u2Raw.map((v) => (v === null || v === '' || !Number.isFinite(Number(v)) ? v : Number(v) * u2ToKpa / 9.81 / FT_TO_M));
+    if (/^m(et|$)/i.test(units.depth || '')) depthsRaw = depthsRaw.map((v) => Number(v) / FT_TO_M);
 
     const depths = depthsRaw.map(d => {
         const v = Number(d);
@@ -4313,7 +4413,7 @@ function continueImportCPTData(testData, cptId) {
         row.innerHTML = `
             <td><input type="number" step="0.01" value="${(depth === '' ? '' : Number(depth).toFixed(2))}"></td>
             <td><input type="number" step="0.1" value="${(qc === '' ? '' : Number(qc).toFixed(2))}"></td>
-            <td><input type="number" step="0.1" value="${(fs === '' ? '' : Number(fs).toFixed(2))}"></td>
+            <td><input type="number" step="0.1" value="${(fs === '' ? '' : Number(fs).toFixed(3))}"></td>
             <td><input type="number" step="0.01" value="${(u2 === '' ? '' : Number(u2).toFixed(2))}"></td>
         `;
         tbody.appendChild(row);
@@ -4429,6 +4529,9 @@ function ensureCptAddTabButtonExists() {
 }
 
 function switchTestType(testType, opts = {}) {
+    // keep the choice in step when a DIGGS import opens the other test type
+    const choice = document.querySelector(`input[name="test-type"][value="${testType}"]`);
+    if (choice) choice.checked = true;
     const regenerate = opts.regenerate !== false;
     const sptControls = document.getElementById('spt-mode-controls');
     const cptControls = document.getElementById('cpt-mode-controls');
@@ -4735,33 +4838,6 @@ function removeCPTTab(cptId) {
 }
 
 function switchCPTTab(cptId) {
-    //  sounding 
-    const currentGwtInput = document.getElementById('cpt-gwt');
-    const currentGwtDesignInput = document.getElementById('cpt-gwt-design');
-    const currentActiveTab = document.querySelector('.cpt-borehole-tab[style*="background-color: rgb(74, 144, 226)"]') || 
-                              document.querySelector('.cpt-borehole-tab[style*="#2a5f9e"]');
-    if (currentActiveTab) {
-        const currentCptId = currentActiveTab.id.replace('cpt-tab-', '');
-        if (currentCptId && currentCptId !== cptId) {
-            //  GWT（）
-            const savedGwt = currentGwtInput ? (parseFloat(currentGwtInput.value) || 3.0) : 3.0;
-            const savedGwtDesign = currentGwtDesignInput ? (parseFloat(currentGwtDesignInput.value) || savedGwt) : savedGwt;
-            
-            //  Net Area Ratio  Gamma Method（）
-            const currentNetAreaRatioInput = document.getElementById(`cpt-net-area-ratio-${currentCptId}`);
-            const currentGammaMethodSelect = document.getElementById(`cpt-gamma-method-${currentCptId}`);
-            const savedNetAreaRatio = currentNetAreaRatioInput ? (parseFloat(currentNetAreaRatioInput.value) || 0.8) : 0.8;
-            const savedGammaMethod = currentGammaMethodSelect ? (currentGammaMethodSelect.value || 'robertson') : 'robertson';
-            
-            cptBoreholeData[currentCptId] = {
-                gwt: savedGwt,
-                gwtDesign: savedGwtDesign,
-                netAreaRatio: savedNetAreaRatio,
-                gammaMethod: savedGammaMethod
-            };
-        }
-    }
-    
     //  tab 
     const allContents = document.querySelectorAll('.cpt-section');
     allContents.forEach(content => {
@@ -4796,12 +4872,10 @@ function switchCPTTab(cptId) {
     const gwtDesignInput = document.getElementById('cpt-gwt-design');
     if (soundingNoInput) soundingNoInput.value = cptId;
     if (gwtInput) {
-        const savedGwt = cptBoreholeData[cptId]?.gwt || 3.0;
-        gwtInput.value = savedGwt;
+        gwtInput.value = waterText(cptBoreholeData[cptId]?.gwt);
     }
     if (gwtDesignInput) {
-        const savedGwtDesign = cptBoreholeData[cptId]?.gwtDesign ?? cptBoreholeData[cptId]?.gwt ?? 3.0;
-        gwtDesignInput.value = savedGwtDesign;
+        gwtDesignInput.value = waterText(cptBoreholeData[cptId]?.gwtDesign ?? cptBoreholeData[cptId]?.gwt);
     }
     
     //  tab  Net Area Ratio  Gamma Method（）
@@ -4847,12 +4921,18 @@ function clearCPTTable(cptId) {
 // ==========================================
 //  SPT Borehole  GWT
 // ==========================================
+// Text for a water level box: 0 is a real level, NaN means the user emptied the box
+function waterText(level) {
+    if (level === undefined || level === null) return 3.0;
+    return Number.isFinite(level) ? Number(level.toFixed(2)) : '';
+}
+
 function updateCurrentSPTGWT() {
     const gwtInput = document.getElementById('spt-gwt');
     const boreholeNoInput = document.getElementById('spt-borehole-no');
     if (gwtInput && boreholeNoInput) {
         const bhId = boreholeNoInput.value;
-        const gwtValue = parseFloat(gwtInput.value) || 3.0;
+        const gwtValue = parseFloat(gwtInput.value); // blank stays NaN and is reported on Run
         if (bhId) {
             if (!sptBoreholeData[bhId]) {
                 sptBoreholeData[bhId] = {};
@@ -4868,7 +4948,7 @@ function updateCurrentSPTDesignGWT() {
     const boreholeNoInput = document.getElementById('spt-borehole-no');
     if (gwtInput && boreholeNoInput) {
         const bhId = boreholeNoInput.value;
-        const gwtValue = parseFloat(gwtInput.value) || 3.0;
+        const gwtValue = parseFloat(gwtInput.value); // blank stays NaN and is reported on Run
         if (bhId) {
             if (!sptBoreholeData[bhId]) {
                 sptBoreholeData[bhId] = {};
@@ -4886,7 +4966,7 @@ function updateCurrentCPTGWT() {
     const soundingNoInput = document.getElementById('cpt-sounding-no');
     if (gwtInput && soundingNoInput) {
         const cptId = soundingNoInput.value;
-        const gwtValue = parseFloat(gwtInput.value) || 3.0;
+        const gwtValue = parseFloat(gwtInput.value); // blank stays NaN and is reported on Run
         if (cptId) {
             if (!cptBoreholeData[cptId]) {
                 cptBoreholeData[cptId] = {};
@@ -4902,7 +4982,7 @@ function updateCurrentCPTDesignGWT() {
     const soundingNoInput = document.getElementById('cpt-sounding-no');
     if (gwtInput && soundingNoInput) {
         const cptId = soundingNoInput.value;
-        const gwtValue = parseFloat(gwtInput.value) || 3.0;
+        const gwtValue = parseFloat(gwtInput.value); // blank stays NaN and is reported on Run
         if (cptId) {
             if (!cptBoreholeData[cptId]) {
                 cptBoreholeData[cptId] = {};
@@ -5343,7 +5423,8 @@ function generateBoreholeTables() {
     tabsContainer.innerHTML = '';
     contentContainer.innerHTML = '';
 
-    // 4.  "" (SPT depth in ft)
+    // 4. sample data
+    const metric = document.querySelector('input[name="unit-system"]:checked')?.value === 'metric';
     const M_TO_FT_DEFAULT = 3.28084;
     const defaultStartDepthsM = [1.05, 2.55, 4.05, 5.55, 7.05, 8.55, 10.05, 11.55, 13.05, 14.55, 16.05, 17.55, 19.05];
     const defaultEndDepthsM = [1.50, 3.00, 4.50, 6.00, 7.50, 9.00, 10.50, 12.00, 13.50, 15.00, 16.50, 18.00, 19.50];
@@ -5409,9 +5490,9 @@ function generateBoreholeTables() {
     let tableRowsHTML = '';
     const numRows = defaultEndDepths.length; // （13）
     for (let i = 0; i < numRows; i++) {
-            const startDepth = defaultStartDepths[i].toFixed(2);
-            const endDepth = defaultEndDepths[i].toFixed(2);
-            const gamma_pcf = (defaultGamma_tf[i] * TF_M3_TO_PCF_DEFAULT).toFixed(2); // SPT table unit weight is pcf
+            const startDepth = (metric ? defaultStartDepthsM : defaultStartDepths)[i].toFixed(2);
+            const endDepth = (metric ? defaultEndDepthsM : defaultEndDepths)[i].toFixed(2);
+            const gamma = (defaultGamma_tf[i] * (metric ? 9.81 : TF_M3_TO_PCF_DEFAULT)).toFixed(2);
             const spt_n = defaultSPT_N[i];
             const fc = defaultFC[i];
             const soilClass = defaultSoilClass[i];
@@ -5420,7 +5501,7 @@ function generateBoreholeTables() {
         tableRowsHTML += `
             <tr>
                 <td><input type="text" value="${startDepth} - ${endDepth}"></td>
-                <td><input type="number" step="0.1" value="${gamma_pcf}"></td>
+                <td><input type="number" step="0.1" value="${gamma}"></td>
                 <td><input type="number" step="1" value="${spt_n}"></td>
                 <td><input type="text" value="${pi_value}"></td>
                 <td><input type="number" step="1" value="${fc}"></td>
@@ -5532,6 +5613,10 @@ function generateBoreholeTables() {
         `;
         
         contentContainer.appendChild(tabContent);
+        tabContent.dataset.sample = '1';
+        ['input', 'change', 'click'].forEach((type) => tabContent.addEventListener(type, (e) => {
+            if (type !== 'click' || e.target.closest('button')) delete tabContent.dataset.sample; // the user's own data from here on
+        }));
         
         //  borehole 
         if (!sptBoreholeData[bhId]) {
@@ -5547,11 +5632,12 @@ function generateBoreholeTables() {
         boreholeNoInput.value = 'BH-1';
     }
     if (gwtInput && numHoles > 0) {
-        gwtInput.value = sptBoreholeData['BH-1']?.gwt || 3.0;
+        gwtInput.value = waterText(sptBoreholeData['BH-1']?.gwt);
     }
     if (gwtDesignInput && numHoles > 0) {
-        gwtDesignInput.value = sptBoreholeData['BH-1']?.gwtDesign ?? sptBoreholeData['BH-1']?.gwt ?? 3.0;
+        gwtDesignInput.value = waterText(sptBoreholeData['BH-1']?.gwtDesign ?? sptBoreholeData['BH-1']?.gwt);
     }
+    updateUnitSystem(); // column titles in the chosen units
     
     //  SPT  Excel 
     setTimeout(() => {
@@ -5638,23 +5724,6 @@ function removeBoreholeTab(bhId) {
 }
 
 function switchBoreholeTab(bhId) {
-    //  borehole  GWT （）
-    const currentGwtInput = document.getElementById('spt-gwt');
-    const currentGwtDesignInput = document.getElementById('spt-gwt-design');
-    if (currentGwtInput) {
-        const currentActiveTab = document.querySelector('.borehole-tab[style*="background-color: rgb(74, 144, 226)"]') || 
-                                  document.querySelector('.borehole-tab[style*="#2a5f9e"]');
-        if (currentActiveTab) {
-            const currentBhId = currentActiveTab.id.replace('tab-', '');
-            if (currentBhId && currentBhId !== bhId) {
-                sptBoreholeData[currentBhId] = {
-                    gwt: parseFloat(currentGwtInput.value) || 3.0,
-                    gwtDesign: currentGwtDesignInput ? (parseFloat(currentGwtDesignInput.value) || (parseFloat(currentGwtInput.value) || 3.0)) : (parseFloat(currentGwtInput.value) || 3.0)
-                };
-            }
-        }
-    }
-    
     //  tab 
     const allContents = document.querySelectorAll('.borehole-section');
     allContents.forEach(content => {
@@ -5690,12 +5759,10 @@ function switchBoreholeTab(bhId) {
     if (boreholeNoInput) boreholeNoInput.value = bhId;
     if (gwtInput) {
         //  borehole  GWT， 3.0
-        const savedGwt = sptBoreholeData[bhId]?.gwt || 3.0;
-        gwtInput.value = savedGwt;
+        gwtInput.value = waterText(sptBoreholeData[bhId]?.gwt);
     }
     if (gwtDesignInput) {
-        const savedGwtDesign = sptBoreholeData[bhId]?.gwtDesign ?? sptBoreholeData[bhId]?.gwt ?? 3.0;
-        gwtDesignInput.value = savedGwtDesign;
+        gwtDesignInput.value = waterText(sptBoreholeData[bhId]?.gwtDesign ?? sptBoreholeData[bhId]?.gwt);
     }
 }
 
@@ -6063,7 +6130,7 @@ function updateDiggsTestListForMapBar(summary) {
     }
     
     // 
-    const xmlFile = 'DIGGS_Student_Hackathon_large.XML';
+    const xmlFile = document.getElementById('diggs-xml-select')?.value || 'DIGGS_Student_Hackathon_large.XML';
     const featureId = summary.id;
     const cacheKey = `${xmlFile}::${featureId}`;
     
@@ -6145,7 +6212,7 @@ function importAllSelectedDiggsTests() {
         return;
     }
     
-    const xmlFile = 'DIGGS_Student_Hackathon_large.XML';
+    const xmlFile = document.getElementById('diggs-xml-select')?.value || 'DIGGS_Student_Hackathon_large.XML';
     let importedCount = 0;
     let failedCount = 0;
     
@@ -7012,7 +7079,7 @@ async function importDiggsSptFromPopup(featureId, boreholeName) {
             : [];
         if (sptPayloads.length === 0) {
             for (const test of tests) {
-                const testId = test.test_id || test.activity_id || test.id || '';
+                const testId = (typeof test === 'string') ? test : (test.test_id || test.activity_id || test.id || '');
                 if (!testId) continue;
                 const response = await fetch('/api/diggs/test_data', {
                     method: 'POST',
@@ -7032,8 +7099,8 @@ async function importDiggsSptFromPopup(featureId, boreholeName) {
         }
         // Pass lithology_uscs for soil class enrichment, but NOT lithology_rows_for_import:
         // Use one row per SPT (all N values) instead of one row per lithology layer.
+        document.getElementById(`spt-table-body-${bhId}`)?.replaceChildren(); // importing again replaces the rows
         importSPTDataBatch(sptPayloads, featureId, boreholeName, detail.lithology_uscs || [], null);
-        setDiggsStatus(`Imported ${sptPayloads.length} SPT row(s).`, 'info');
         const drillingSection = document.getElementById('borehole-tabs') || document.getElementById('dynamic-borehole-container');
         if (drillingSection) drillingSection.scrollIntoView({ behavior: 'smooth', block: 'start' });
     } catch (err) {
@@ -7115,6 +7182,7 @@ async function importDiggsCptFromPopup(featureId, boreholeName) {
             setDiggsStatus('Could not load CPT data for this borehole.', 'warning');
             return;
         }
+        document.getElementById(`cpt-table-body-${cptId}`)?.replaceChildren();
         for (const payload of pre) {
             importCPTData(payload, featureId, boreholeName);
         }
@@ -7215,6 +7283,7 @@ async function importSelectedBoreholesData() {
     const xmlFile = xmlSelect ? (xmlSelect.value || 'DIGGS_Student_Hackathon_large.XML') : 'DIGGS_Student_Hackathon_large.XML';
     let importedCount = 0;
     let errorCount = 0;
+    let incompleteRows = 0;
     
     setDiggsStatus(`Importing ${testType} data…`, 'info');
     console.log(`[DIGGS Import] Starting: ${diggsSelectedBoreholes.length} borehole(s), testType=${testType}, xmlFile=${xmlFile}`);
@@ -7273,7 +7342,7 @@ async function importSelectedBoreholesData() {
                         if (sptData.length === 0) {
                             const tests = detail.all_spt_tests || [];
                             for (const test of tests) {
-                                const testId = test.test_id || test.activity_id || test.id || '';
+                                const testId = (typeof test === 'string') ? test : (test.test_id || test.activity_id || test.id || '');
                                 if (!testId) continue;
                                 const resp = await fetch('/api/diggs/test_data', {
                                     method: 'POST',
@@ -7357,7 +7426,8 @@ async function importSelectedBoreholesData() {
                     unit_weight_tf_m3: l.unit_weight_tf_m3 ?? l.unit_weight ?? l.rt ?? l.r_t ?? null
                 }));
                 console.log(`[DIGGS Import] Importing ${sptPayloads.length} SPT row(s) for ${bh.title}`);
-                importSPTDataBatch(sptPayloads, bh.id, bh.title, lithUscs, null);
+                document.getElementById(`spt-table-body-${findOrCreateBoreholeTab(bh.id, bh.title, 'SPT')}`)?.replaceChildren();
+                incompleteRows += importSPTDataBatch(sptPayloads, bh.id, bh.title, lithUscs, null) || 0;
                 importedCount += Math.max(sptPayloads.length, lithRows.length, 1);
             } else {
                 // CPT: load from SQLite dataset payload cpt
@@ -7367,6 +7437,7 @@ async function importSelectedBoreholesData() {
                     continue;
                 }
                 try {
+                    document.getElementById(`cpt-table-body-${findOrCreateCPTTab(bh.id, bh.title, 'CPT')}`)?.replaceChildren();
                     importCPTData(cpt, bh.id, bh.title);
                     importedCount++;
                 } catch (err) {
@@ -7382,7 +7453,7 @@ async function importSelectedBoreholesData() {
     
     // （ alert， status ）
     if (importedCount > 0) {
-        setDiggsStatus(`Imported ${importedCount} ${testType} test(s).${errorCount > 0 ? ` (${errorCount} failed)` : ''}`, 'info');
+        setDiggsStatus(`Imported ${importedCount} ${testType} test(s).${errorCount > 0 ? ` (${errorCount} failed)` : ''}${incompleteNote(incompleteRows)}`, incompleteRows ? 'warning' : 'info');
         const scrollTarget = testType === 'CPT'
             ? document.getElementById('cpt-tabs-container')
             : (document.getElementById('borehole-tabs') || document.getElementById('dynamic-borehole-container'));
@@ -8694,7 +8765,7 @@ function initMap(force = false) {
         
         //  CDN - CartoDB Positron（， API key）
         //  OpenStreetMap 
-        const tileLayer = L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
+        let tileLayer = L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
             attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors © <a href="https://carto.com/attributions">CARTO</a>',
             maxZoom: 20,
             minZoom: 1,
@@ -8827,7 +8898,7 @@ function initMap(force = false) {
         }).addTo(map);
         
         // 
-        if (isMapEnabledMode && marker) marker.draggable.enable();
+        if (isMapEnabledMode && marker) marker.dragging.enable();
         
         // 
         updateInputsFromMarker();
@@ -8888,6 +8959,7 @@ function updateInputsFromMarker() {
     
     if (latInput) latInput.value = lat.toFixed(4);
     if (lonInput) lonInput.value = lon.toFixed(4);
+    showSeismicInUse();
 }
 
 // 
@@ -8916,9 +8988,9 @@ function updateMapFromInputs() {
     if (marker) {
         marker.setLatLng([lat, lon]);
         if (isMapEnabledMode) {
-            marker.draggable.enable();
+            marker.dragging.enable();
         } else {
-            marker.draggable.disable();
+            marker.dragging.disable();
         }
     } else {
         marker = L.marker([lat, lon], {
@@ -8984,6 +9056,7 @@ async function searchAddress() {
             const lonInput = document.getElementById('longitude-input');
             if (latInput) latInput.value = latitude.toFixed(4);
             if (lonInput) lonInput.value = longitude.toFixed(4);
+            showSeismicInUse();
             
             // 
             if (map) {
@@ -9034,6 +9107,14 @@ async function searchAddress() {
 // USGS API 
 // ==========================================
 
+function forgetUsgsData() {
+    window.usgsSeismicData = null;
+    window.usgsSeismicKey = null;
+    const results = document.getElementById('usgs-results');
+    if (results) results.style.display = 'none';
+    showSeismicInUse();
+}
+
 //  USGS 
 async function fetchUSGSData() {
     const latInput = document.getElementById('latitude-input');
@@ -9052,7 +9133,7 @@ async function fetchUSGSData() {
     const lon = parseFloat(lonInput.value);
     const riskCategory = riskCategorySelect.value;
     const deaggVs30Input = document.getElementById('deagg-vs30');
-    const deaggVs30 = deaggVs30Input ? parseFloat(deaggVs30Input.value) : 760;
+    const deaggVs30 = parseFloat(deaggVs30Input?.value);
     
     // Combined selection: "designCode|deaggModel"
     const codeModelValue = codeModelSelect ? codeModelSelect.value : 'asce7-22|conus-2018';
@@ -9061,7 +9142,7 @@ async function fetchUSGSData() {
     const deaggModel = parts[1] || 'conus-2018';
 
     // Site Class is auto-derived from Vs30
-    const siteClass = inferSiteClassFromVs30(isNaN(deaggVs30) ? 760 : deaggVs30) || 'D';
+    const siteClass = inferSiteClassFromVs30(deaggVs30);
 
     const requestPayload = {
         latitude: lat,
@@ -9070,28 +9151,23 @@ async function fetchUSGSData() {
         riskCategory: riskCategory,
         designCode: designCode,
         deaggModel: deaggModel,
-        deaggVs30: isNaN(deaggVs30) ? 760 : deaggVs30
+        deaggVs30: deaggVs30
     };
     console.log('USGS request payload:', requestPayload);
     
-    // 
-    if (isNaN(lat) || isNaN(lon)) {
-        alert('Please select a location on the map or enter valid latitude/longitude');
-        return;
-    }
-    
-    if (lat < -90 || lat > 90 || lon < -180 || lon > 180) {
-        alert('Please enter valid latitude/longitude range:\nLatitude: -90 to 90\nLongitude: -180 to 180');
-        return;
-    }
-    
+    const check = new InputCheck();
+    check.number(latInput, 'Latitude', { min: -90, max: 90 });
+    check.number(lonInput, 'Longitude', { min: -180, max: 180 });
+    check.number(deaggVs30Input, 'Vs30', { min: 150, max: 1500, hint: 'm/s' });
+    if (!check.ok()) return;
+    const key = usgsInputKey(); // the entries this answer will belong to
+
     // 
     const originalBtnText = fetchBtn.innerHTML;
     fetchBtn.disabled = true;
     fetchBtn.innerHTML = '<i class="material-icons" style="font-size: 16px; vertical-align: middle;">hourglass_empty</i> Fetching...';
     
     try {
-        // （30）
         const controller = new AbortController();
         const timeoutId = setTimeout(() => controller.abort(), 75000);
         
@@ -9130,10 +9206,10 @@ async function fetchUSGSData() {
         
         if (data.status === 'success') {
             // 
+            window.usgsSeismicData = data.data;
+            window.usgsSeismicKey = key;
             displayUSGSResults(data.data);
-            
-            //  PGA_M 
-            updatePGAInForm(data.data.pgaM);
+            showSeismicInUse();
             
             //  Mw ，
             if (!data.data.meanMw && !data.data.modeMw) {
@@ -9153,7 +9229,7 @@ async function fetchUSGSData() {
             }
             
             alert(errorMsg);
-            if (resultsDiv) resultsDiv.style.display = 'none';
+            forgetUsgsData();
             
             // 
             console.error('USGS API error details:', data);
@@ -9163,12 +9239,12 @@ async function fetchUSGSData() {
         console.error('USGS API error:', error);
         let errorMsg = 'Unable to fetch USGS data. ';
         if (error.name === 'AbortError') {
-            errorMsg += 'Request timed out (30 seconds). The USGS API may be slow or unavailable.';
+            errorMsg += 'USGS did not answer in 75 seconds. It may be busy; try again, or use Manual Input.';
         } else {
             errorMsg += (error && error.message) ? error.message : 'Please check your network connection.';
         }
         alert(errorMsg);
-        if (resultsDiv) resultsDiv.style.display = 'none';
+        forgetUsgsData();
     } finally {
         // 
         fetchBtn.disabled = false;
@@ -9196,7 +9272,7 @@ function displayUSGSResults(data) {
     if (!resultsDiv) return;
     
     // 
-    if (pgamSpan) pgamSpan.textContent = (data.pgaM !== null && data.pgaM !== undefined) ? data.pgaM.toFixed(4) : 'N/A';
+    if (pgamSpan) pgamSpan.textContent = (data.pgaM !== null && data.pgaM !== undefined) ? String(data.pgaM) : 'N/A';
     if (modelSpan) modelSpan.textContent = data.deaggModel ? String(data.deaggModel) : 'N/A';
     if (vs30Span) vs30Span.textContent = (data.deaggVs30 !== null && data.deaggVs30 !== undefined) ? String(data.deaggVs30) : 'N/A';
     if (siteClassUsedSpan) siteClassUsedSpan.textContent = data.siteClass ? String(data.siteClass) : 'N/A';
@@ -9225,44 +9301,13 @@ function displayUSGSResults(data) {
     console.log('USGS Data received:', data); // 
     console.log('meanMw:', data.meanMw, 'modeMw:', data.modeMw); // 
     
-    // Mw note + internal Mw value (avoid stale note/value from a previous request)
     const noteText = document.getElementById('mw-note-text');
     const noteDiv = resultsDiv.querySelector('.mw-note');
-    const mwInput = document.getElementById('usgs-mw'); // hidden input
-
-    if (mw2475 !== null) {
-        // Auto-fill Mw using 2475-year Mean Mw (common liquefaction standard)
-        if (mwInput) {
-            mwInput.value = mw2475.toFixed(2);
-            console.log('Updated Mw input to:', mwInput.value);
-        }
-
-        if (noteText && noteDiv) {
-            const noteMsg =
-                `Mean Mw (475yr): ${mw475 !== null ? mw475.toFixed(2) : 'N/A'}, r=${r475 !== null ? r475.toFixed(1) : 'N/A'} km, ε0=${eps475 !== null ? eps475.toFixed(2) : 'N/A'} | ` +
-                `Mean Mw (2475yr): ${mw2475.toFixed(2)}, r=${r2475 !== null ? r2475.toFixed(1) : 'N/A'} km, ε0=${eps2475 !== null ? eps2475.toFixed(2) : 'N/A'} (from USGS Deaggregation API)`;
-            noteText.textContent = noteMsg;
-            noteDiv.style.display = 'block';
-            console.log('Displayed Mw note:', noteMsg);
-        }
-
-        // JS fallback for later analysis
-        window.usgsMwValue = mw2475;
-        // Keep full USGS payload for Excel export / reporting
-        window.usgsSeismicData = data;
-    } else {
-        console.log('No Mw data available or Mw is invalid');
-
-        // Clear stale UI note from previous requests
-        if (noteText) noteText.textContent = '';
-        if (noteDiv) noteDiv.style.display = 'none';
-
-        // Reset Mw to default fallback to avoid using a previous location's Mw
-        if (mwInput) mwInput.value = '7.5';
-        window.usgsMwValue = null;
-        window.usgsSeismicData = data;
+    if (noteText && noteDiv) {
+        noteText.textContent = 'The analysis uses the 2475-year mean Mw, which goes with PGA_M (MCE level).';
+        noteDiv.style.display = mw2475 !== null ? 'block' : 'none';
     }
-    
+
     // 
     resultsDiv.style.display = 'block';
 }
@@ -9335,23 +9380,6 @@ function openShallowDiggsSoilNoticeModal() {
 function closeShallowDiggsSoilNoticeModal() {
     const modal = document.getElementById('shallow-diggs-soil-notice-modal');
     if (modal) modal.style.display = 'none';
-}
-
-//  PGA_M 
-function updatePGAInForm(pgamValue) {
-    if (pgamValue === null || pgamValue === undefined) return;
-    
-    //  PGA_M （ Analysis Conditions ）
-    const pgaInputs = document.querySelectorAll('input[type="number"]');
-    for (let input of pgaInputs) {
-        const label = input.closest('.form-group')?.querySelector('label');
-        if (label && label.textContent.includes('PGA')) {
-            input.value = pgamValue.toFixed(2);
-            //  change 
-            input.dispatchEvent(new Event('change', { bubbles: true }));
-            break;
-        }
-    }
 }
 
 // ==========================================
@@ -10363,16 +10391,44 @@ async function runExcavationAnalysis() {
         return;
     }
     
-    // 
+    const check = new InputCheck();
+    const num = (id, label, rule) => check.number(document.getElementById(id), label, rule);
+    const wallLength = num('excavation-wall-length', 'Wall length', { above: 0 });
+    const gwtBox = document.getElementById('excavation-gwt');
+    const gwtLevels = (gwtBox?.value ?? '').split(',').map((v) => check.number(gwtBox, 'Groundwater levels', { min: 0, value: v.trim(), hint: 'one depth, or several with commas, for example 2, 4.5, 8' }));
+    const gwtGl = gwtLevels[0];
+    const fsURequired = num('fs-u-required', 'Required FSu', { min: 1 });
+    const fsP1Required = num('fs-p1-required', 'Required FSp1', { min: 1 });
+    const fsP2Required = num('fs-p2-required', 'Required FSp2', { min: 1 });
+
+    const layers = [];
+    document.querySelectorAll('#stratigraphic-table-body tr').forEach((row) => {
+        const name = `Soil layer ${layers.length + 1}`;
+        const depth = check.number(row.querySelector('.strata-depth'), `${name}, bottom depth`, { above: 0 });
+        const last = layers[layers.length - 1];
+        if (last && depth <= last.bot_depth) check.fail(row.querySelector('.strata-depth'), `${name}: must end deeper than the layer above (${last.bot_depth})`);
+        layers.push({
+            bot_depth: depth,
+            gamma: check.number(row.querySelector('.strata-gamma'), `${name}, unit weight`, { above: 0 }),
+            type: row.querySelector('.strata-type')?.value || 'D',
+            code: row.querySelector('.strata-code')?.value || '',
+        });
+    });
+
+    const stages = [];
+    document.querySelectorAll('#excavation-stages-table-body tr').forEach((row) => {
+        const name = `${ordinalSuffix(stages.length + 1)} Stage`;
+        const depth = check.number(row.querySelector('.stage-depth'), `${name}, excavation depth`, { above: 0 });
+        // an empty water box takes the groundwater level entered above
+        const water = [...row.querySelectorAll('.stage-water-level')].map((el, i) => (el.value.trim() === '' ? gwtLevels[i] ?? gwtGl : check.number(el, `${name}, water level`, { min: 0 })));
+        stages.push({ name, depth, water_levels: water.length ? water : [gwtGl] });
+    });
+    if (!check.ok()) return;
+
     modal.style.display = 'flex';
     modalContent.innerHTML = '<p style="color: #a0522d; font-weight: bold; text-align: center; padding: 40px;">Calculating excavation analysis...</p>';
     
     try {
-        // 
-        const wallLength = parseFloat(document.getElementById('excavation-wall-length')?.value || 21.0);
-        const gwtInput = document.getElementById('excavation-gwt')?.value || '2.0';
-        const gwtLevels = gwtInput.split(',').map(v => parseFloat(v.trim())).filter(v => !isNaN(v));
-        const gwtGl = gwtLevels.length > 0 ? gwtLevels[0] : 2.0;
         const syncInfo = syncExcavationInterfaceInputs();
         if (!syncInfo.interfaces || syncInfo.interfaces.length === 0) {
             alert('Please define at least one U layer as the target interface.');
@@ -10386,60 +10442,6 @@ async function runExcavationAnalysis() {
     //  Uplift  Sand Boil 
     const analyzeUplift = true;
     const analyzeSandBoil = true;
-    const fsURequired = parseFloat(document.getElementById('fs-u-required')?.value || 1.2);
-    const fsP1Required = parseFloat(document.getElementById('fs-p1-required')?.value || 1.5);
-    const fsP2Required = parseFloat(document.getElementById('fs-p2-required')?.value || 2.0);
-    
-        // 
-    const layers = [];
-        const strataTableBody = document.getElementById('stratigraphic-table-body');
-        if (strataTableBody) {
-            const rows = strataTableBody.querySelectorAll('tr');
-            rows.forEach((row) => {
-                const depth = parseFloat(row.querySelector('.strata-depth')?.value || 0);
-                const gamma = parseFloat(row.querySelector('.strata-gamma')?.value || 0);
-        const type = row.querySelector('.strata-type')?.value || 'D';
-                const code = row.querySelector('.strata-code')?.value || '';
-        
-        if (depth > 0 && gamma > 0) {
-                    layers.push({ bot_depth: depth, gamma: gamma, type: type, code: code });
-                }
-            });
-        }
-        
-        console.log('Collected layers:', layers.length, layers);
-        
-        // （ stage  D）
-    const stages = [];
-        const stagesTableBody = document.getElementById('excavation-stages-table-body');
-        if (stagesTableBody) {
-            const rows = stagesTableBody.querySelectorAll('tr');
-            rows.forEach((row, index) => {
-                const depth = parseFloat(row.querySelector('.stage-depth')?.value || 0);
-        if (depth > 0) {
-                    //  Dw （ U  Dw）
-                    const waterLevelInputs = row.querySelectorAll('.stage-water-level');
-                    const waterLevels = [];
-                    waterLevelInputs.forEach(input => {
-                        const value = parseFloat(input.value);
-                        if (!isNaN(value) && input.value.trim() !== '') {
-                            waterLevels.push(value);
-                        } else {
-                            // ，
-                            waterLevels.push(gwtLevels[waterLevels.length] || gwtGl);
-                        }
-                    });
-            stages.push({
-                        name: `${ordinalSuffix(index + 1)} Stage`,
-                        depth: depth,
-                        water_levels: waterLevels.length > 0 ? waterLevels : [gwtGl]
-            });
-        }
-    });
-        }
-        
-        console.log('Collected stages:', stages.length, stages, '(each stage will have D calculated)');
-    
         if (layers.length === 0) {
             alert('Please enter at least one soil layer');
             closeExcavationAnalysisModal();
@@ -10486,9 +10488,8 @@ async function runExcavationAnalysis() {
         });
         
         if (!response.ok) {
-            const errorText = await response.text();
-            console.error('API Error Response:', errorText);
-            throw new Error(`API: ${response.status} ${response.statusText}`);
+            const answer = await response.json().catch(() => ({}));
+            throw new Error(answer.message || `Calculation failed (HTTP ${response.status})`);
         }
         
         const data = await response.json();
@@ -11812,33 +11813,27 @@ function changeSfUnitSystem(unit) {
 }
 
 function getSfPayload() {
-    // A typed 0 is a real value; the fallback is only for an empty box
-    const num = (id, fallback) => {
-        const v = parseFloat(document.getElementById(id)?.value);
-        return Number.isFinite(v) ? v : fallback;
-    };
+    // Returns null after telling the user which entries are empty or impossible.
+    const check = new InputCheck();
+    const num = (id, label, rule) => check.number(document.getElementById(id), label, rule);
+    const load = (k, name) => Object.fromEntries(['Vx', 'Vy', 'Pz', 'Mx', 'My'].map((c) => [c, num(`sf-${k}-${c}`, `${name} load ${c}`, { hint: 'use 0 for none' })]));
     const unitSystem = (document.querySelector('input[name="sf-unit-system"]:checked') || {}).value || 'metric';
     const bearingMethod = (document.getElementById('sf-bearing-method') || {}).value || 'Vesic1973';
-    const defaultGamma = unitSystem === 'metric' ? 18.6 : 118.0;
-    const defaultLoads = unitSystem === 'metric'
-        ? {
-            D: { Vx: 98.1, Vy: 49.0, Pz: 294.2, Mx: 19.6, My: 39.2 },
-            L: { Vx: 58.8, Vy: 39.2, Pz: 205.9, Mx: 19.6, My: 42.2 }
-        }
-        : {
-            D: { Vx: 22.0, Vy: 11.0, Pz: 66.1, Mx: 14.5, My: 28.9 },
-            L: { Vx: 13.2, Vy: 8.8, Pz: 46.3, Mx: 14.5, My: 31.1 }
-        };
     const layers = [];
     document.querySelectorAll('#sf-layers-body tr').forEach(tr => {
-        const zTop = parseFloat(tr.querySelector('.sf-z-top')?.value || 0) || 0;
-        const zBot = parseFloat(tr.querySelector('.sf-z-bot')?.value || (zTop + 1)) || (zTop + 1);
-        const gamma = parseFloat(tr.querySelector('.sf-gamma-t')?.value || defaultGamma) || defaultGamma;
-        const soil = (tr.querySelector('.sf-soil')?.value || 'SM').trim().toUpperCase();
+        const at = (cls, label, rule) => check.number(tr.querySelector(cls), `Soil layer ${layers.length + 1}, ${label}`, rule);
         const drainageType = (tr.querySelector('.sf-drainage-type')?.value || 'D').toUpperCase();
-        const su = parseFloat(tr.querySelector('.sf-su')?.value || 0) || 0;
-        const c = parseFloat(tr.querySelector('.sf-c-prime')?.value || 0) || 0;
-        const phi = parseFloat(tr.querySelector('.sf-phi-prime')?.value || 0) || 0;
+        const clay = drainageType === 'U';
+        const zTop = at('.sf-z-top', 'top depth', { min: 0 });
+        const zBot = at('.sf-z-bot', 'bottom depth', { above: 0 });
+        const above = layers.length ? layers[layers.length - 1].z_bot : 0;
+        if (zBot <= zTop) check.fail(tr.querySelector('.sf-z-bot'), `Soil layer ${layers.length + 1}: the bottom must be deeper than the top`);
+        if (Math.abs(zTop - above) > 0.05) check.fail(tr.querySelector('.sf-z-top'), `Soil layer ${layers.length + 1}: must start at ${above}, with no gap or overlap`);
+        const gamma = at('.sf-gamma-t', 'unit weight', { above: 0 });
+        const soil = (tr.querySelector('.sf-soil')?.value || 'SM').trim().toUpperCase();
+        const su = clay ? at('.sf-su', 'Su', { above: 0 }) : 0;
+        const c = clay ? 0 : at('.sf-c-prime', "c'", { min: 0 });
+        const phi = clay ? 0 : at('.sf-phi-prime', "φ'", { min: 0, max: 50 });
         layers.push({
             z_top: zTop,
             z_bot: zBot,
@@ -11850,26 +11845,27 @@ function getSfPayload() {
             phi_prime: phi,
         });
     });
-    return {
+    const payload = {
         bearing_method: bearingMethod,
-        Df: num('sf-Df', 2.2),
-        Lx: num('sf-Lx', 3.2),
-        Ly: num('sf-Ly', 2.5),
-        cx: num('sf-cx', 0),
-        cy: num('sf-cy', 0),
-        ecx: num('sf-ecx', 0.1),
-        ecy: num('sf-ecy', 0.3),
-        Dw: num('sf-Dw', 1.2),
-        FSb1: num('sf-FSb1', 3),
-        FSb2: num('sf-FSb2', 2),
-        FSb3: num('sf-FSb3', 1.1),
+        Df: num('sf-Df', 'Df', { above: 0 }),
+        Lx: num('sf-Lx', 'Lx', { above: 0 }),
+        Ly: num('sf-Ly', 'Ly', { above: 0 }),
+        cx: num('sf-cx', 'cx', { min: 0 }),
+        cy: num('sf-cy', 'cy', { min: 0 }),
+        ecx: num('sf-ecx', 'ecx'),
+        ecy: num('sf-ecy', 'ecy'),
+        Dw: num('sf-Dw', 'Dw', { min: 0 }),
+        FSb1: num('sf-FSb1', 'FSb1', { min: 1 }),
+        FSb2: num('sf-FSb2', 'FSb2', { min: 1 }),
+        FSb3: num('sf-FSb3', 'FSb3', { min: 1 }),
         layers,
-        load_D: { Vx: num('sf-D-Vx', defaultLoads.D.Vx), Vy: num('sf-D-Vy', defaultLoads.D.Vy), Pz: num('sf-D-Pz', defaultLoads.D.Pz), Mx: num('sf-D-Mx', defaultLoads.D.Mx), My: num('sf-D-My', defaultLoads.D.My) },
-        load_L: { Vx: num('sf-L-Vx', defaultLoads.L.Vx), Vy: num('sf-L-Vy', defaultLoads.L.Vy), Pz: num('sf-L-Pz', defaultLoads.L.Pz), Mx: num('sf-L-Mx', defaultLoads.L.Mx), My: num('sf-L-My', defaultLoads.L.My) },
-        load_W: { Vx: num('sf-W-Vx', 0), Vy: num('sf-W-Vy', 0), Pz: num('sf-W-Pz', 0), Mx: num('sf-W-Mx', 0), My: num('sf-W-My', 0) },
-        load_E: { Vx: num('sf-E-Vx', 0), Vy: num('sf-E-Vy', 0), Pz: num('sf-E-Pz', 0), Mx: num('sf-E-Mx', 0), My: num('sf-E-My', 0) },
+        load_D: load('D', 'Dead'),
+        load_L: load('L', 'Live'),
+        load_W: load('W', 'Wind'),
+        load_E: load('E', 'Earthquake'),
         unit_system: unitSystem,
     };
+    return check.ok() ? payload : null;
 }
 
 function updateSfDrainageRow(row) {
@@ -12007,6 +12003,7 @@ function showSfAnalysisSummaryModal(payload, bearingRows, figures) {
 
 async function runShallowFoundationAnalysis() {
     const payload = getSfPayload();
+    if (!payload) return;
     const area = document.getElementById('sf-result-area');
     const wrapper = document.getElementById('sf-result-table-wrapper');
     try {
@@ -12109,6 +12106,7 @@ async function runShallowFoundationAnalysis() {
 
 async function exportShallowFoundationExcel() {
     const payload = getSfPayload();
+    if (!payload) return;
     try {
         const resp = await fetch('/api/shallow-foundation/export-excel', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
         if (!resp.ok) {

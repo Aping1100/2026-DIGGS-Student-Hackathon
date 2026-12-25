@@ -102,6 +102,20 @@ class InputError(ValueError):
     """A problem in the user's input, phrased so that it can be shown as is."""
 
 
+def seismic_inputs(data):
+    """PGA_M (g) and magnitude of a liquefaction request; both are needed, there is no default."""
+    out = []
+    for key, name, lo, hi in (("pga", "PGA_M (in g, for example 0.45)", 0, 3), ("mw", "Mw", 4, 9.5)):
+        try:
+            value = float(data.get(key))
+        except (TypeError, ValueError):
+            raise InputError(f"{name}: enter a number") from None
+        if not (lo < value <= hi or value == lo > 0):  # also refuses NaN
+            raise InputError(f"{name}: must be {'more than 0' if lo == 0 else f'at least {lo}'} and not more than {hi}")
+        out.append(value)
+    return out
+
+
 class Reader:
     """Reads the request JSON, converts to SI and gives clear messages."""
 

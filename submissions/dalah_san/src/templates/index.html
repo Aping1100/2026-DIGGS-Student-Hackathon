@@ -16,7 +16,7 @@
     <link rel="stylesheet" href="{{ url_for('static', filename='vendor/leaflet/leaflet.css') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}?v=6">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/design_tools.css') }}?v=11">
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/theme.css') }}?v=5">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/theme.css') }}?v=6">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/mobile.css') }}?v=1">
     <script src="{{ url_for('static', filename='js/theme.js') }}?v=1"></script>
 </head>
@@ -290,11 +290,11 @@
                     <div class="input-grid-2">
                             <div class="form-group">
                                 <label>PGA<sub>M</sub> (g)</label>
-                                <input type="number" id="manual-pga" value="0.45" step="0.01">
+                                <input type="number" id="manual-pga" value="0.45" step="0.01" min="0.01" max="3">
                             </div>
                             <div class="form-group">
                                 <label>Mw (Magnitude)</label>
-                                <input type="number" id="manual-mw" value="7.5" step="0.1">
+                                <input type="number" id="manual-mw" value="7.5" step="0.1" min="4" max="9.5">
                 </div>
             </div>
         </div>
@@ -382,13 +382,14 @@
                                 <span>Vs30 (m/s)</span>
                                 <button type="button" class="info-btn site-class-info-btn" onclick="toggleSiteClassPanel(this)" title="Site class reference">?</button>
                             </label>
-                            <input type="number" id="deagg-vs30" value="760" step="10" min="150" max="1500" style="width: 100%; border-radius: 6px; border: 1px solid rgba(0, 217, 255, 0.3); background-color: var(--card-bg); color: var(--text-primary);" disabled>
+                            <input type="number" id="deagg-vs30" value="260" step="10" min="150" max="1500" style="width: 100%; border-radius: 6px; border: 1px solid rgba(0, 217, 255, 0.3); background-color: var(--card-bg); color: var(--text-primary);" disabled>
                             <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; margin-top:6px;">
-                                <small style="color: var(--text-secondary); font-size: 10px;">Default: 760 m/s</small>
+                                <small style="color: var(--text-secondary); font-size: 10px;">Default: 260 m/s (stiff soil)</small>
                                 <small id="auto-site-class" style="color: var(--text-primary); font-size: 11px; white-space: nowrap;">
                                     Site Class: <strong id="auto-site-class-value">Class -</strong>
                                 </small>
                             </div>
+                            <small id="vs30-note" class="vs30-note" style="display: none;">Very dense soil or rock. Ground that can liquefy is normally Class D or softer; use the Vs30 of the soil at the site.</small>
                         </div>
                         <div class="form-group">
                             <label style="display: flex; align-items: center; justify-content: space-between; gap: 8px;">
@@ -398,7 +399,7 @@
                             <div style="font-size: 11px; color: var(--text-secondary); line-height: 1.35;">
                                 We automatically compute Mw for <strong style="color: var(--text-primary);">475 yr (DBE, 10% in 50)</strong> and
                                 <strong style="color: var(--text-primary);">2475 yr (MCE, 2% in 50)</strong>.
-                                Mw input for liquefaction will auto-fill from the 2475-yr mean Mw when available.
+                                Mw for the liquefaction analysis comes from the 2475-yr mean Mw when available.
                             </div>
                         </div>
                     </div>
@@ -446,12 +447,11 @@
                         </div>
                     </div>
 
-                    <!-- hidden Mw value (auto-filled from 2475-yr mean Mw; fallback 7.5) -->
-                    <input type="hidden" id="usgs-mw" value="7.5">
                 </div>
             </div>
         </div>
     </div>
+    <p id="seismic-in-use" class="seismic-in-use" role="status"><strong>Used in the analysis:</strong> <span></span></p>
     <div class="card">
         <div class="section-header">
             <i class="material-icons">format_list_numbered</i>
@@ -1139,7 +1139,6 @@
                                     <div style="display: flex; align-items: center; gap: 5px; flex: 1;">
                                         <input type="number" id="diaphragm-dl" value="28" step="0.1" style="flex: 1;">
                                         <span class="diaphragm-unit-length">(m)</span>
-                                        <button type="button" class="info-btn" style="padding: 5px 10px;">★</button>
                                     </div>
                                 </div>
                                 <div style="display: flex; align-items: center; gap: 10px;">
@@ -1546,7 +1545,6 @@
                                     <div style="display: flex; align-items: center; gap: 5px; flex: 1;">
                                         <input type="number" id="cantilever-dl" value="11" step="0.1" style="flex: 1;">
                                         <span class="cantilever-unit-length">(m)</span>
-                                        <button type="button" class="info-btn" style="padding: 5px 10px;">★</button>
                                     </div>
                                 </div>
                                 <div style="display: flex; align-items: center; gap: 10px;">
@@ -2133,7 +2131,8 @@ window.addEventListener('unhandledrejection', function(e) {
             }, 100);
         });
     </script>
-    <script src="{{ url_for('static', filename='js/script.js') }}?v=10" defer></script>
+    <script src="{{ url_for('static', filename='js/input_check.js') }}?v=1"></script>
+    <script src="{{ url_for('static', filename='js/script.js') }}?v=11" defer></script>
     <script src="{{ url_for('static', filename='js/design_tools.js') }}?v=13" defer></script>
     <script src="{{ url_for('static', filename='js/diggs_input.js') }}?v=9" defer></script>
 <div id="infoPanel" class="floating-panel">
@@ -2721,38 +2720,16 @@ window.addEventListener('unhandledrejection', function(e) {
 <script>
 (function() {
     // Parallax effect for background using CSS custom properties
-    let mouseX = 0;
-    let mouseY = 0;
-    let targetX = 0;
-    let targetY = 0;
-    
-    document.addEventListener('mousemove', (e) => {
-        mouseX = (e.clientX / window.innerWidth - 0.5) * 2;
-        mouseY = (e.clientY / window.innerHeight - 0.5) * 2;
-    });
-    
-    function animateParallax() {
-        targetX += (mouseX - targetX) * 0.05;
-        targetY += (mouseY - targetY) * 0.05;
-        
-        // Apply parallax via CSS custom property
-        document.documentElement.style.setProperty('--parallax-x', `${targetX * 15}px`);
-        document.documentElement.style.setProperty('--parallax-y', `${targetY * 15}px`);
-        
-        requestAnimationFrame(animateParallax);
-    }
-    
-    // Start parallax animation
-    animateParallax();
-    
     // Create multi-layer starfield with perspective movement
     function createStarfieldLayer(layerName, stars, speed, size, opacity, zIndex) {
         const layer = document.createElement('div');
         layer.className = `starfield-layer starfield-${layerName}`;
-        const bgImage = stars.map(star => 
-            `radial-gradient(${size}px ${size}px at ${star.x}% ${star.y}%, rgba(248, 249, 250, ${star.opacity}), transparent)`
-        ).join(', ');
-        
+        // one dot whose shadows are the stars: far lighter to draw than one full-screen gradient per star
+        const dots = document.createElement('div');
+        dots.style.cssText = `position: absolute; width: ${size}px; height: ${size}px; border-radius: 50%; box-shadow: ${stars.map(star =>
+            `${star.x}vw ${star.y}vh ${size / 2}px rgba(248, 249, 250, ${star.opacity})`).join(', ')};`;
+        layer.appendChild(dots);
+
         layer.style.cssText = `
             position: fixed;
             top: 0;
@@ -2762,9 +2739,6 @@ window.addEventListener('unhandledrejection', function(e) {
             pointer-events: none;
             z-index: ${zIndex};
             opacity: ${opacity};
-            background-image: ${bgImage};
-            background-size: 120% 120%;
-            background-position: -10% -10%;
             animation: starfieldMove${layerName} ${speed}s linear infinite;
             transform-origin: center center;
         `;
@@ -2851,6 +2825,7 @@ window.addEventListener('unhandledrejection', function(e) {
     // Apply subtle parallax to cards on mouse move
     const cards = document.querySelectorAll('.card');
     cards.forEach(card => {
+        if (card.querySelector('input, select, textarea, table, button')) return; // work areas stay still
         card.addEventListener('mousemove', (e) => {
             const rect = card.getBoundingClientRect();
             const x = e.clientX - rect.left;
