@@ -14,6 +14,8 @@
     "UFC10": {"short": "UFC 3-220-10 (2022, Change 1, 2025)", "full": "U.S. Department of Defense. UFC 3-220-10, Soil Mechanics (DM 7.1), 1 February 2022, Change 1, 11 March 2025."},
     "UFC01": {"short": "UFC 3-220-01 (Change 3, 2025)", "full": "U.S. Department of Defense. UFC 3-220-01, Geotechnical Engineering, Change 3, 1 July 2025. Uses IBC 2024."},
     "USACE2502": {"short": "USACE EM 1110-2-2502 (1989)", "full": "U.S. Army Corps of Engineers. EM 1110-2-2502, Retaining and Flood Walls (1989). Values taken from School of PE Vol. 2, Table 16.1."},
+    "HO98": {"short": "Hsieh and Ou (1998)", "full": "P.-G. Hsieh and C.-Y. Ou. Shape of ground surface settlement profiles caused by excavation. Canadian Geotechnical Journal 35 (1998). Known here from later studies that quote it."},
+    "BURLAND": {"short": "Burland and Wroth (1974); Burland (1995)", "full": "J. B. Burland and C. P. Wroth, Settlement of buildings and associated damage (1974); J. B. Burland, Assessment of risk of damage to buildings due to tunnelling and excavation (1995). General engineering knowledge; not among the supplied books."},
     "CFR625": {"short": "23 CFR 625.4", "full": "Federal Highway Administration. 23 CFR Part 625, Design Standards for Highways. eCFR, read December 2026."}
   },
   "entries": [
@@ -88,7 +90,7 @@
       "tools": ["cantilever-excavation", "supported-wall", "excavation"],
       "summary": "Federal rules that apply to almost every excavation on a construction site. Some states have stricter ones.",
       "formulas": [],
-      "limits": ["5 ft (1.5 m) or deeper: protective system, unless in stable rock. Shallower too if a cave-in looks possible.", "Deeper than 20 ft (6.1 m): designed by a registered professional engineer.", "Keep spoil and equipment at least 2 ft (0.6 m) from the edge.", "A competent person inspects daily and after rain.", "Control water, and protect neighbouring structures."],
+      "limits": ["5 ft (1.5 m) or deeper: protective system, unless in stable rock. Shallower too if a cave-in looks possible.", "Deeper than 20 ft (6.1 m): designed by a registered professional engineer.", "Keep spoil and equipment at least 2 ft (0.6 m) from the edge.", "A competent person inspects daily and after rain.", "Control water, and protect neighboring structures."],
       "sources": [["OSHA", "§1926.651(h)-(k), §1926.652(a)-(c), Appendix F"], ["IBC24", "§1804.1, §1803.5.7"]]
     },
     {
@@ -383,7 +385,7 @@
       "summary": "Settlement comes from the net pressure: the footing pressure minus the weight of the soil that was dug out. The increase fades with depth, by Boussinesq elastic theory or by the simple 2:1 spread.",
       "formulas": ["q(net) = P/(B·L) − σv0 at the base", "2:1 spread: Δσ = q·B·L/((B + z)(L + z))", "Boussinesq, corner: Δσ = q/2π·[atan(a·b/(z·R)) + (a·b·z/R)(1/(a² + z²) + 1/(b² + z²))]"],
       "tex": ["q_{net} = \\dfrac{P}{B\\,L} - \\sigma_{v0}", "\\text{2:1 spread: } \\Delta\\sigma = \\dfrac{q\\,B\\,L}{(B+z)(L+z)}", "\\Delta\\sigma = \\dfrac{q}{2\\pi}\\left[\\tan^{-1}\\dfrac{a\\,b}{z\\,R} + \\dfrac{a\\,b\\,z}{R}\\left(\\dfrac{1}{a^2+z^2} + \\dfrac{1}{b^2+z^2}\\right)\\right], \\quad R = \\sqrt{a^2+b^2+z^2}"],
-      "limits": ["Continue the soil layers down to where the increase is less than 10% of the existing stress, or to rock.", "The stress under the centre is larger than the average under the footing. The centre is the safer choice for clay."],
+      "limits": ["Continue the soil layers down to where the increase is less than 10% of the existing stress, or to rock.", "The stress under the center is larger than the average under the footing. The center is the safer choice for clay."],
       "sources": [["UFC10", "Chapter 4"]]
     },
     {
@@ -440,6 +442,50 @@
       "tex": ["\\dfrac{\\delta}{l} \\le \\dfrac{1}{500}"],
       "limits": ["1 in (25 mm) total is a common limit for footings in practice. The structural engineer sets the real one.", "Differential settlement is estimated as 75% of the total on sand and 100% on clay."],
       "sources": [["IBC24", "§1803.6"], ["UFC01", "angular distortion limit"], ["UFC10", "§5-6"]]
+    },
+    {
+      "id": "excavation-movement",
+      "topic": "Deep excavation",
+      "title": "How far an excavation wall moves",
+      "tools": ["excavation-movement"],
+      "summary": "Records of many excavations show that movement grows with the excavation depth H. In sand and stiff clay the wall type matters little. In soft clay, basal heave and wall stiffness decide.",
+      "formulas": ["Sand, stiff clay: δHm = 0.2% H on average, up to 0.5% H", "Sand, stiff clay: δVm = 0.15% H on average, up to 0.3% H", "Soft clay: δVm = 1% H (FS heave ≥ 2) to 2% H (FS heave < 1.5)", "Normalized wall stiffness: K = EI/(γ·h⁴)"],
+      "tex": ["\\text{Sand, stiff clay: } \\delta_{Hm} = 0.2\\%\\,H \\text{ on average, up to } 0.5\\%\\,H", "\\text{Sand, stiff clay: } \\delta_{Vm} = 0.15\\%\\,H \\text{ on average, up to } 0.3\\%\\,H", "\\text{Soft clay: } \\delta_{Vm} = 1\\%\\,H \\text{ (heave FS} \\ge 2) \\text{ to } 2\\%\\,H \\text{ (heave FS} < 1.5)", "K = \\dfrac{E\\,I}{\\gamma\\,h^4}"],
+      "limits": ["Good workmanship is assumed. Lowered groundwater, leaks and late supports add movement.", "In soft clay δHm comes from a chart of K and the basal heave FS. The tool interpolates between curves read from the figure.", "If only the wall movement is known, settlement is taken as 75% of it, the upper end of the 50% to 75% reported by Hsieh and Ou."],
+      "sources": [["UFC20", "§2-4.4.1, §2-4.4.2, Eq. 2-2, Table 2-8, Figures 2-7, 2-9, 2-13"], ["HO98", "as quoted in later studies"]]
+    },
+    {
+      "id": "excavation-profile",
+      "topic": "Deep excavation",
+      "title": "Settlement behind the wall",
+      "tools": ["excavation-movement"],
+      "summary": "The movement fades with distance from the wall. In sand and stiff clay it is a triangle; in soft clay it stays at its largest value up to 0.75H, then falls.",
+      "formulas": ["Sand, stiff clay: δ = δm·(d0 − d)/d0, d0 = 2H (sand) or 3H (stiff clay)", "Soft clay: δ = δm up to 0.75H, then δ = δm·(1.5H − d)/(0.75H)", "Concave trough: 0.5 δVm at the wall, δVm at 0.5H, 0.1 δVm at 2H, zero at 4H"],
+      "tex": ["\\text{Sand, stiff clay: } \\delta = \\delta_m\\,\\dfrac{d_0 - d}{d_0}, \\quad d_0 = 2H \\text{ (sand) or } 3H \\text{ (stiff clay)}", "\\text{Soft clay: } \\delta = \\delta_m \\text{ up to } 0.75H, \\text{ then } \\delta = \\delta_m\\,\\dfrac{1.5H - d}{0.75H}", "\\text{Concave trough: } 0.5\\,\\delta_{Vm} \\text{ at the wall, } \\delta_{Vm} \\text{ at } 0.5H, \\; 0.1\\,\\delta_{Vm} \\text{ at } 2H, \\text{ zero at } 4H"],
+      "limits": ["Horizontal movement is given the same shape as the UFC settlement profile.", "The concave trough fits walls that bulge inward at depth. The original paper was not read for this knowledge base: check it before design use."],
+      "sources": [["UFC20", "§2-4.4.1.1, §2-4.4.1.2, §2-4.4.2, Eq. 2-5, 2-6"], ["HO98", "concave profile"]]
+    },
+    {
+      "id": "excavation-damage",
+      "topic": "Deep excavation",
+      "title": "Damage to a neighboring building",
+      "tools": ["excavation-movement"],
+      "summary": "Uneven settlement shears the building and horizontal movement stretches it. The two are combined into one largest tensile strain, which gives the damage class.",
+      "formulas": ["Angular distortion: β = (δV1 − δV2)/L", "Horizontal strain: εh = (δH1 − δH2)/L", "Largest tensile strain: εp = εh/2 + ½·√(εh² + β²)", "Class limits (× 0.001): negligible 0.5, very slight 0.75, slight 1.6, moderate to severe 3.2"],
+      "tex": ["\\beta = \\dfrac{\\delta_{V1} - \\delta_{V2}}{L}", "\\varepsilon_h = \\dfrac{\\delta_{H1} - \\delta_{H2}}{L}", "\\varepsilon_p = \\dfrac{\\varepsilon_h}{2} + \\dfrac{1}{2}\\sqrt{\\varepsilon_h^2 + \\beta^2}", "\\text{Class limits } (\\times 0.001)\\text{: negligible } 0.5, \\text{ very slight } 0.75, \\text{ slight } 1.6, \\text{ moderate to severe } 3.2"],
+      "limits": ["Made for masonry bearing walls on shallow foundations that follow the ground.", "The strain formula is the Mohr circle. It reproduces the curves of the published chart; the class limits were read from the chart.", "IBC §1804.1 requires a neighboring foundation to be underpinned or protected before its support is taken away."],
+      "sources": [["UFC20", "§2-4.4.3, Eq. 2-3, 2-4, Figures 2-14 to 2-16"], ["UFC01", "angular distortion limit"], ["IBC24", "§1804.1"]]
+    },
+    {
+      "id": "excavation-deep-beam",
+      "topic": "Deep excavation",
+      "title": "Building damage: deep beam method",
+      "tools": ["excavation-movement"],
+      "summary": "Second opinion. The building is treated as a simple elastic beam bent to the shape of the ground, and its bending and shear strain are combined with the horizontal strain.",
+      "formulas": ["Δ/L = (L/(12t) + 3I·E/(2t·L·H·G))·εb", "Δ/L = (1 + H·L²·G/(18I·E))·εd", "Bending: ε = εb + εh", "Shear: ε = 0.35·εh + √((0.65·εh)² + εd²)", "Class limits (%): 0.05, 0.075, 0.15, 0.3"],
+      "tex": ["\\dfrac{\\Delta}{L} = \\left(\\dfrac{L}{12\\,t} + \\dfrac{3\\,I\\,E}{2\\,t\\,L\\,H\\,G}\\right)\\varepsilon_b", "\\dfrac{\\Delta}{L} = \\left(1 + \\dfrac{H L^2 G}{18\\,I\\,E}\\right)\\varepsilon_d", "\\text{Bending: } \\varepsilon = \\varepsilon_b + \\varepsilon_h", "\\text{Shear: } \\varepsilon = 0.35\\,\\varepsilon_h + \\sqrt{(0.65\\,\\varepsilon_h)^2 + \\varepsilon_d^2}", "\\text{Class limits (\\%): } 0.05, \\; 0.075, \\; 0.15, \\; 0.3"],
+      "limits": ["E/G = 2.6. Sagging: t = H/2 and I = H³/12. Hogging: t = H and I = H³/3. Here H is the building height.", "The beam formulas were checked against beam theory. The original papers were not read for this knowledge base."],
+      "sources": [["BURLAND", "deep beam model and strain limits"]]
     }
   ]
 }

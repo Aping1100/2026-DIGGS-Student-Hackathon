@@ -35,6 +35,12 @@
         return notes;
     }
 
+    function fillMovement(layers) {
+        const u = factors(unitsOf('dt-excavation-movement-units'));
+        const notes = layers.some((r) => r.su) ? ['Su of clay was estimated from SPT N (UFC 3-220-10). Check it against lab tests.'] : [];
+        return notes.concat(window.designTools.fillMovementSoil(layers.map((r) => ({ type: r.type, bottom: r.bottom * u.len, gamma: r.gamma * u.gamma, su: r.su ? r.su * u.stress : 0 })), u.len !== 1));
+    }
+
     // The borehole is taken to start at the top of the wall.
     function fillRetainingWall(layers) {
         const field = (key) => byId(`dt-retaining-wall-${key}`);
@@ -102,6 +108,7 @@
         },
         cantilever: { before: () => byId('cantilever-num-layers').parentElement.parentElement, fill: (layers) => { window.updateCantileverStratigraphicTable(wallRows(layers)); return []; }, table: 'cantilever-stratigraphic-table' },
         pile: { before: () => document.querySelector('#pile-foundation-page .dt-layers').closest('.card'), fill: fillPile, card: true },
+        movement: { before: () => document.querySelector('#excavation-movement-page .dt-split'), fill: fillMovement, card: true, plain: true },
         settlement: { before: () => document.querySelector('#foundation-settlement-page .dt-split'), fill: fillSettlement, card: true, plain: true },
         retaining: { before: () => document.querySelector('#retaining-wall-page .dt-split'), fill: fillRetainingWall, card: true },
     };

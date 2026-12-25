@@ -16,6 +16,7 @@ Current completed modules used for submission:
 - Deep excavation safety checks (uplift and sand boil)
 - Supported diaphragm wall depth (toe kick-out, basal heave, piping)
 - Cantilever excavation (wall length, moment, shear)
+- Excavation movement and adjacent building (wall movement, ground settlement, damage class by two methods)
 - Pile foundation (capacity, group, settlement, uplift, lateral load, downdrag)
 - Retaining wall (overturning, sliding, bearing, optional water and earthquake)
 - Knowledge Base page: the methods, formulas, limits and sources behind the design tools

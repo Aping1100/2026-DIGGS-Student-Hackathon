@@ -21,7 +21,7 @@ KSF = 47.88025898  # kPa
 NU_SAND, NU_CLAY = 0.3, 0.5
 T0 = 0.1  # year: Schmertmann's reference time, also "end of construction" here
 ELASTIC_DEPTH = 5.0  # x B: deeper soil is not counted in the elastic method (UFC 3-220-10 §5-4.1.1)
-STRESS = {"center": "Boussinesq, under the centre", "average": "Boussinesq, average under the footing", "2:1": "2:1 spread"}
+STRESS = {"center": "Boussinesq, under the center", "average": "Boussinesq, average under the footing", "2:1": "2:1 spread"}
 IMMEDIATE = {"schmertmann": "Schmertmann", "elastic": "Elastic, layered"}
 
 
@@ -412,7 +412,7 @@ def analyse(data: Dict[str, Any]) -> Report:
     rep.refs += ["settlement-stress", "settlement-schmertmann", "settlement-elastic", "settlement-consolidation", "settlement-time", "settlement-limits"]
     rep.notes += ["Use service loads (not factored) and include the footing and the soil on it. For an eccentric load enter the effective size B' and L'.",
                   "The whole load is taken as applied at once. Movement during construction is therefore part of the results.",
-                  "Settlement of neighbouring footings, new fill and a lowered water table are not included."]
+                  "Settlement of neighboring footings, new fill and a lowered water table are not included."]
     if q <= 0:
         rep.warnings.append("The load is not larger than the weight of the excavated soil, so the net pressure is zero or less: no settlement is calculated. Heave and reloading are not checked here.")
         rep.check("Total settlement", 0.0, limit * 1000, "settlement", "<=")
@@ -547,7 +547,7 @@ def _draw_ground(rep: Report, c: Case, s: Settlement, end: Dict[str, np.ndarray]
         a.text(-u(half) * 0.97, u(c.zw), f"water {f(c.zw, 'length')}", fontsize=8, va="bottom", bbox=gc.label_box(), zorder=5)
     a.set_xlim(-u(half), u(half))
     a.set_ylim(u(bottom), -0.07 * u(bottom))
-    a.set_xlabel(f"Distance from the centre ({gc.unit_label('length', us)})")
+    a.set_xlabel(f"Distance from the center ({gc.unit_label('length', us)})")
     a.set_ylabel(f"Depth ({gc.unit_label('length', us)})")
     a.set_title("Footing and stress increase", fontsize=10.5, loc="left", fontweight="bold")
 

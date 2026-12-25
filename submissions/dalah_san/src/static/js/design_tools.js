@@ -12,7 +12,7 @@
     const UNITS = {
         length: ['m', 'ft', 3.280839895], settlement: ['mm', 'in', 1 / 25.4], gamma: ['kN/m³', 'pcf', 6.365880354],
         stress: ['kPa', 'ksf', 1 / 47.88025898], force: ['kN', 'kip', 1 / 4.4482216153], moment: ['kN·m', 'kip·ft', 0.7375621493],
-        modulus: ['GPa', 'ksi', 145.0377377], soil_modulus: ['MPa', 'ksf', 20.88543423], cv: ['m²/yr', 'ft²/yr', 10.76391042], steel: ['MPa', 'ksi', 0.1450377377], nh: ['kN/m³', 'pci', 0.0036839606],
+        modulus: ['GPa', 'ksi', 145.0377377], soil_modulus: ['MPa', 'ksf', 20.88543423], cv: ['m²/yr', 'ft²/yr', 10.76391042], steel: ['MPa', 'ksi', 0.1450377377], inertia_run: ['cm⁴/m', 'in⁴/ft', 0.3048 / 41.62314256], nh: ['kN/m³', 'pci', 0.0036839606],
         angle: ['°', '°', 1], none: ['', '', 1],
     };
     const tidy = (v) => String(Number(Number(v).toPrecision(4)));
@@ -237,6 +237,72 @@
         return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Section through the footing and the soil layers">${out.join('')}</svg>`;
     }
 
+    /* ------------------------------------------------------------------ input sketch of the excavation and its neighbor */
+    function movementDiagram(value, unit) {
+        const W = 560, H = 380, top = 150, base = H - 26;
+        const num = (k, usual) => { const v = parseFloat(value(k)); return v > 0 ? v : usual; };
+        const zero = (k) => Math.max(0, parseFloat(value(k)) || 0);
+        const text = (k, sym) => (value(k) !== '' ? `${sym} = ${value(k)} ${unit(k)}`.trim() : sym);
+        const label = (x, y, t, anchor = 'middle') => `<text x="${x}" y="${y}" text-anchor="${anchor}">${esc(t)}</text>`;
+        const depth = num('depth', 10), a = zero('distance'), len = num('building_length', 10), h = Math.min(num('support_spacing', depth), depth);
+        const high = num('building_height', 0.6 * depth), wx = 150;
+        const s = Math.min((W - 24 - wx) / Math.max(a + len, depth), 128 / (depth * 1.0), 110 / high);
+        const X = (v) => +(wx + v * s).toFixed(1), Y = (v) => +(top + v * s).toFixed(1), toe = Math.min(Y(depth * 1.45), base);
+        const dim = (k, d, body) => `<g class="dt-dim" data-dim="${k}"><path class="dt-hit" d="${d}"/><path d="${d}"/>${body}</g>`;
+        const tick = (x, y) => `<path d="M${x - 4} ${y + 4}L${x + 4} ${y - 4}"/>`;
+        const soil = value('soil') === 'sand' ? 'dt-backfill' : 'dt-ground', out = [];
+        out.push(`<path class="${soil}" d="M${wx} ${top}H${W - 8}V${base}H10V${Y(depth)}H${wx}Z"/>`);
+        out.push(`<path class="dt-surface" d="M${wx} ${top}H${W - 8}M10 ${Y(depth)}H${wx}"/>`);
+        out.push(`<rect class="dt-concrete" x="${wx - 8}" y="${top - 6}" width="8" height="${toe - top + 6}"/>`);
+        const rows = Math.max(1, Math.min(12, Math.round(depth / h)));
+        for (let i = 0; i < rows; i++) out.push(`<path class="dt-surface" d="M10 ${Y(h * (i + 0.35))}H${wx - 8}"/>`);
+        out.push(`<rect class="dt-concrete" x="${X(a)}" y="${(top - high * s).toFixed(1)}" width="${(len * s).toFixed(1)}" height="${(high * s).toFixed(1)}"/>`);
+        if (len * s > 62) out.push(label(X(a + len / 2), top - high * s / 2 + 5, 'Building'));
+        const dx = 34;
+        out.push(dim('depth', `M${dx} ${top}V${Y(depth)}`, `${tick(dx, top)}${tick(dx, Y(depth))}<path class="dt-guide" d="M${dx - 10} ${top}H${wx - 8}"/>${label(12, top - 10, text('depth', 'H'), 'start')}`));
+        if (rows > 1) out.push(dim('support_spacing', `M${wx - 30} ${Y(h * 0.35)}V${Y(h * 1.35)}`, `${tick(wx - 30, Y(h * 0.35))}${tick(wx - 30, Y(h * 1.35))}${label(wx - 36, (Y(h * 0.35) + Y(h * 1.35)) / 2 + 5, text('support_spacing', 'h'), 'end')}`));
+        const y1 = top + 22, y2 = top + 52;
+        if (a > 0) out.push(dim('distance', `M${wx} ${y1}H${X(a)}`, `${tick(wx, y1)}${tick(X(a), y1)}${label(wx + 6, y1 + 18, text('distance', 'a'), 'start')}`));
+        out.push(dim('building_length', `M${X(a)} ${y2}H${X(a + len)}`, `${tick(X(a), y2)}${tick(X(a + len), y2)}${label(Math.min(Math.max(X(a + len / 2), wx + 60), W - 80), y2 + 18, text('building_length', 'L'))}`));
+        if (value('building_height') !== '') out.push(`<g class="dt-dim" data-dim="building_height">${label(X(a + len / 2), top - high * s - 8, text('building_height', 'Height'))}</g>`);
+        return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Section through the excavation, the wall and the neighboring building">${out.join('')}</svg>`;
+    }
+
+    // Soil group, unit weight and Su from soil layers with bottom, gamma, type and su (all in the units of the form)
+    function fillMovementSoil(layers, imperial) {
+        const id = (k) => byId(`dt-excavation-movement-${k}`);
+        const H = parseFloat(id('depth').value) || Infinity, reach = 1.5 * H;
+        let z = 0, all = 0, weight = 0, clay = 0, su = 0, strong = 0;
+        layers.forEach((r) => {
+            const bottom = Number(r.bottom), t = Math.max(0, Math.min(bottom, reach) - z);
+            z = Math.max(z, bottom);
+            all += t; weight += t * Number(r.gamma);
+            if (r.type !== 'U') return;
+            clay += t;
+            if (r.su > 0) { su += t * Number(r.su); strong += t; }
+        });
+        if (!(all > 0)) return ['No soil layers were found.'];
+        const mean = strong ? su / strong : 0, notes = [];
+        const soil = clay < all / 2 ? 'sand' : (mean > (imperial ? 1.0443 : 50) ? 'stiff' : 'soft');
+        id('soil').value = soil;
+        id('gamma').value = tidy(weight / all);
+        if (soil !== 'sand') { id('su').value = mean ? tidy(mean) : ''; id('heave_fs').value = ''; }
+        id('soil').dispatchEvent(new Event('change', { bubbles: true }));
+        const limit = imperial ? '1.04 ksf' : '50 kPa';
+        notes.push(`Soil group: ${id('soil').selectedOptions[0].textContent}. Sand or clay is what makes up most of the soil down to 1.5H; clay counts as stiff above Su = ${limit}. Check that it fits your site.`);
+        if (soil === 'soft') notes.push(mean ? 'Su is the average of the clay layers. For layered clay, type the basal heave FS from the Supported Diaphragm Wall Depth tab instead.' : 'Su is missing: type it, or the basal heave FS.');
+        return notes;
+    }
+
+    function copyWall(page) {
+        const d = wallPayload('diaphragm'), id = (k) => byId(`dt-excavation-movement-${k}`);
+        page.querySelector(`input[name="dt-excavation-movement-units"][value="${d.unit_system}"]`).click();
+        id('depth').value = d.de;
+        id('width').value = valueOf('diaphragm-width');
+        id('surcharge').value = valueOf('diaphragm-surcharge-q');
+        return `Excavation depth, width, surcharge and soil were copied. ${fillMovementSoil(d.layers, d.unit_system === 'imperial').join(' ')}`;
+    }
+
     // Footing size, depth, load and layers typed in the bearing capacity tab
     function copyBearing(page) {
         const d = window.getSfPayload();
@@ -289,7 +355,7 @@
                     ['allowed', 'Allowed total settlement', 'settlement', 25.4], ['column_spacing', 'Distance to next column (blank = skip)', 'length', ''], ['design_life', 'Design life (years)', 'none', 50]]],
                 ['Method', [
                     ['immediate_method', 'Sand, immediate (all are compared)', null, 'schmertmann', [['schmertmann', 'Schmertmann'], ['elastic', 'Elastic, layered']]],
-                    ['stress_method', 'Stress increase for clay', null, 'center', [['center', 'Boussinesq, centre'], ['average', 'Boussinesq, average'], ['2:1', '2:1 spread']]],
+                    ['stress_method', 'Stress increase for clay', null, 'center', [['center', 'Boussinesq, center'], ['average', 'Boussinesq, average'], ['2:1', '2:1 spread']]],
                     ['bottom_drainage', 'Water can drain below the last layer', null, 'no', [['no', 'No'], ['yes', 'Yes']]], ['creep_ratio', 'Secondary compression Cα/Cc', 'none', 0.04]]],
             ],
             layers: {
@@ -298,6 +364,30 @@
                 rows: [['SM', 'D', 4, 18.5, 18, '', '', '', '', '', ''], ['CL', 'U', 8, 18, '', 20, 0.25, 0.04, 0.85, 2, 3], ['SP', 'D', 18, 19.5, 30, '', '', '', '', '', '']],
                 hint: 'D (sand) needs N60 or Es; Es is estimated from N60 when it is blank. U (clay) needs Cc, Cr, e0 and OCR from consolidation tests; cv gives the time rate and Eu the immediate part. Layers above the base only add weight.',
             },
+        },
+        'excavation-movement': {
+            page: 'excavation-movement-page', title: '', name: 'Excavation Movement and Adjacent Building', note: 'Wall movement, ground settlement behind the wall, and possible damage to a neighboring building.',
+            diagram: movementDiagram, copy: ['Copy from Supported Wall', copyWall],
+            sections: [
+                ['Excavation and wall', [
+                    ['depth', 'Excavation depth H', 'length', 10], ['support_spacing', 'Average vertical support spacing h', 'length', 3],
+                    ['wall_type', 'Wall', null, 'concrete', [['concrete', 'Concrete wall'], ['steel', 'Sheet pile / steel']]],
+                    ['thickness', 'Wall thickness', 'length', 0.8, null, { wall_type: ['concrete'] }], ['inertia', 'Moment of inertia per unit length', 'inertia_run', 50000, null, { wall_type: ['steel'] }],
+                    ['modulus', 'Wall modulus E (blank = 25 or 200 GPa)', 'modulus', '']]],
+                ['Soil', [
+                    ['soil', 'Soil group', null, 'sand', [['sand', 'Sand, residual soil'], ['stiff', 'Stiff to hard clay'], ['soft', 'Soft to medium clay']]], ['gamma', 'Unit weight γ', 'gamma', 19],
+                    ['su', 'Undrained strength Su', 'stress', 40, null, { soil: ['soft'] }], ['width', 'Excavation width B (blank = very wide)', 'length', 20, null, { soil: ['soft'] }],
+                    ['firm_depth', 'Base to firm soil (blank = deep)', 'length', '', null, { soil: ['soft'] }], ['surcharge', 'Surcharge', 'stress', 10, null, { soil: ['soft'] }],
+                    ['heave_fs', 'Basal heave FS (blank = calculate)', 'none', '', null, { soil: ['soft'] }]]],
+                ['Movement', [
+                    ['case', 'Movement level', null, 'typical', [['typical', 'Average of records'], ['upper', 'Upper end of records']]],
+                    ['profile', 'Settlement shape', null, 'ufc', [['ufc', 'UFC 3-220-20'], ['concave', 'Concave trough']]],
+                    ['own_wall_movement', 'Your own wall movement (optional)', 'settlement', ''], ['own_settlement', 'Your own settlement (optional)', 'settlement', '']]],
+                ['Neighboring building', [
+                    ['distance', 'Distance from the wall a', 'length', 5], ['building_length', 'Length away from the wall L', 'length', 15], ['bay', 'Bay length (blank = whole building)', 'length', 5], ['building_height', 'Height (blank = skip second method)', 'length', 12],
+                    ['distortion_limit', 'Allowed angular distortion 1/N, N =', 'none', 500],
+                    ['damage_limit', 'Highest acceptable damage', null, 'slight', [['negligible', 'Negligible'], ['very_slight', 'Very slight'], ['slight', 'Slight'], ['moderate', 'Moderate']]]]],
+            ],
         },
         'pile-foundation': {
             page: 'pile-foundation-page', title: 'Pile Foundation', note: 'Single pile and group: compression, uplift, settlement, downdrag and lateral load.',
@@ -311,7 +401,7 @@
                     ['load', 'Compression', 'force', 750], ['uplift', 'Uplift', 'force', 0], ['fs', 'Required FS, compression (IBC: 2 or more)', 'none', 3.5],
                     ['load_test', 'Load tested on site', null, 'false', [['false', 'No, by analysis'], ['true', 'Yes']]], ['uplift_type', 'Uplift comes from', null, 'sustained', [['sustained', 'Sustained load'], ['transient', 'Wind or earthquake']]],
                     ['seasonal_depth', 'Ignore shaft above this depth in uplift', 'length', 0]]],
-                ['Pile group', [['n1', 'Piles in a row', 'none', 3], ['n2', 'Number of rows', 'none', 3], ['spacing', 'Spacing, centre to centre', 'length', 2.4]]],
+                ['Pile group', [['n1', 'Piles in a row', 'none', 3], ['n2', 'Number of rows', 'none', 3], ['spacing', 'Spacing, center to center', 'length', 2.4]]],
                 ['Method', [
                     ['clay_method', 'Clay shaft method', null, 'alpha', [['alpha', 'α method (Su)'], ['beta', "β method (φ', OCR)"], ['lambda', 'λ method']]],
                     ['delta_ratio', "Sand δ/φ'", 'none', 0.7], ['k_sand', 'Sand K (blank = by installation)', 'none', ''], ['water_depth', 'Water table depth (blank = none)', 'length', 3],
@@ -549,6 +639,6 @@
         window.dispatchEvent(new Event('resize')); // a map drawn while hidden needs its size
     };
 
-    window.designTools = { figuresHtml, loadKb, run, setLayers };
+    window.designTools = { fillMovementSoil, figuresHtml, loadKb, run, setLayers };
     document.addEventListener('DOMContentLoaded', () => Object.keys(FORMS).forEach(buildForm));
 })();
