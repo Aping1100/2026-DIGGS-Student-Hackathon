@@ -1,6 +1,7 @@
 """
 Pile foundation: axial compression and uplift, group action, settlement,
-negative skin friction (downdrag) and lateral load.
+negative skin friction (downdrag) and lateral load.  The p-y analysis is in
+pile_lateral.py and the settlement of pile groups in pile_settlement.py.
 
 analyse(data) -> Report.  All calculations are in kN, m, kPa.
 """
@@ -14,6 +15,8 @@ from typing import Any, Dict, List, Optional, Tuple
 import numpy as np
 
 import geo_common as gc
+import pile_lateral as py
+import pile_settlement as ps
 from geo_common import GAMMA_W, PA, InputError, Reader, Report
 
 NQ_PHI = list(range(20, 46))
@@ -37,6 +40,11 @@ class Soil:
     phi: float
     su: float
     ocr: float
+    n60: Optional[float] = None
+    eps50: Optional[float] = None
+    Cc: Optional[float] = None
+    Cr: Optional[float] = None
+    e0: Optional[float] = None
 
 
 @dataclass
@@ -51,6 +59,11 @@ class Pile:
     E: float  # kPa
     gamma: float
 
+    @property
+    def face(self) -> float:
+        """Width that pushes against the soil under lateral load (flange width of an H section)."""
+        return self.perimeter / 2 - self.D if self.shape == "h" else self.D
+
 
 @dataclass
 class Site:
@@ -61,6 +74,7 @@ class Site:
     delta_ratio: float
     K: Optional[float]
     critical: bool = True
+    firm_base: bool = False  # rock below the last layer; otherwise the last layer continues
 
     def sigma_eff(self, z):
         z = np.asarray(z, float)
@@ -239,7 +253,8 @@ def broms(sand: bool, D: float, L: float, e: float, fixed: bool, gamma: float = 
 
 
 def elastic_lateral(EI: float, L: float, H: float, M: float, k, fixed: bool, n: int = 160) -> Dict[str, np.ndarray]:
-    """Elastic beam on springs; k(z) in kN/m per metre of pile. Deflection is positive along H."""
+    """Elastic beam on springs; k(z) in kN/m per metre of pile. Deflection is positive along H and
+    M is positive when it turns the head the same way as H (a load above the head)."""
     z = L * np.linspace(0, 1, n + 1) ** 1.4  # finer near the head
     K = np.zeros((2 * n + 2, 2 * n + 2))
     for i in range(n):
@@ -251,7 +266,7 @@ def elastic_lateral(EI: float, L: float, H: float, M: float, k, fixed: bool, n: 
              [54, 13 * h, 156, -22 * h], [-13 * h, -3 * h * h, -22 * h, 4 * h * h]])
         K[2 * i:2 * i + 4, 2 * i:2 * i + 4] += ke + ks
     F = np.zeros(2 * n + 2)
-    F[0], F[1] = H, M
+    F[0], F[1] = H, -M  # rotation is dy/dz with z downwards
     if fixed:
         keep = np.array([i for i in range(2 * n + 2) if i != 1])
         u = np.zeros(2 * n + 2)
@@ -318,7 +333,14 @@ def _read_site(r: Reader, L: float) -> Site:
             gamma=lr.num("gamma", f"{name} unit weight", "gamma", positive=True, lo=5, hi=30),
             phi=lr.num("phi", f"{name} φ'" + ("" if sand else " (needed by the β method)"), "angle", lo=1, hi=50) if need_phi else 0.0,
             su=0.0 if sand else lr.num("su", f"{name} Su", "stress", positive=True),
-            ocr=1.0 if sand else lr.num("ocr", f"{name} OCR", "factor", 1.0, lo=1, hi=50)))
+            ocr=1.0 if sand else lr.num("ocr", f"{name} OCR", "factor", 1.0, lo=1, hi=50),
+            n60=lr.opt("n60", f"{name} N60", "count", positive=True, hi=200) if sand else None,
+            eps50=None if sand else lr.opt("eps50", f"{name} ε50", "coef", lo=0.0005, hi=0.1),
+            Cc=None if sand else lr.opt("Cc", f"{name} Cc", "coef", positive=True, hi=5),
+            Cr=None if sand else lr.opt("Cr", f"{name} Cr", "coef", positive=True, hi=2),
+            e0=None if sand else lr.opt("e0", f"{name} e0", "coef", positive=True, hi=10)))
+        if soils[-1].Cc and soils[-1].Cr and soils[-1].Cr > soils[-1].Cc:
+            raise InputError(f"{name}: Cr must not be larger than Cc.")
         top = bot
     return Site(soils, r.num("water_depth", "Water table depth", "length", 999.0, lo=0), r.num("head_depth", "Pile head depth", "length", 0.0, lo=0),
                 method, r.num("delta_ratio", "δ/φ' for sand", "coef", 0.7, lo=0.3, hi=1), r.opt("k_sand", "Lateral coefficient K for sand", "coef", lo=0.1, hi=4),
@@ -454,20 +476,13 @@ def analyse(data: Dict[str, Any]) -> Report:
         tot = s1 + s2 + s3
         rep.value("Settlement, single pile", tot, "settlement", "Elastic, at the entered load")
         rows = [["Pile shortening", s1], ["Load at the tip", s2], ["Load along the shaft", s3], ["Total, single pile", tot]]
-        if n > 1:
-            sg = tot * math.sqrt(blk["Bg"] / pile.D)
-            rep.value("Settlement, group", sg, "settlement", "Single pile × √(Bg/D)")
-            rows.append(["Group", sg])
-        rep.table("Elastic settlement", [("Part", "text"), ("Settlement", "settlement")], rows,
+        rep.table("Elastic settlement, single pile", [("Part", "text"), ("Settlement", "settlement")], rows,
                   note=f"Load shared in proportion to capacity: tip {f(Qwp, 'force')}, shaft {f(Qws, 'force')}")
-        if any(not ly.sand for ly in site.soils):
-            rep.warnings.append("Long-term consolidation of the clay is not included in the settlement.")
         rep.refs.append("pile-settlement")
         rep.raw["settlement"] = tot
+    sink = _group_settlement(rep, r, site, pile, L, n, blk, Q, c, Es * 1000 if Es else None, rep.raw.get("settlement")) if n > 1 and Q > 0 else None
 
-    lat = _lateral(rep, r, site, pile, L)
-    if lat and n > 1 and spacing < 8 * pile.D:
-        rep.warnings.append("IBC 2024 §1810.2.5 requires group effects on lateral behaviour when the spacing in the load direction is less than 8 diameters. They are not included here.")
+    lat = _lateral(rep, r, site, pile, L, Q, n1, n2, spacing)
 
     # Inputs and tables
     names = {"circular": "Circular, solid", "square": "Square, solid", "pipe": "Steel pipe (plugged)", "h": "Steel H (plugged)"}
@@ -513,8 +528,10 @@ def analyse(data: Dict[str, Any]) -> Report:
     _draw_axial(rep, site, pile, L, c, lens, curve, fs, Q, dd)
     if n > 1:
         _draw_group(rep, pile, n1, n2, spacing, blk)
+    if sink:
+        _draw_settlement(rep, site, pile, L, blk, c, sink)
     if lat:
-        _draw_lateral(rep, lat, L)
+        _draw_lateral(rep, lat, site, pile, L)
     return rep
 
 
@@ -540,47 +557,220 @@ def _code_rules(rep: Report, pile: Pile, L: float, fs: float, fs_up: float, test
         rep.warnings.append(f"IBC 2024 §1810.3.5.3.4: steel pipe piles need an outside diameter of at least 8 in ({f(0.2032)}).")
 
 
-def _lateral(rep: Report, r: Reader, site: Site, pile: Pile, L: float) -> Optional[Dict[str, Any]]:
+def _group_settlement(rep: Report, r: Reader, site: Site, pile: Pile, L: float, n: int, blk: Dict[str, float], Q: float, c: Dict[str, Any],
+                      Es: Optional[float], single: Optional[float]) -> Optional[Dict[str, Any]]:
+    """Settlement of the group by every method that the entered data allows."""
+    us = r.units
+    f = lambda v, k: gc.show_text(v, k, us)
+    Qd = r.num("sustained", "Long-term load per pile", "force", Q, positive=True)
+    fill = r.num("fill_stress", "New fill or surcharge around the piles", "stress", 0.0, lo=0, hi=1000)
+    depth = r.opt("footing_depth", "Equivalent footing depth below the pile head", "length", lo=0, hi=L)
+    site.firm_base = r.choice("base", "Below the last layer", ["soil", "firm"], "soil") == "firm"
+    if site.firm_base and site.soils[-1].bot < site.head + L - 1e-6:
+        raise InputError("The firm base is above the pile tip. Enter soil layers down to the firm base, or let the last layer continue.")
+    limit = r.num("settlement_limit", "Allowed group settlement", "settlement", 25.0, positive=True)
+    g = ps.group_settlement(site, pile, L, blk["Bg"], blk["Lg"], n, Qd, c["s"], c["Qp"], fill, Es, depth)
+    mm = lambda v: "-" if v is None else 1000 * v
+    rows, bars = [], []
+    rule = g["rule"]
+    eq = g.get("footing")
+    rows.append(["Equivalent footing", mm(eq and eq["settlement"]), rule["z"], f"{rule['why']}. " + ("Soil plus pile shortening" if eq else "Soil data missing")])
+    if eq:
+        bars.append(("Equivalent footing", 1000 * eq["settlement"]))
+    done = [p for p in g["planes"] if "settlement" in p]
+    for p in g["planes"]:
+        rows.append([f"Neutral plane, {100 * p['share']:.0f}% of tip resistance used", mm(p.get("settlement")), p["z"], f"Largest force in a pile {f(p['P'], 'force')}" + ("" if "settlement" in p else ". Soil data missing")])
+        if "settlement" in p:
+            bars.append((f"Neutral plane, {100 * p['share']:.0f}% tip", 1000 * p["settlement"]))
+    m = g["meyerhof"]
+    if site.soil_at(site.head + L).sand:
+        rows.append(["Meyerhof, SPT", mm(m["settlement"]), "-", m["note"]])
+        if m["settlement"] is not None:
+            bars.append(("Meyerhof, SPT", 1000 * m["settlement"]))
+    if single is not None:
+        v = single * Qd / Q * math.sqrt(blk["Bg"] / pile.D)
+        rows.append(["Vesic, single pile × √(Bg/D)", v, "-", "Elastic only: no consolidation of clay"])
+        bars.append(("Vesic, elastic only", v))
+    else:
+        rows.append(["Vesic, single pile × √(Bg/D)", "-", "-", "Needs the soil modulus Es"])
+    rep.table("Settlement of the pile group: methods compared", [("Method", "text"), ("Settlement", "settlement"), ("Footing depth", "length"), ("Basis", "text")], rows,
+              note=f"Long-term load {f(Qd, 'force')} per pile, {f(n * Qd, 'force')} in total. Below the footing depth the load spreads 2V:1H down to where it adds less than 10% of the overburden.")
+    if g["missing"]:
+        rep.warnings.append("Group settlement is not complete. Missing soil data: " + "; ".join(g["missing"]) + ".")
+    if bars:
+        ends = {"Neutral plane, 0% tip", "Neutral plane, 100% tip"}  # these two show the range
+        name, worst = max((b for b in bars if b[0] not in ends), key=lambda b: b[1], default=bars[0])
+        rep.check("Pile group, allowed / calculated settlement", limit / worst if worst > 0 else math.inf, 1.0, detail=f"Largest method: {name}, {f(worst, 'settlement')}; allowed {f(limit, 'settlement')}")
+        rep.rule("Group settlement", f"{f(limit, 'settlement')} entered; the structure sets the real limit", "Engineering judgement", False)
+        low, high = (dict(bars).get(n, 0.0) for n in ("Neutral plane, 0% tip", "Neutral plane, 100% tip"))
+        if max(low, high) > limit >= worst:
+            rep.warnings.append(f"Group settlement passes with half of the tip resistance, but reaches {f(max(low, high), 'settlement')} if the tips carry {'no load' if low >= high else 'their full resistance'}. Check how much load the tips really take, for example with a load test.")
+        rep.raw["group_settlement"] = worst
+    if done:
+        mid = next((p for p in done if p["share"] == 0.5), done[0])
+        rep.value("Settlement, group (neutral plane)", 1000 * mid["settlement"], "settlement", f"Neutral plane at {f(mid['z'], 'length')} depth with half of the tip resistance")
+    if eq:
+        rep.value("Settlement, group (equivalent footing)", 1000 * eq["settlement"], "settlement", f"Footing at {f(rule['z'], 'length')} depth")
+    best = next((p for p in done if p["share"] == 0.5), None)
+    if best and best["layers"]:
+        rep.table("Compression of the soil below the neutral plane", [("Layer", "text"), ("From", "length"), ("To", "length"), ("Overburden σ'0", "stress"), ("Added stress", "stress"), ("Compression", "settlement")],
+                  [[x["code"], x["top"], x["bot"], x["s0"], x["added"], 1000 * x["comp"]] for x in best["layers"]] + [["Pile shortening", "-", "-", "-", "-", 1000 * best["shortening"]]],
+                  note="Averages of each layer; the calculation uses thin slices. Half of the tip resistance is used.")
+    deep = max([x["reach"] for x in [eq, *done] if x and "reach" in x], default=0.0)
+    if not site.firm_base and deep > site.soils[-1].bot + 1e-6:
+        rep.warnings.append(f"Group settlement: the load reaches {f(deep, 'length')} depth, below the entered soil. The last layer was taken to continue. Add deeper layers, or choose a firm base if there is rock.")
+    rep.notes.append("Group settlement ignores the stiffening effect of the piles on the soil between them, which is on the safe side (UFC 3-220-20 §6-5.8.4). The time that clay needs to settle is in the Foundation Settlement tool.")
+    rep.refs.append("pile-group-settlement")
+    rep.raw["group_methods"] = g
+    return dict(g, bars=bars, limit=limit, Qd=Qd)
+
+
+def _lateral(rep: Report, r: Reader, site: Site, pile: Pile, L: float, Q: float, n1: int, n2: int, spacing: Optional[float]) -> Optional[Dict[str, Any]]:
     H = r.num("lateral", "Lateral load per pile", "force", 0.0, lo=0)
     if H <= 0:
         return None
     us = r.units
-    e = r.num("lateral_height", "Lateral load height above ground", "length", 0.0, lo=0)
+    f = lambda v, k: gc.show_text(v, k, us)
+    M0 = r.num("head_moment", "Moment at the pile head", "moment", 0.0, lo=0)
+    e = r.num("lateral_height", "Lateral load height above the pile head", "length", 0.0, lo=0) + M0 / H
     fixed = r.choice("head_fixity", "Pile head", ["free", "fixed"], "free") == "fixed"
     My = r.opt("yield_moment", "Pile yield moment My", "moment", positive=True)
     fsl = rep.at_least("Lateral FS", r.num("fs_lateral", "Required lateral FS", "factor", 2.5, lo=1, hi=6), 2.0, "IBC 2024 §1810.3.3.2")
     rep.rule("Lateral load", "Capacity ≥ 2 × load, and load ≤ half of the load that moves the pile 1 in (25 mm) at ground level", "IBC 2024 §1810.3.3.2", True)
     ly = site.soil_at(site.head)
-    g_eff = ly.gamma - (GAMMA_W if site.wt <= site.head + 1e-6 else 0.0)
-    if site.wt < site.head + 10 * pile.D:
-        g_eff = ly.gamma - GAMMA_W  # safe side when water is close to the pile head
+    wet = site.wt < site.head + 10 * pile.D  # safe side when water is close to the pile head
+    g_eff = ly.gamma - (GAMMA_W if wet else 0.0)
     b = broms(ly.sand, pile.D, L, e, fixed, g_eff, ly.phi, ly.su, My)
-    rep.check("Lateral load, FS", b["Hu"] / H, fsl, detail=b["mode"])
-    rep.value("Ultimate lateral load Hu", b["Hu"], "force", b["mode"])
+    rep.check("Lateral load, FS (Broms)", b["Hu"] / H, fsl, detail=b["mode"])
+    rep.value("Ultimate lateral load Hu", b["Hu"], "force", "Broms. " + b["mode"])
     rep.table("Lateral load: possible failure modes", [("Mode", "text"), ("Ultimate load", "force")], [[a, v] for a, v in b["modes"]],
-              note=f"Soil at the pile head: {ly.code}. The smallest value governs.")
+              note=f"Broms, with the soil at the pile head only: {ly.code}. The smallest value governs.")
     if not My:
-        rep.warnings.append("Lateral check covers soil failure only. Enter the pile yield moment My to check pile bending, which usually governs for long piles.")
+        rep.warnings.append("Enter the pile yield moment My to check pile bending, which usually governs for long piles. Without it only soil failure is checked.")
     if ly.bot - site.head < 8 * pile.D and ly is not site.soils[-1]:
-        rep.warnings.append("The top soil layer is thinner than 8 diameters, but the lateral check uses only this layer.")
-    out = dict(H=H, broms=b, el=None)
+        rep.warnings.append("The top soil layer is thinner than 8 diameters, but the Broms check uses only this layer. The p-y analysis uses all layers.")
+
+    # p-y analysis
+    width = pile.face
+    share = r.num("ei_factor", "Share of the pile stiffness EI used", "coef", 1.0, lo=0.1, hi=1)
+    EI = pile.E * pile.inertia * share
+    cyclic = r.choice("py_loading", "Lateral loading", ["static", "cyclic"], "static") == "cyclic"
+    cycles = r.num("py_cycles", "Number of load cycles", "count", 100, lo=1, hi=1e6) if cyclic else 1
+    sand_curve = {"api": py.API, "reese": py.REESE}[r.choice("py_sand", "p-y curve for sand", ["api", "reese"], "api")]
+    clay_curve = {"auto": None, "soft": py.SOFT, "stiff": py.STIFF}[r.choice("py_clay", "p-y curve for clay", ["auto", "soft", "stiff"], "auto")]
+    layers = [py.Layer(s.top, s.bot, s.sand, s.phi, s.su, s.eps50 or py.usual_eps50(s.su)) for s in site.soils]
+    beam = py.Beam(EI, L, Q, fixed, e)
+    other_head = py.Beam(EI, L, Q, not fixed, e)
+    depth = site.head + beam.z
+    spring = lambda curve: py.make_springs(layers, site.sigma_eff, site.wt, width, depth, curve, clay_curve, cyclic, cycles)
+    springs = spring(sand_curve)
+    y_max = max(0.3 * width, 0.1)
+
+    # rows of the group, counted from the leading row
+    factors, per_row, ratio = [1.0], 1, None
+    if n1 * n2 > 1:
+        along = r.choice("lateral_direction", "Direction of the lateral load", ["x", "y"], "x") == "x"
+        method = r.choice("group_factor", "Group p-multipliers", ["aashto", "mokwa"], "aashto")
+        count, per_row = (n1, n2) if along else (n2, n1)
+        ratio = spacing / width
+        factors = [py.row_factor(i + 1, ratio, method) for i in range(count)]
+    grouped = min(factors) < 1
+    unique = sorted(set(factors) | {1.0}, reverse=True)
+    curves = dict(zip(unique, py.responses(beam, springs, unique, y_max)))
+    one = curves[1.0]
+    rows = [curves[v] for v in factors]
+    mean = lambda y: float(np.mean([c.load_at(y) for c in rows]))
+    single = py.solve_group([one], [1], H)
+    group = py.solve_group(rows, [1] * len(rows), H) if grouped else single
+    who = "Pile group" if grouped else "Pile"
+    inch = mean(0.0254)
+    rep.check("Lateral load that moves the pile head 1 in / load (p-y)", inch / H, 2.0, detail=f"{who}: {f(inch, 'force')} per pile moves the head 1 in (25 mm)" + (", with group effects" if grouped else ""))
+    lead = max(rows, key=lambda c: c.factor)
+    first = None
+    if My:
+        if lead.Mmax.max() >= My:
+            y_first = float(np.interp(My, lead.Mmax, lead.y0))
+            first = mean(y_first)
+            rep.check("Lateral load at first yield of the pile / load (p-y)", first / H, fsl, detail=f"My is reached at {f(first, 'force')} per pile")
+        else:
+            rep.check("Lateral load at first yield of the pile / load (p-y)", mean(y_max) / H, fsl, detail="My is not reached: the soil gives way first")
+    out = dict(H=H, broms=b, fixed=fixed, one=one, rows=rows, mean=mean, single=single, group=group, grouped=grouped, factors=factors, springs=springs, el=None, inch=inch, first=first, y_max=y_max, My=My, depth=depth, cyclic=cyclic)
+
+    # movement by other assumptions
+    table = []
+    add = lambda name, y, m, note: table.append([name, "-" if y is None else 1000 * y, "-" if m is None else m, note])
+    label = lambda: "p-y" + (", cyclic load" if cyclic else "")
+    fail = "The soil cannot hold this load"
+    pick = lambda s: (None, None, fail) if s is None else (s["y_head"], float(s["Mmax"].max()), "")
+    if grouped:
+        y, m, note = pick(group)
+        add(label() + ", pile group", y, m, note or "Same head movement for all piles; largest moment of any row")
+    y, m, note = pick(single)
+    head = "fixed head" if fixed else "free head"
+    add(f"{label()}, single pile, {head}", y, m, note or "Curves chosen in the input")
+    y, m, note = pick(py.solve_group(py.responses(other_head, springs, [1.0], y_max), [1], H))
+    add(f"{label()}, single pile, {'free' if fixed else 'fixed'} head", y, m, note or "A real cap lies between fixed and free")
+    if any(s.sand and s.top < site.head + 10 * width for s in site.soils):
+        alt = py.REESE if sand_curve == py.API else py.API
+        y, m, note = pick(py.solve_group(py.responses(beam, spring(alt), [1.0], y_max), [1], H))
+        add(f"{label()}, single pile, {py.CURVES[alt].split('(')[1][:-1]} sand curves", y, m, note or "The other set of sand curves")
+    top = [s for i, s in enumerate(site.soils) if s.top < site.head + 8 * width and (s.bot > site.head + 1e-6 or i == len(site.soils) - 1)]
+    long = L >= (14 if ly.sand else 18) * width
+    if len(top) == 1 and long and not cyclic:
+        clm = py.characteristic_load(ly.sand, width, EI, H, 0.0 if fixed else H * e, fixed, ly.su, g_eff, ly.phi)
+        add("Characteristic load method, single pile", clm["y"], None, "Duncan et al. (1994): long pile in one soil")
+    elif not cyclic:
+        add("Characteristic load method, single pile", None, None, "Needs one soil over the top 8 widths" if long else "Needs a longer pile")
     ks = r.opt("lateral_modulus", "Soil modulus for lateral load", "nh", positive=True)
     if ks:
         k = (lambda z: ks * z) if ly.sand else (lambda z: ks * pile.D)
-        el = elastic_lateral(pile.E * pile.inertia, L, H, 0.0 if fixed else H * e, k, fixed)
-        i = int(np.argmax(np.abs(el["M"])))
-        y0 = abs(float(el["y"][0]))
-        rep.check("Lateral load that moves the pile 1 in / load", 0.0254 / y0 if y0 > 0 else math.inf, 2.0, detail="Elastic movement at ground level grows in proportion to the load")
-        rep.value("Pile head movement", 1000 * float(el["y"][0]), "settlement", "Elastic, at ground level")
-        rep.value("Largest moment in pile", float(abs(el["M"][i])), "moment", f"At {gc.show_text(float(el['z'][i]), 'length', us)} below the pile head")
-        if pile.shape in ("circular", "square"):
-            rep.notes.append("Pile head movement uses the uncracked concrete section; cracking makes it larger.")
+        el = elastic_lateral(EI, L, H, 0.0 if fixed else H * e, k, fixed)
         out["el"] = el
         rep.raw["head_mm"] = 1000 * float(el["y"][0])
+        add("Linear springs, single pile", float(el["y"][0]), float(np.abs(el["M"]).max()), "Uses the entered soil modulus; movement grows in proportion to the load")
+    rep.table("Pile head movement: methods compared", [("Method", "text"), ("Head movement", "settlement"), ("Largest moment", "moment"), ("Remark", "text")], table,
+              note=f"At {f(H, 'force')} per pile" + (f" acting {f(e, 'length')} above the pile head" if e > 0 and not fixed else "") + ".")
+
+    if group is None:
+        rep.warnings.append(f"p-y analysis: the soil cannot hold {f(H, 'force')} per pile, even at a head movement of {f(1000 * y_max, 'settlement')}.")
     else:
-        rep.warnings.append("Enter the soil modulus for lateral load to check the 1 in (25 mm) movement rule of IBC 2024 §1810.3.3.2. It was not checked.")
-    rep.refs.append("pile-lateral")
-    rep.raw["broms"] = b
+        i = int(np.argmax(group["Mmax"]))
+        rep.value("Pile head movement (p-y)", 1000 * group["y_head"], "settlement", who + (", with group effects" if grouped else ""))
+        rep.value("Largest moment in a pile (p-y)", float(group["Mmax"][i]), "moment", ("At the cap" if group["zmax"][i] < 1e-6 else f"At {f(float(group['zmax'][i]), 'length')} below the pile head") + (" in the leading row" if grouped else ""))
+        if grouped:
+            rep.table("Pile group under lateral load, by row", [("Row", "text"), ("Piles", "count"), ("p-multiplier", "factor"), ("Load per pile", "force"), ("Largest moment", "moment"), ("Depth of largest moment", "length")],
+                      [[f"{j + 1}" + (" (leading)" if j == 0 else ""), per_row, factors[j], float(group["H"][j]), float(group["Mmax"][j]), float(group["zmax"][j])] for j in range(len(rows))],
+                      note=f"Spacing in the load direction is {ratio:.1f} pile widths. All rows move the same amount; the leading row takes the most load.")
+            rep.notes.append("Lateral load can come from either side, so design every row for the forces of the leading row. Passive pressure on the pile cap is not counted.")
+            if ratio < 3 - 1e-6:
+                rep.warnings.append("The spacing is below 3 pile widths. The group p-multipliers of 3 widths were used; the real group effect is larger.")
+        g = {k: v[i] for k, v in group.items() if isinstance(v, np.ndarray) and v.ndim == 2}
+        step = np.unique(np.linspace(0, len(beam.z) - 1, 25).round().astype(int))
+        rep.table("Lateral load: values along the pile (p-y)", [("Depth below ground", "length"), ("Movement", "settlement"), ("Moment", "moment"), ("Shear", "force"), ("Soil reaction", "force_m")],
+                  [[float(depth[j]), 1000 * float(g["y"][j]), float(g["M"][j]), float(g["V"][j]), float(g["p"][j])] for j in step], note="Leading row" if grouped else "")
+    if grouped:
+        rep.rule("Group effects under lateral load", "Needed when the spacing in the load direction is below 8 diameters", "IBC 2024 §1810.2.5", True)
+        rep.refs.append("pile-group-lateral")
+
+    # curves for use in other programs
+    ys = [0.001, 0.0025, 0.005, 0.01, 0.025, 0.05]
+    at = [int(np.argmin(np.abs(beam.z - d * width))) for d in (0.5, 1, 2, 4, 6, 10) if d * width <= L]
+    vals = springs.p(np.array(ys)[:, None] * np.ones(len(beam.z)))
+    rep.table("p-y curves", [("Depth below ground", "length"), ("Curve", "text"), ("Ultimate", "force_m")] + [(f"y = {f(1000 * v, 'settlement')}", "force_m") for v in ys],
+              [[float(depth[j]), py.CURVES[int(springs.kind[j])], float(springs.pu[j])] + [float(vals[q, j]) for q in range(len(ys))] for j in dict.fromkeys(at)],
+              note="Soil resistance per unit length of a single pile at head movement y" + (f", {cycles:.0f} cycles" if cyclic else ", static load") + ". Multiply by the p-multiplier for a pile in a group.")
+    if any(int(k) == py.STIFF for k in springs.kind[beam.z < 10 * width]) and site.wt <= site.head + 1e-6:
+        rep.warnings.append("Stiff clay with water at the ground surface: water can enter the gap behind the pile, and the clay then loses much of its strength as it moves. The curves used here are for stiff clay without free water.")
+    if any(not s.sand and not s.eps50 for s in site.soils):
+        rep.notes.append("p-y curves: ε50 of clay was taken from Su where it was not entered (Caltrans 2026).")
+    if len(site.soils) > 1:
+        rep.notes.append("p-y curves in layered soil use the equivalent depth of Georgiadis.")
+    if pile.shape in ("circular", "square") and share == 1.0:
+        rep.notes.append("Pile head movement uses the uncracked concrete section; cracking makes it larger. Enter 0.4 to 0.5 as the share of EI to allow for it (UFC 3-220-20 §6-6.4.3).")
+    if pile.shape == "h":
+        rep.notes.append("The lateral load acts along the web of the H pile, so the flange width pushes against the soil.")
+    rep.refs += ["pile-lateral", "pile-py"]
+    rep.raw.update(broms=b, py=dict(single=single, group=group, factors=factors, inch=inch, first=first))
     return out
 
 
@@ -682,23 +872,176 @@ def _draw_group(rep: Report, pile: Pile, n1: int, n2: int, d: float, blk: Dict[s
     rep.figure("Pile group plan", fig, "Dashed line: soil block used in the block failure check")
 
 
-def _draw_lateral(rep: Report, lat: Dict[str, Any], L: float) -> None:
-    el = lat["el"]
-    if el is None:
-        return
+def _soil_bands(ax, site: Site, bottom: float, us: str, names: bool = False) -> None:
+    u = gc.from_si(1.0, "length", us)
+    for i, ly in enumerate(site.soils):
+        if ly.top >= bottom:
+            break
+        bot = bottom if i == len(site.soils) - 1 else min(ly.bot, bottom)
+        ax.axhspan(u * ly.top, u * bot, color=gc.C_SAND if ly.sand else gc.C_CLAY, alpha=0.55, lw=0, zorder=0)
+        if names:
+            ax.text(0.98, u * (ly.top + bot) / 2, ly.code, fontsize=8.5, ha="right", va="center", transform=ax.get_yaxis_transform(), color=gc.MUTED)
+
+
+def _draw_lateral(rep: Report, lat: Dict[str, Any], site: Site, pile: Pile, L: float) -> None:
     us = rep.units
-    z = gc.from_si(1.0, "length", us) * el["z"]
-    fig, ax = gc.new_figure(9.0, 5.2, 2)
-    y = gc.from_si(1.0, "settlement", us) * 1000 * el["y"]
-    m = gc.from_si(1.0, "moment", us) * el["M"]
-    for a, v, col, t, k in ((ax[0], y, gc.C_ACTIVE, "Sideways movement", "settlement"), (ax[1], m, gc.C_WATER, "Bending moment", "moment")):
-        a.fill_betweenx(z, 0, v, color=col, alpha=0.18, lw=0)
-        a.plot(v, z, color=col, lw=2)
-        a.axvline(0, color=gc.INK, lw=1)
-        a.set_ylim(z[-1], 0)
-        a.set_xlabel(f"{t} ({gc.unit_label(k, us)})")
-        a.set_title(t, fontsize=10.5, loc="left", fontweight="bold")
-        a.grid(axis="x", color=gc.GRID, lw=0.8)
-    ax[0].set_ylabel(f"Depth below pile head ({gc.unit_label('length', us)})")
+    U = lambda k: gc.from_si(1.0, k, us)
+    f = lambda v, k: gc.show_text(v, k, us)
+    grouped, group, single, el = lat["grouped"], lat["group"], lat["single"], lat["el"]
+    z = U("length") * lat["depth"]
+    if group is not None:
+        fig, ax = gc.new_figure(12.5, 5.6, 4)
+        i = int(np.argmax(group["Mmax"]))
+        active = lat["depth"][np.abs(group["M"][i]) > 0.02 * group["Mmax"][i]]  # leave out the part that does not move
+        shown = min(L, max(1.2 * float(active[-1] - site.head), 8 * pile.face)) if len(active) else L
+        items = (("y", "settlement", 1000, "Movement"), ("M", "moment", 1, "Bending moment"), ("V", "force", 1, "Shear"), ("p", "force_m", 1, "Soil reaction"))
+        for a, (key, kind, scale, title) in zip(ax, items):
+            _soil_bands(a, site, site.head + shown, us, names=key == "y")
+            v = U(kind) * scale * group[key][i]
+            a.fill_betweenx(z, 0, v, color=gc.C_ACTIVE, alpha=0.16, lw=0)
+            a.plot(v, z, color=gc.C_ACTIVE, lw=2.2, label="Pile group, leading row" if grouped else "p-y")
+            if grouped and single is not None:
+                a.plot(U(kind) * scale * single[key][0], z, color=gc.C_WATER, lw=1.8, ls=(0, (6, 3)), label="Single pile, same load")
+            if el is not None and key in ("y", "M"):
+                a.plot(U(kind) * scale * el[key], U("length") * (site.head + el["z"]), color=gc.MUTED, lw=1.4, ls=(0, (2, 2)), label="Linear springs, single pile")
+            a.axvline(0, color=gc.INK, lw=0.9)
+            a.set_ylim(U("length") * (site.head + shown), U("length") * site.head)
+            a.set_xlabel(f"{title} ({gc.unit_label(kind, us)})")
+            a.set_title(title, fontsize=10.5, loc="left", fontweight="bold")
+            a.margins(x=0.08)
+        ax[0].set_ylabel(f"Depth below ground ({gc.unit_label('length', us)})")
+        handles, labels = ax[0].get_legend_handles_labels()
+        if len(labels) > 1:
+            fig.legend(handles, labels, loc="lower center", ncol=3, fontsize=8.5, frameon=False)
+        fig.tight_layout(rect=(0, 0.05 if len(labels) > 1 else 0, 1, 1))
+        rep.figure("Pile under lateral load", fig, f"p-y analysis at {f(lat['H'], 'force')} per pile. Head movement {f(1000 * group['y_head'], 'settlement')}")
+
+    fig, ax = gc.new_figure(12.5, 5.0, 2, (1, 1))
+    a = ax[0]
+    y0 = lat["one"].y0
+    H = lat["H"]
+    limit = max(0.033, 1.6 * group["y_head"] if group is not None else lat["y_max"])
+    limit = min(limit, lat["y_max"])
+    grid = np.linspace(0, limit, 160)
+    avg = np.array([lat["mean"](y) for y in grid])
+    one = np.interp(grid, y0, lat["one"].H)
+    mm, kn = 1000 * U("settlement"), U("force")
+    a.plot(mm * grid, kn * avg, color=gc.C_ACTIVE, lw=2.2, label="p-y, average pile of the group" if grouped else "p-y")
+    if grouped:
+        a.plot(mm * grid, kn * one, color=gc.C_WATER, lw=1.8, ls=(0, (6, 3)), label="p-y, single pile")
+    top = 1.15 * max(kn * float(max(avg.max(), one.max())), kn * H)
+    if el is not None and el["y"][0] > 0:
+        a.plot(mm * grid, kn * H * grid / float(el["y"][0]), color=gc.MUTED, lw=1.4, ls=(0, (2, 2)), label="Linear springs, single pile")
+    a.axhline(kn * H, color=gc.INK, lw=1)
+    a.text(mm * limit, kn * H, f"load {f(H, 'force')} ", fontsize=8.5, ha="right", va="bottom", bbox=gc.label_box())
+    if limit > 0.0254:
+        a.axvline(25.4 * U("settlement"), color=gc.C_WARN, lw=1.2)
+        a.text(25.4 * U("settlement"), 0.02 * top, " 1 in (25 mm)", fontsize=8.5, va="bottom", bbox=gc.label_box())
+    if group is not None:
+        a.plot([mm * group["y_head"]], [kn * H], "o", color=gc.C_ACTIVE, ms=8, mec="white", mew=1.5, zorder=5)
+    if lat["first"] and lat["first"] <= avg.max():
+        a.plot([mm * float(np.interp(lat["first"], avg, grid))], [kn * lat["first"]], "s", color=gc.C_WARN, ms=8, mec="white", mew=1.5, zorder=5, label="Pile reaches My")
+    a.set_xlim(0, mm * limit)
+    a.set_ylim(0, top)
+    a.set_xlabel(f"Pile head movement ({gc.unit_label('settlement', us)})")
+    a.set_ylabel(f"Lateral load per pile ({gc.unit_label('force', us)})")
+    a.set_title("Load against head movement", fontsize=10.5, loc="left", fontweight="bold")
+    a.grid(color=gc.GRID, lw=0.8)
+    a.legend(fontsize=8.5, frameon=False, loc="upper left")
+
+    c = ax[1]
+    sp = lat["springs"]
+    width = sp.b
+    y = np.linspace(0, max(0.03, 0.08 * width), 160)
+    vals = sp.p(y[:, None] * np.ones(len(z)))
+    picks = list(dict.fromkeys(int(np.argmin(np.abs(lat["depth"] - site.head - d * width))) for d in (1, 2, 4, 6, 10) if d * width <= L))
+    shades = ["#9ec5f4", "#6da7ec", "#3987e5", "#256abf", "#104281"]
+    ends = []
+    for col, j in zip(shades[-len(picks):], picks):
+        c.plot(mm * y, U("force_m") * vals[:, j], color=col, lw=2)
+        ends.append([U("force_m") * float(vals[-1, j]), f"{f(float(lat['depth'][j]), 'length')}"])
+    high = max(v for v, _ in ends)
+    ends.sort()
+    last = -1.0
+    for v, t in ends:  # keep the labels apart
+        last = max(v, last + 0.055 * high)
+        c.annotate(t, (mm * y[-1], v), (mm * y[-1] * 1.03, last), fontsize=8.5, va="center", annotation_clip=False, arrowprops=dict(arrowstyle="-", color="#c2c2c2", lw=0.8))
+    c.set_xlim(0, mm * y[-1] * 1.18)
+    c.set_ylim(0, 1.12 * max(high, last))
+    c.set_xlabel(f"Movement y ({gc.unit_label('settlement', us)})")
+    c.set_ylabel(f"Soil resistance p ({gc.unit_label('force_m', us)})")
+    c.set_title("p-y curves of a single pile, by depth", fontsize=10.5, loc="left", fontweight="bold")
+    c.grid(color=gc.GRID, lw=0.8)
     fig.tight_layout()
-    rep.figure("Pile under lateral load", fig, f"At the entered load of {gc.show_text(lat['H'], 'force', us)}")
+    rep.figure("Lateral load and p-y curves", fig, ("Cyclic" if lat["cyclic"] else "Static") + " load. IBC 2024 allows half of the load that moves the pile 1 in")
+
+
+def _draw_settlement(rep: Report, site: Site, pile: Pile, L: float, blk: Dict[str, float], c: Dict[str, Any], g: Dict[str, Any]) -> None:
+    us = rep.units
+    u = gc.from_si(1.0, "length", us)
+    kn = gc.from_si(1.0, "force", us)
+    f = lambda v, k: gc.show_text(v, k, us)
+    head, tip, B = site.head, site.head + L, blk["Bg"]
+    eq, rule = g.get("footing"), g["rule"]
+    mid = g["planes"][1]
+    reach = max([tip] + [x["reach"] for x in (eq, mid) if x and "reach" in x])
+    bottom = max(tip + 0.12 * L, min(reach, site.soils[-1].bot, tip + 2.2 * L))
+    fig, ax = gc.new_figure(12.5, 5.8, 3, (1.2, 0.95, 1.15))
+    a = ax[0]
+    _soil_bands(a, site, bottom, us, names=True)
+    half = 0.5 * B + 0.5 * (bottom - min(rule["z"], mid["z"])) + 0.15 * B
+    half = min(max(half, B), 0.9 * bottom)
+    a.set_xlim(-u * half, u * half)
+    a.set_ylim(u * bottom, -0.08 * u * bottom)
+    k = max(2, min(7, int(round((B - pile.D) / max(pile.D * 2.5, 1e-6))) + 1))
+    for x in np.linspace(-(B - pile.D) / 2, (B - pile.D) / 2, k):
+        a.fill_between([u * (x - pile.D / 2), u * (x + pile.D / 2)], u * head, u * tip, color=gc.C_CONCRETE, ec=gc.MUTED, lw=0.8, zorder=3)
+    a.plot([-u * half, u * half], [0, 0], color=gc.INK, lw=1.5)
+    for z0, w, col, name in ((rule["z"], rule["B"], gc.C_WATER, "equivalent footing"), (mid["z"], B, gc.C_ACTIVE, "neutral plane, 50% tip")):
+        deep = bottom - z0
+        if deep <= 0:
+            continue
+        a.plot([-u * w / 2, u * w / 2], [u * z0] * 2, color=col, lw=3.2, zorder=5, solid_capstyle="butt", label=f"{name}: {f(z0, 'length')}")
+        for s in (-1, 1):
+            a.plot([s * u * w / 2, s * u * (w / 2 + deep / 2)], [u * z0, u * bottom], color=col, lw=1.3, ls=(0, (5, 3)), zorder=5)
+    if site.wt < bottom:
+        a.axhline(u * site.wt, color=gc.C_WATER, lw=1.1, ls=(0, (6, 3)), zorder=1)
+    a.set_xlabel(f"Across the group ({gc.unit_label('length', us)})")
+    a.set_ylabel(f"Depth ({gc.unit_label('length', us)})")
+    a.set_title("Where the load enters the soil (2V:1H)", fontsize=10.5, loc="left", fontweight="bold")
+    a.legend(fontsize=8.2, loc="lower center", bbox_to_anchor=(0.5, -0.32), frameon=False)
+
+    b = ax[1]
+    s = c["s"]
+    q = np.concatenate([[0.0], np.cumsum(s["f"] * s["h"] * pile.perimeter)])
+    z = u * s["edges"]
+    b.plot(kn * (g["Qd"] + q), z, color=gc.C_ACTIVE, lw=2, label="Load + drag")
+    for share, ls in ((0.0, (0, (2, 2))), (0.5, "-"), (1.0, (0, (6, 3)))):
+        b.plot(kn * (share * c["Qp"] + q[-1] - q), z, color=gc.C_WATER, lw=2 if share == 0.5 else 1.4, ls=ls, label=f"Resistance, {100 * share:.0f}% tip")
+    for p in g["planes"]:
+        b.plot([kn * p["P"]], [u * p["z"]], "o", color=gc.INK, ms=6, mec="white", mew=1.2, zorder=5)
+    b.set_ylim(u * bottom, -0.08 * u * bottom)
+    b.set_xlim(left=0)
+    b.set_xlabel(f"Force in one pile ({gc.unit_label('force', us)})")
+    b.set_title("Neutral plane", fontsize=10.5, loc="left", fontweight="bold")
+    b.legend(fontsize=8.2, loc="lower center", bbox_to_anchor=(0.5, -0.32), ncol=2, frameon=False)
+
+    d = ax[2]
+    names = [n for n, _ in g["bars"]][::-1]
+    vals = [gc.from_si(v, "settlement", us) for _, v in g["bars"]][::-1]
+    top = max(vals + [gc.from_si(g["limit"], "settlement", us)]) if vals else 1
+    d.barh(range(len(vals)), vals, height=0.55, color=gc.C_WATER)
+    for i, (n, v) in enumerate(zip(names, [x for _, x in g["bars"]][::-1])):
+        d.text(vals[i] + 0.015 * top, i, f(v, "settlement"), fontsize=8.5, va="center", bbox=gc.label_box(), zorder=4)
+        d.text(0, i + 0.36, n, fontsize=8.5, va="bottom", zorder=4, bbox=dict(facecolor="white", edgecolor="none", alpha=0.85, pad=0.8))
+    lim = gc.from_si(g["limit"], "settlement", us)
+    d.axvline(lim, color=gc.C_WARN, lw=1.3, zorder=1)
+    d.text(lim, len(vals) - 0.02 + 0.3, " allowed", fontsize=8.5, color=gc.INK, va="bottom")
+    d.set_yticks([])
+    d.set_ylim(-0.6, len(vals) + 0.6)
+    d.set_xlim(0, 1.25 * top)
+    d.spines["left"].set_visible(False)
+    d.set_xlabel(f"Settlement ({gc.unit_label('settlement', us)})")
+    d.set_title("Group settlement by method", fontsize=10.5, loc="left", fontweight="bold")
+    fig.tight_layout()
+    rep.figure("Settlement of the pile group", fig, f"Long-term load {f(g['Qd'], 'force')} per pile")

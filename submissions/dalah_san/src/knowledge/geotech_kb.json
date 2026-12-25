@@ -22,7 +22,11 @@
     "ACI318": {"short": "ACI 318", "full": "American Concrete Institute. ACI 318, Building Code Requirements for Structural Concrete. General engineering knowledge; the standard itself was not among the texts read."},
     "FK77": {"short": "Fredlund and Krahn (1977)", "full": "D. G. Fredlund and J. Krahn. Comparison of slope stability methods of analysis. Canadian Geotechnical Journal 14 (1977), 429-439."},
     "SP67": {"short": "Spencer (1967)", "full": "E. Spencer. A method of analysis of the stability of embankments assuming parallel inter-slice forces. Géotechnique 17 (1967), 11-26."},
-    "CTSLOPE": {"short": "Caltrans Seismic Overall Slope Stability (2025)", "full": "California Department of Transportation. Geotechnical Manual, Seismic Overall Slope Stability, December 2025."}
+    "CTSLOPE": {"short": "Caltrans Seismic Overall Slope Stability (2025)", "full": "California Department of Transportation. Geotechnical Manual, Seismic Overall Slope Stability, December 2025."},
+    "FHWA84": {"short": "FHWA/RD-85/106 (1984)", "full": "L. C. Reese. Behavior of Piles and Pile Groups Under Lateral Load. FHWA/RD-85/106, Federal Highway Administration, 1984."},
+    "TTI6956": {"short": "TTI report 0-6956-R1", "full": "J.-L. Briaud and Y.-C. Wang. Synthesis of Load-Deflection Characteristics of Laterally Loaded Large Diameter Drilled Shafts: Technical Report. FHWA/TX-18/0-6956-R1, Texas A&M Transportation Institute, 2018."},
+    "CTPY": {"short": "Caltrans p-y Curve Parameters (2026)", "full": "California Department of Transportation. Geotechnical Manual, Geotechnical Design Parameters for p-y Curves, September 2026."},
+    "GEORG": {"short": "Georgiadis (1983)", "full": "M. Georgiadis. Development of p-y curves for layered soils. ASCE Geotechnical Practice in Offshore Engineering (1983), 536-545. General engineering knowledge; the paper itself was not among the texts read."}
   },
   "entries": [
     {
@@ -358,7 +362,7 @@
       "summary": "Shaft shortening, plus settlement from tip load, plus settlement from shaft load. Groups settle more than single piles.",
       "formulas": ["s1 = (Qwp + ξ·Qws)·L/(Ap·Ep)", "s2 = (Qwp/Ap)·D/Es·(1 − μ²)·0.85", "s3 = Qws/(p·L)·D/Es·(1 − μ²)·(2 + 0.35√(L/D))", "Group: s = s(single)·√(Bg/D)"],
       "tex": ["s_1 = \\dfrac{(Q_{wp} + \\xi\\,Q_{ws})\\,L}{A_p E_p}", "s_2 = \\dfrac{Q_{wp}}{A_p}\\cdot\\dfrac{D}{E_s}\\,(1-\\mu^2)\\,(0.85)", "s_3 = \\dfrac{Q_{ws}}{p\\,L}\\cdot\\dfrac{D}{E_s}\\,(1-\\mu^2)\\left(2 + 0.35\\sqrt{\\dfrac{L}{D}}\\,\\right)", "\\text{Group: } s = s_{\\text{single}}\\,\\sqrt{\\dfrac{B_g}{D}}"],
-      "limits": ["Consolidation settlement of clay below the group is not included."],
+      "limits": ["Consolidation settlement of clay below the group is not included: see the equivalent footing and neutral plane methods."],
       "sources": [["DAS_FE", "§9.17, §9.25, pp. 453-455, 491-493"]]
     },
     {
@@ -380,8 +384,41 @@
       "summary": "Short piles fail when the soil yields along the whole length; long piles fail when the pile itself yields. The smaller value governs.",
       "formulas": ["Sand, short, free: Hu = ½·γ'·D·L³·Kp/(e + L)", "Sand, short, fixed: Hu = 1.5·γ'·D·L²·Kp", "Sand, long, free: My = Hu·(e + ⅔f), f = 0.82√(Hu/(γ'·D·Kp))", "Clay: soil reaction 9·Su·D below 1.5D", "Clay, long, free: My = Hu·(e + 1.5D + ½f), f = Hu/(9·Su·D)", "Fixed head, long: replace My by 2My"],
       "tex": ["\\text{Sand, short, free: } H_u = \\dfrac{\\gamma' D L^3 K_p}{2\\,(e + L)}", "\\text{Sand, short, fixed: } H_u = 1.5\\,\\gamma' D L^2 K_p", "\\text{Sand, long, free: } M_y = H_u\\left(e + \\dfrac{2}{3}f\\right), \\quad f = 0.82\\sqrt{\\dfrac{H_u}{\\gamma' D K_p}}", "\\text{Clay: soil reaction } 9\\,S_u D \\text{ below } 1.5D", "\\text{Clay, long, free: } M_y = H_u\\left(e + 1.5D + \\dfrac{1}{2}f\\right), \\quad f = \\dfrac{H_u}{9\\,S_u D}", "\\text{Fixed head, long: replace } M_y \\text{ by } 2M_y"],
-      "limits": ["One uniform soil over the upper part of the pile.", "Gives strength, not movement: check deflection separately."],
+      "limits": ["One uniform soil over the upper part of the pile.", "Gives strength, not movement: see the p-y analysis for movement."],
       "sources": [["DAS_FE", "§9.18, pp. 456-470"], ["SOPE2", "§18.6.1, Example 18.7"]]
+    },
+    {
+      "id": "pile-py",
+      "topic": "Pile foundation",
+      "title": "Lateral movement with p-y curves",
+      "tools": ["pile-foundation"],
+      "summary": "The pile is an elastic beam on nonlinear soil springs. Each spring follows a p-y curve: soil resistance p against movement y. The result is the movement, moment and shear along the pile.",
+      "formulas": ["EI·d⁴y/dx⁴ + Q·d²y/dx² + p(y) = 0", "Clay: pu = (3 + σ'v/Su + 0.5·x/b)·Su·b ≤ 9·Su·b", "Half of pu is reached at y50 = 2.5·ε50·b", "Soft clay (Matlock): p/pu = 0.5·(y/y50)^(1/3), up to 8·y50", "Stiff clay, no free water: p/pu = 0.5·(y/y50)^(1/4), up to 16·y50", "Sand (API): p = A·pu·tanh[k·x·y/(A·pu)]", "Sand: pu = smaller of (C1·x + C2·b)·σ'v and C3·b·σ'v", "Static load: A = 3 − 0.8·x/b ≥ 0.9; cyclic load: A = 0.9"],
+      "tex": ["EI\\,\\dfrac{d^4y}{dx^4} + Q\\,\\dfrac{d^2y}{dx^2} + p(y) = 0", "\\text{Clay: } p_u = \\left(3 + \\dfrac{\\sigma'_v}{S_u} + 0.5\\,\\dfrac{x}{b}\\right) S_u\\,b \\le 9\\,S_u\\,b", "y_{50} = 2.5\\,\\varepsilon_{50}\\,b", "\\text{Soft clay (Matlock): } \\dfrac{p}{p_u} = 0.5\\,\\sqrt[3]{\\dfrac{y}{y_{50}}}", "\\text{Stiff clay, no free water: } \\dfrac{p}{p_u} = 0.5\\,\\sqrt[4]{\\dfrac{y}{y_{50}}}", "\\text{Sand (API): } p = A\\,p_u\\tanh\\left(\\dfrac{k\\,x\\,y}{A\\,p_u}\\right)", "\\text{Sand: } p_u = \\min\\left[(C_1 x + C_2 b)\\,\\sigma'_v,\\; C_3\\,b\\,\\sigma'_v\\right]", "\\text{Static: } A = 3 - 0.8\\,\\dfrac{x}{b} \\ge 0.9; \\quad \\text{cyclic: } A = 0.9"],
+      "limits": ["The curves come from tests on a few piles, most 0.3 to 0.8 m wide. Use a load test for important or very large piles.", "Clay with Su below 1,000 psf (48 kPa) uses the soft clay curve, unless you choose another.", "Stiff clay with free water at the pile, liquefied soil, rock and piles in or near a slope are not covered.", "Layered soil uses an equivalent depth, so weak soil above also weakens the layer below."],
+      "sources": [["FHWA84", "§3.5, §3.6; tests in Chapter 9"], ["TTI6956", "§3.2, §3.3"], ["CTPY", "Tables 3 and 4, Fig. 1"], ["UFC20", "§6-6.4.2, §6-6.4.3"], ["GEORG", "equivalent depth"]]
+    },
+    {
+      "id": "pile-group-lateral",
+      "topic": "Pile foundation",
+      "title": "Pile group under lateral load: p-multipliers",
+      "tools": ["pile-foundation"],
+      "summary": "Piles behind another pile push on soil that already moves, so they resist less. Each row has a p-multiplier that lowers its p-y curves. All rows move the same amount under the cap.",
+      "formulas": ["p(group) = pm·p(single)", "Spacing 3 widths: pm = 0.80, 0.40, 0.30 for rows 1, 2, 3 and higher (AASHTO)", "Spacing 5 widths: pm = 1.00, 0.85, 0.70", "Spacing above 6 widths: pm = 1", "Mokwa: pm = 0.06·s/b + 0.64 (row 1), 0.11·s/b + 0.34 (row 2)", "Mokwa: pm = 0.14·s/b + 0.16 (row 3), 0.16·s/b + 0.04 (row 4 and higher)"],
+      "tex": ["p_{\\text{group}} = p_m\\,p_{\\text{single}}", null, null, null, null, null],
+      "limits": ["Rows are counted from the leading row, in the direction of the load.", "The load can reverse: design every pile for the leading row.", "IBC 2024 asks for group effects when the spacing in the load direction is below 8 diameters.", "Passive pressure on the cap adds resistance but is not counted, because the soil there can be removed or washed away."],
+      "sources": [["UFC20", "§6-6.5, Table 6-38"], ["IBC24", "§1810.2.5"]]
+    },
+    {
+      "id": "pile-group-settlement",
+      "topic": "Pile foundation",
+      "title": "Settlement of pile groups: equivalent footing and neutral plane",
+      "tools": ["pile-foundation"],
+      "summary": "The whole group loads the deeper soil, so it settles more than one pile. The load is placed on an imaginary footing at depth and spreads 2V:1H below it. The soil below is then compressed as under a normal footing.",
+      "formulas": ["Added stress: Δσ = Q/[(B' + z')·(L' + z')]", "B' = B + z2/2, L' = L + z2/2", "Clay: s = H/(1 + e0)·[Cr·log(σ1/σ'0) + Cc·log(σ'f/σ'p)]", "σ1 = smaller of σ'f and σ'p; the Cc part counts only when σ'f is above σ'p", "Sand: s = H·(1 + ν)(1 − 2ν)/[Es·(1 − ν)]·Δσ", "Neutral plane: Qd + drag above = shaft resistance below + tip resistance", "Meyerhof, sand: s (in) = q·√B·If/N1,60, q in ksf, B in ft", "If = 1 − Z/(12·B) ≥ 0.5"],
+      "tex": ["\\Delta\\sigma = \\dfrac{Q}{(B' + z')(L' + z')}", "B' = B + \\dfrac{z_2}{2}, \\quad L' = L + \\dfrac{z_2}{2}", "\\text{Clay: } s = \\dfrac{H}{1 + e_0}\\left[C_r\\log\\dfrac{\\sigma_1}{\\sigma'_0} + C_c\\log\\dfrac{\\sigma'_f}{\\sigma'_p}\\right]", "\\sigma_1 = \\min(\\sigma'_f,\\,\\sigma'_p)", "\\text{Sand: } s = H\\,\\dfrac{(1+\\nu)(1-2\\nu)}{E_s\\,(1-\\nu)}\\,\\Delta\\sigma", null, "\\text{Meyerhof, sand (s in inches, q in ksf, B in ft): } s = \\dfrac{q\\,\\sqrt{B}\\,I_f}{N_{1,60}}", "I_f = 1 - \\dfrac{Z}{12B} \\ge 0.5"],
+      "limits": ["Depth of the footing: rules by soil profile (UFC Table 6-32), or the neutral plane, where the pile and the soil settle the same amount.", "The neutral plane is found for 0, 50 and 100% of the tip resistance. If the answers differ much, find the real tip load.", "Drag force is not added to the load on the soil. New fill is added as extra stress.", "The stiffening by the piles is ignored, so the result is on the safe side.", "Meyerhof needs sand below the tips, and is doubled for silty sand."],
+      "sources": [["UFC20", "§6-5.8.2, §6-5.8.4, Table 6-32, Example B-5"], ["DAS_FE", "§9.25, §9.26, Example 9.23"]]
     },
     {
       "id": "settlement-stress",

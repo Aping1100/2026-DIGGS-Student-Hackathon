@@ -24,6 +24,8 @@ import foundation_settlement as fs
 import geo_common as gc
 import liquefaction as lq
 import pile_foundation as pf
+import pile_lateral as pl
+import pile_settlement as ps
 import retaining_wall as rw
 import shallow_foundation as sf
 import slope_stability as ss
@@ -253,6 +255,171 @@ class Pile(Base):
         self.near(pf.broms(False, D, 30, 2.5, False, su=2, My=None)["Hu"] / (2 * D * D), 18, 2)
 
 
+class PileLateral(Base):
+    """p-y analysis against closed-form answers and the load tests in FHWA/RD-85/106, Chapter 9."""
+
+    IN, LBIN2 = 0.0254, 4.4482216e-3 * 0.0254 ** 2
+
+    def linear(self, k, b=.5):
+        s = mock.Mock(b=b)
+        s.p = lambda y: k * np.abs(y)
+        return s
+
+    def test_beam_with_constant_springs(self):
+        EI, k = 5e4, 1e4
+        b = (k / 4 / EI) ** .25
+        for fixed, arm, y in ((False, 0, 2 * b / k), (False, 1.5, 2 * b / k * (1 + 1.5 * b)), (True, 1.5, b / k)):
+            beam = pl.Beam(EI, 25, 0, fixed, arm)
+            r = beam.push(self.linear(k), [.01], [1.0])
+            self.near(.01 / r["H"][0], y, 1)
+            self.near(r["V"][0][-1] / r["H"][0] + 1, 1, .1)
+
+    def test_axial_load_makes_the_pile_softer(self):
+        load = [pl.Beam(5e4, 25, Q, False, 0).push(self.linear(1e4), [.01], [1.0])["H"][0] for Q in (0, 2000)]
+        self.assertLess(load[1], load[0])
+
+    def test_elastic_springs_turn_with_the_moment(self):
+        # Hetenyi: a load above the head moves the head more, not less
+        EI, k, H = 5e4, 1e4, 50
+        b = (k / 4 / EI) ** .25
+        for e in (0, 1, 2):
+            self.near(pf.elastic_lateral(EI, 25, H, H * e, lambda z: k, False)["y"][0], 2 * H * b / k * (1 + e * b), 1)
+
+    def solve(self, length, D, EI, layers, gamma, arm, load, water=0, y_max=8, **kw):
+        beam = pl.Beam(EI * self.LBIN2, length * FT, 0, False, arm * FT)
+        springs = pl.make_springs(layers, lambda z: np.asarray(z, float) * gamma * .1570875, water, D * FT, beam.z, **kw)
+        r = pl.solve_group(pl.responses(beam, springs, [1.0], y_max * self.IN), [1], load * KIP)
+        return r["y_head"] / self.IN, r["Mmax"][0] / KIP / self.IN * 1000
+
+    def clay(self, su, eps):
+        return [pl.Layer(0, 100, False, 0, su * PSF, eps)]
+
+    def test_sabine_soft_clay(self):  # Fig. 9.34b, computed curve
+        for load, y in ((10, .97), (15, 2.1), (20, 4.0)):
+            self.near(self.solve(36, 12.75 / 12, 10.9e9, self.clay(300, .007), 35, 1, load)[0], y, 12)
+
+    def test_lake_austin_moment(self):  # Fig. 9.33, static
+        self.near(self.solve(42, 12.75 / 12, 10.9e9, self.clay(800, .012), 50, .25, 16, clay_curve=pl.SOFT)[1], 8.0e5, 6)
+
+    def test_mustang_island_sand(self):  # Figs. 9.50b and 9.51, computed and measured
+        sand = [pl.Layer(0, 100, True, 39, 0, 0)]
+        for load, y, m in ((20, .22, 1.13e6), (40, .62, 2.6e6), (60, 1.17, 4.35e6)):
+            got = self.solve(69, 2, 5.68e10, sand, 66, 1, load, sand_curve=pl.REESE)
+            self.near(got[0], y, 10)
+            self.near(got[1], m, 6)
+
+    def test_stiff_clay_example_with_cycles(self):  # Section 6.5 and Fig. 6.13
+        y, m = self.solve(60, 2, 7.39e10, self.clay(1000, .01), 110, 3.02e7 / 35000 / 12, 35, 999, 30, clay_curve=pl.STIFF, cyclic=True, cycles=1000)
+        self.near(y, 16.8, 6)
+        self.near(m, 3.17e7, 3)
+
+    def test_sand_factors_and_k(self):
+        for phi, s1, s2, s3 in ((30, 2.66667, 1.9117, 28.74513), (40, 4.38147, 4.62396, 104.14818)):  # Table 3.11
+            c1, c2, c3 = pl.sand_factors(phi)
+            self.near(c2, s1, .1), self.near(c1, s2, .1), self.near(c3, s3, .1)
+        self.near(pl.sand_k(35, True) / pl.PCI, 85, 2)
+        self.near(pl.sand_k(35, False) / pl.PCI, 142, 2)
+
+    def test_stiff_clay_curve_table_6_2(self):
+        # FHWA Table 6.2: p at the surface, 24 in and 96 in for a static movement of 0.6 and 9.6 in
+        z = np.array([0, 24, 96]) * self.IN
+        s = pl.make_springs(self.clay(1000, .01), lambda v: np.asarray(v, float) * 110 * .1570875, 999, 2 * FT, z, clay_curve=pl.STIFF)
+        for y, want in ((.6, (250, 310, 490)), (9.6, (500, 620, 980))):
+            for got, w in zip(s.p(np.full(3, y * self.IN)) / KIP * self.IN * 1000, want):
+                self.near(got, w, 1)
+
+    def test_splitting_a_layer_changes_nothing(self):
+        z = np.linspace(0, 20, 60)
+        sig = lambda v: np.asarray(v, float) * 9
+        for sand in (True, False):
+            one = pl.make_springs([pl.Layer(0, 30, sand, 34, 30, .01)], sig, 0, .8, z)
+            two = pl.make_springs([pl.Layer(0, 3, sand, 34, 30, .01), pl.Layer(3, 30, sand, 34, 30, .01)], sig, 0, .8, z)
+            np.testing.assert_allclose(two.pu, one.pu, rtol=.02, atol=.5)
+
+    def test_group_factors(self):  # UFC 3-220-20 Tables 6-38 and B-32
+        self.assertEqual([pl.row_factor(i, 3) for i in (1, 2, 3, 7)], [.8, .4, .3, .3])
+        self.near(pl.row_factor(2, 4), .625, .1)
+        self.assertEqual(pl.row_factor(4, 6.5), 1)
+        self.near(sum(pl.row_factor(i, 3, "mokwa") for i in range(1, 8)) / 7, .593, .2)
+
+    def test_characteristic_load(self):  # UFC 3-220-20 Example B-6: Pc = 265 kips, Mc = 45,457 in-kips
+        EI = 4000 * 12 ** 4 / 12 * 1000 * self.LBIN2
+        c = pl.characteristic_load(False, FT, EI, 5 * KIP, 0, False, 500 * PSF, factor=.593)
+        self.near(c["Pc"] / KIP, 265, 1)
+        self.near(c["Mc"] / KIP / self.IN, 45457, 1)
+
+    def test_group_moves_more_and_the_leading_row_carries_more(self):
+        rep = pf.analyse(dict(diameter=.6, length=15, n1=3, n2=2, spacing=1.8, lateral=40, layers=LAYERS))
+        g, one = rep.raw["py"]["group"], rep.raw["py"]["single"]
+        self.assertGreater(g["y_head"], one["y_head"])
+        self.assertGreater(g["H"][0], g["H"][2])
+        self.near(g["H"].mean(), 40, .2)
+        side = pf.analyse(dict(diameter=.6, length=15, n1=3, n2=2, spacing=1.8, lateral=40, lateral_direction="y", layers=LAYERS))
+        self.assertEqual(len(side.raw["py"]["factors"]), 2)
+
+    def test_overload_is_reported(self):
+        rep = pf.analyse(dict(diameter=.4, length=6, lateral=5000, layers=LAYERS))
+        self.assertIsNone(rep.raw["py"]["group"])
+        self.assertFalse(rep.passed)
+
+
+class PileGroupSettlement(Base):
+    def test_ufc_b5_neutral_plane(self):
+        # 49 square 12 in piles, 65 ft; shaft load transfer 2, 2.9 and 6 kip/ft; tip 27 kips
+        edges = np.linspace(0, 65, 651)
+        mid = .5 * (edges[1:] + edges[:-1])
+        f = np.where(mid < 40, 2, np.where(mid < 50, 2.9, 6)) * KIP / FT
+        prof = dict(edges=edges * FT, f=f, h=np.diff(edges) * FT)
+        for share, depth, force in ((0, 48, 120), (.5, 50, 126), (1, 52, 133)):
+            z, P = ps.neutral_plane(prof, 1, 40 * KIP, share * 27 * KIP, 0)
+            self.near(z / FT + 8, depth, 1.5)
+            self.near(P / KIP, force, 1.5)
+
+    def test_ufc_b5_consolidation(self):
+        pcf = .1570875
+        tops, mids = [42, 43, 45, 47, 51, 55, 61, 67, 75, 83, 91], [1737.5, 1820, 1930, 2095, 2315, 2590, 2920, 3305, 3745, 4185]
+        soils = [pf.Soil("soft", 0, 40 * FT, 102.45 * pcf, False, 0, 24, 1), pf.Soil("stiff", 40 * FT, 42 * FT, 117.45 * pcf, False, 0, 140, 1, e0=0, Cc=.1, Cr=.01)]
+        soils += [pf.Soil("stiff", a * FT, b * FT, 117.45 * pcf, False, 0, 140, (s + 5000) / s, e0=0, Cc=.1, Cr=.01) for a, b, s in zip(tops[:-1], tops[1:], mids)]
+        site = pf.Site(soils, 0, 0, "alpha", .7, None, firm_base=True)
+        r = ps.footing_settlement(site, 42 * FT, 18 * FT, 18 * FT, 1976 * KIP, 960 * PSF)
+        self.near(r["total"] / FT, .15, 5)
+
+    def test_das_9_23_group_consolidation(self):
+        clay = lambda top, bot, g, cc, e0: pf.Soil("C", top, bot, g, False, 0, 50, 1, Cc=cc, e0=e0)
+        soils = [pf.Soil("S", 0, 2, 16.2, True, 30, 0, 1), clay(2, 18, 18, .3, .82), clay(18, 22, 18.9, .2, .7), clay(22, 24, 19, .25, .75)]
+        site = pf.Site(soils, 2, 1, "alpha", .7, None, firm_base=True)
+        r = ps.footing_settlement(site, 11, 2.2, 3.3, 2000)
+        # the book uses one slice per layer, which misses the high stress near the footing
+        self.assertGreater(r["total"], .1835)
+        self.near(r["layers"][0]["s0"], 134.8, 1)
+        coarse = ps.footing_settlement(site, 11, 2.2, 3.3, 2000, dz=99)
+        self.near(coarse["layers"][0]["comp"], .1624, 1)
+
+    def test_table_6_32(self):
+        sand, soft, firm = (lambda a, b: pf.Soil("S", a, b, 18, True, 32, 0, 1)), (lambda a, b: pf.Soil("C", a, b, 17, False, 0, 20, 1)), (lambda a, b: pf.Soil("C", a, b, 18, False, 0, 100, 1))
+        site = lambda *s: pf.Site(list(s), 2, 0, "alpha", .7, None)
+        for s, z1, z2 in ((site(sand(0, 40)), 12, 0), (site(firm(0, 40)), 12, 0), (site(soft(0, 6), firm(6, 40)), 14, 0), (site(soft(0, 6), sand(6, 20), soft(20, 30)), 6, 0),
+                          (site(sand(0, 10), firm(10, 40)), 12, 4), (site(firm(0, 5), sand(5, 10), firm(10, 40)), 0, 12)):
+            a, b, _ = ps.footing_rule(s, 18)
+            self.near(a + 1, z1 + 1, .1), self.near(b + 1, z2 + 1, .1)
+
+    def test_meyerhof(self):
+        site = pf.Site([pf.Soil("SP", 0, 60, 20, True, 34, 0, 1, n60=20)], 999, 0, "alpha", .7, None)
+        s, _ = ps.meyerhof(site, 15, 6000, 3, 3, 15)
+        q, n = 6000 / 9 / 47.88026, 20 * math.sqrt(100 / (20 * 16.5))
+        self.near(s / .0254, q * math.sqrt(3 / FT) * max(1 - 15 / 36, .5) / n, .1)
+
+    def test_last_layer_continues_unless_the_base_is_firm(self):
+        clay = lambda bot: [pf.Soil("C", 0, bot, 18, False, 0, 50, 1, Cc=.3, e0=.9)]
+        got = [ps.footing_settlement(pf.Site(clay(b), 0, 0, "alpha", .7, None, firm_base=firm), 12, 5, 5, 4000)["total"] for b, firm in ((13, False), (60, False), (13, True))]
+        self.near(got[0], got[1], 1)
+        self.assertLess(got[2], .5 * got[0])
+
+    def test_missing_data_is_named(self):
+        rep = pf.analyse(dict(diameter=.6, length=15, load=200, n1=2, n2=2, spacing=1.8, layers=LAYERS))
+        self.assertTrue(any("Missing soil data" in w for w in rep.warnings))
+
+
 class UsCodes(Base):
     """Minimum values of IBC 2024 and the USGS ASCE 7-22 service."""
 
@@ -283,8 +450,8 @@ class UsCodes(Base):
         rep = pf.analyse(dict(diameter=.8, length=15, uplift=300, n1=2, n2=2, spacing=2, lateral=50, lateral_modulus=8000, fs=1.5, layers=LAYERS))
         labels = [c["label"] for c in rep.checks]
         self.assertIn("Pile group, allowable uplift / load", labels)
-        self.assertIn("Lateral load that moves the pile 1 in / load", labels)
-        self.assertTrue(any("§1810.2.5" in w for w in rep.warnings))
+        self.assertIn("Lateral load that moves the pile head 1 in / load (p-y)", labels)
+        self.assertTrue(any("§1810.2.5" in b["source"] for b in rep.basis))
         self.assertTrue(any("Compression FS" in w for w in rep.warnings))
 
     def test_wall_minimum_and_osha_depth(self):
@@ -324,7 +491,7 @@ CASES = {
     "slope-stability": dict(geometry="slope", height=10, slope_ratio=2, water="levels", water_depth=4, surcharge_q=10, surcharge_from=1, kh=0.1,
                             layers=[dict(code="CL", type="D", bottom=6, gamma=19, phi=28, c=8), dict(code="SM", type="D", bottom=25, gamma=19.5, phi=32, c=3)]),
     "retaining-wall": dict(stem_height=6, stem_top=.5, stem_bottom=.7, base_thickness=.7, toe=.7, heel=3.2, embedment=1.5, gamma1=18, phi1=30, gamma2=19, phi2=20, c2=40),
-    "pile-foundation": dict(diameter=.8, length=15, load=500, n1=2, n2=2, spacing=2.4, lateral=50, yield_moment=700, lateral_modulus=8000, layers=LAYERS),
+    "pile-foundation": dict(diameter=.8, length=15, load=500, n1=2, n2=2, spacing=2.4, lateral=50, yield_moment=700, lateral_modulus=8000, soil_modulus=30, py_loading="cyclic", layers=[dict(ly, n60=20, Cc=.3, Cr=.04, e0=.9) for ly in LAYERS]),
     "cantilever-excavation": dict(de=4, dl=14, dw_ret=3, dw_exc=4, layers=LAYERS),
     "supported-wall": dict(de=8, dl=18, ds=6, dw_ret=3, dw_exc=8, layers=LAYERS),
     "support-design": dict(de=10, dl=14, supports="2, 5, 8", spacing=2.5, width=20, surcharge_q=10, water_depth=4, wale="steel", wale_s=1500, wall_s=2000,

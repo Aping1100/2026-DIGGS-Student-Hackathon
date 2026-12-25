@@ -18,7 +18,7 @@ Current completed modules used for submission:
 - Cantilever excavation (wall length, moment, shear)
 - Anchors, struts, wales and wall section (support loads by two diagrams and two methods, bond and tendon, strut buckling)
 - Excavation movement and adjacent building (wall movement, ground settlement, damage class by two methods)
-- Pile foundation (capacity, group, settlement, uplift, lateral load, downdrag)
+- Pile foundation (capacity, group, uplift, downdrag; lateral load with nonlinear p-y curves and group p-multipliers; group settlement by the equivalent footing, neutral plane and Meyerhof methods)
 - Retaining wall (overturning, sliding, bearing, optional water and earthquake)
 - Slope and overall stability of slopes, walls and anchored cuts (Ordinary, Bishop, Janbu, Spencer and Morgenstern-Price, with a search for the critical slip surface, water, surcharge, tension crack and earthquake)
 - Knowledge Base page: the methods, formulas, limits and sources behind the design tools
