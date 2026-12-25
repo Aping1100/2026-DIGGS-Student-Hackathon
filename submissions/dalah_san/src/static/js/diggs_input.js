@@ -89,6 +89,31 @@
         return notes;
     }
 
+    // The borehole is taken to start at the ground in front of the MSE wall: only the soil under the base is read.
+    function fillMse(layers) {
+        const field = (key) => byId(`dt-mse-wall-${key}`);
+        const u = factors(unitsOf('dt-mse-wall-units'));
+        const set = (key, v) => { field(key).value = tidy(v); field(key).dispatchEvent(new Event('input', { bubbles: true })); };
+        const D = Number(field('embedment').value) / u.len, base = layers.find((r) => r.bottom > D + 1e-6);
+        if (!base) throw new Error('The borehole ends above the base of the wall. Choose a deeper one.');
+        const clay = base.type === 'U';
+        set('gamma_f', base.gamma * u.gamma);
+        field('phi_f').value = clay ? 0 : base.phi ?? '';
+        set('c_f', clay ? (base.su ?? 0) * u.stress : 0);
+        const notes = [`Only the foundation soil was read: the layer at the base of the wall (${base.code}). Type the reinforced fill and the retained soil yourself.`];
+        if (clay) notes.push(`The base rests on clay: φ' = 0 and c = Su, the short-term case.${base.su == null ? ' Su is missing: please type it.' : ''}`);
+        else if (base.phi == null) notes.push("φ' of the foundation soil is missing: please type it.");
+        if (layers.some((r) => r.type === 'U' && r.top > D && r.top < D + Number(field('length').value) / u.len)) notes.push('There is clay deeper below the base. Check bearing and settlement of that layer as well.');
+        return notes;
+    }
+
+    function fillNails(layers) {
+        const u = factors(unitsOf('dt-soil-nail-wall-units'));
+        window.designTools.setLayers('soil-nail-wall', layers.map((r) => [r.code, r.type, tidy(r.bottom * u.len), tidy(r.gamma * u.gamma, 2), r.type === 'D' ? r.phi ?? '' : '', r.type === 'D' ? 0 : '', r.type === 'U' && r.su ? tidy(r.su * u.stress) : '', tidy((r.type === 'D' ? 100 : 40) * u.stress)]));
+        return ['Bond strength is not in the file: 100 kPa for sand and 40 kPa for clay were entered as a first guess (GEC-7 Tables 4.4a and 4.4b). Change them.',
+            "Depths start at the top of the wall: use a boring from the high side. c' of sand was set to 0; a cut in sand without cohesion may not stand open."];
+    }
+
     function fillShallow(layers) {
         const u = factors(unitsOf('sf-unit-system'));
         window.fillShallowFoundationLayersFromImported(layers.map((r) => ({
@@ -127,7 +152,9 @@
         support: { before: () => document.querySelector('#support-design-page .dt-split'), fill: fillSupport, card: true },
         slope: { before: () => document.querySelector('#slope-stability-page .dt-split'), fill: fillSlope, card: true },
         settlement: { before: () => document.querySelector('#foundation-settlement-page .dt-split'), fill: fillSettlement, card: true, plain: true },
-        retaining: { before: () => document.querySelector('#retaining-wall-page .dt-split'), fill: fillRetainingWall, card: true },
+        retaining: { before: () => document.querySelector('#cantilever-wall-page .dt-split'), fill: fillRetainingWall, card: true },
+        mse: { before: () => document.querySelector('#mse-wall-page .dt-split'), fill: fillMse, card: true },
+        nail: { before: () => document.querySelector('#soil-nail-page .dt-split'), fill: fillNails, card: true },
     };
 
     const statusOf = (tool) => byId(`diggs-status-${tool}`);

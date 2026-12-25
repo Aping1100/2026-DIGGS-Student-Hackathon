@@ -24,12 +24,14 @@ import foundation_settlement as fs
 import geo_common as gc
 import liquefaction as lq
 import liquefaction_effects as le
+import mse_wall as mw
 import pile_foundation as pf
 import pile_lateral as pl
 import pile_settlement as ps
 import retaining_wall as rw
 import shallow_foundation as sf
 import slope_stability as ss
+import soil_nail as sn
 import support_design as sd
 import usgs_mw
 from routes import diggs_routes, usgs_routes
@@ -492,6 +494,9 @@ CASES = {
     "slope-stability": dict(geometry="slope", height=10, slope_ratio=2, water="levels", water_depth=4, surcharge_q=10, surcharge_from=1, kh=0.1,
                             layers=[dict(code="CL", type="D", bottom=6, gamma=19, phi=28, c=8), dict(code="SM", type="D", bottom=25, gamma=19.5, phi=32, c=3)]),
     "retaining-wall": dict(stem_height=6, stem_top=.5, stem_bottom=.7, base_thickness=.7, toe=.7, heel=3.2, embedment=1.5, gamma1=18, phi1=30, gamma2=19, phi2=20, c2=40),
+    "mse-wall": dict(height=8, length=6, live_load=12, first_depth=.4, spacing=.75, horizontal_spacing="0.75", pga=.2, sd1=.2),
+    "soil-nail-wall": dict(height=6, surcharge_q=10, first_depth=.75, vertical_spacing=1.5, horizontal_spacing=1.5, lengths="6", pga=.2, sd1=.2, layers=[
+        dict(code="SM", type="D", bottom=4, gamma=19, phi=32, c=8, bond=100), dict(code="CL", type="U", bottom=15, gamma=19, su=80, bond=50)]),
     "pile-foundation": dict(diameter=.8, length=15, load=500, n1=2, n2=2, spacing=2.4, lateral=50, yield_moment=700, lateral_modulus=8000, soil_modulus=30, py_loading="cyclic", layers=[dict(ly, n60=20, Cc=.3, Cr=.04, e0=.9) for ly in LAYERS]),
     "cantilever-excavation": dict(de=4, dl=14, dw_ret=3, dw_exc=4, layers=LAYERS),
     "supported-wall": dict(de=8, dl=18, ds=6, dw_ret=3, dw_exc=8, layers=LAYERS),
@@ -666,6 +671,114 @@ class SlopeStability(Base):
         for change in (dict(height=0), dict(slope_ratio=-1), dict(layers=[]), dict(anchors="yes", anchor_depths="2, 4", anchor_load="100, 200, 300", anchor_free="5", anchor_bond="5", anchor_spacing=2)):
             with self.assertRaises(gc.InputError):
                 ss.analyse(dict(CASES["slope-stability"], **change))
+
+
+class MseWall(Base):
+    """FHWA-HIF-24-002 (2023), Appendix C, Examples C1 and C2."""
+    KF, KSF = KIP / FT, 47.88026
+    C1 = dict(unit_system="imperial", height=30, length=21, embedment=2, live_load=.25, gamma_r=125, phi_r=34, gamma_b=120, phi_b=30, gamma_f=120, phi_f=30,
+              layer_mode="list", depths="2.25,3.75,6.25,8.75,11.25,13.75,16.25,18.75,21.25,23.75,26.25,28.75", reinforcement="strip", strip_width=2, strip_thickness=.15625,
+              fy=60, horizontal_spacing="2.5,2.5,2.5,2.5,2.5,2.5,2.5,2.5,2.5,1.6667,1.6667,1.6667")
+    C2 = dict(C1, length=27, back_slope=26.56, live_load=0, gamma_s=125)
+
+    def test_example_c1_external(self):
+        p = mw._read(self.C1)
+        e = mw.external(p)
+        self.near(e["loads"]["ka"], .297, .3)
+        for case, sliding in zip(mw.CASES, (2.85, 2.54, 1.94)):
+            self.near(e[case]["sliding"], sliding, .5)
+
+    def test_example_c1_steel_and_geogrid(self):
+        cgm = mw.internal(mw._read(self.C1), "cgm")
+        for got, book in zip(cgm["rupture"][2:9], (2.44, 1.99, 1.71, 1.51, 1.37, 1.27, 1.15)):
+            self.near(got, book, 1)
+        geogrid = dict(self.C1, reinforcement="geogrid", t_ult="12.5", rf_id=1.1, rf_cr=2.6, rf_d=1.1, coverage=.8, interaction=.8, stiffness=73.53)
+        self.near(mw.internal(mw._read(geogrid), "stiffness")["strain"].max(), .017, 5)
+        self.assertGreater(mw.internal(mw._read(geogrid), "simplified")["T"].max(), mw.internal(mw._read(geogrid), "stiffness")["T"].max())
+
+    def test_example_c2_slope_above_the_wall(self):
+        p = mw._read(self.C2)
+        e = mw.external(p)
+        low = min(mw.CASES, key=lambda c: e[c]["sliding"])
+        self.near(e[low]["sliding"], 1.06, .7)
+        self.near(max(e[c]["eb"] for c in mw.CASES) / FT, 4.54, .5)
+        self.near(max(e[c]["stress"] for c in mw.CASES) / self.KSF, 9.764, .3)
+
+    def test_wedges_equal_the_closed_forms(self):
+        p = mw._read(dict(self.C1, live_load=0))
+        H, t = p["H"], math.tan(math.radians(34)) / 1.5
+        plane = max(p["gr"] * H * H * (math.sin(a) - t * math.cos(a)) / (2 * math.tan(a) * (t * math.sin(a) + math.cos(a))) for a in np.linspace(.5, 1.5, 4000))
+        self.near(mw.planar_total(p)[0], plane, .05)
+        for beta, kh in ((0, 0), (0, .2), (20, .08)):
+            q = mw._read(dict(self.C1, live_load=0, back_slope=beta))
+            h = q["H"] + q["S"]
+            self.near(mw.wedge(q, q["L"], q["H"], 30, 20, kh, 0)[0], .5 * q["gb"] * h * h * gc.mononobe_okabe_ka(30, 20, beta, kh, 0), .05)
+
+
+class SoilNail(Base):
+    """FHWA GEC-7 (2015): Appendix C for nails and facing, closed-form wedges for stability."""
+    EX = dict(unit_system="imperial", height=25, surcharge_q=.15, surcharge_width=25, layers=[dict(code="SM", type="D", bottom=50, gamma=125, phi=32, c=.1, bond=14.5 * .144)], nail_mode="even", first_depth=3,
+              vertical_spacing=5, horizontal_spacing=5, lengths="18", inclination=15, hole=6, bar="7", grade="75", overcut=2, initial_thickness=4, fc=4, fy_mesh=60, mesh_area=.058,
+              head_bars=.62, plate_width=9, plate_thickness=1, final_thickness=8, final_area=.2, studs=4, stud_diameter=.5, stud_length=4.125, stud_spacing=6, stud_head=1,
+              stud_head_thickness=.31, basis="asd")
+
+    @classmethod
+    def setUpClass(cls):
+        cls.p = sn._read(cls.EX)
+        cls.red = sn.reductions("asd", False)
+
+    def test_facing_and_nail_strengths(self):
+        f = sn.facing(self.p)
+        self.near(f["initial"]["bending"] / KIP, 36.26, 1)
+        self.near(f["initial"]["punching"] / KIP, 41.62, 1)
+        self.near(f["final"]["punching"] / KIP, 37.11, 1)
+        self.near(f["final"]["studs"] / KIP, 47.13, 1)
+        self.near(self.p["Rt"] / KIP, 45, 1)
+        nail = sn.nail_curve(self.p, 0, self.red, "final")
+        self.near(nail["T"].max() / KIP, 25, 1)  # bar / 1.8
+        self.near(nail["bond"][-1] / KIP, math.pi * .5 * 14.5 * .144 * 18, .1)
+        self.near(sn.head_load(self.p, 1), .6 + .057 * 2, .1)
+
+    def test_cut_without_nails_equals_the_planar_solution(self):
+        lo, hi = .5, 3.0  # Hc = 4 c / gamma x tan(45 + phi/2) with c and tan(phi) divided by FS
+        for _ in range(50):
+            F = (lo + hi) / 2
+            phi = math.atan(math.tan(math.radians(32)) / F)
+            lo, hi = (F, hi) if 4 * 100 / F / 125 * math.tan(math.pi / 4 + phi / 2) > 5 else (lo, F)
+        s = sn.section(self.p, 5 * FT, 0, self.red, "final", load=False)
+        self.near(sn.wedge_search(s, False)[0], F, 1)
+
+    def test_nailed_wedge_equals_equation_5_9(self):
+        """One plane with every nail force summed, against FS from force equilibrium along and across the plane."""
+        H, c, phi, g = self.p["H"], 100 * PSF, math.radians(32), 125 / 6.365880354
+        s = sn.section(self.p, H, 5, self.red, "final", load=False)
+        for deg in (45, 52, 60):
+            a = math.radians(deg)
+            along = across = 0.0
+            for i in range(5):
+                x = (H - self.p["z"][i]) / (math.tan(a) + math.tan(math.radians(15)))  # where the nail meets the plane
+                nail = sn.nail_curve(self.p, i, self.red, "final")
+                T = np.interp(x / math.cos(math.radians(15)), nail["s"], nail["T"], right=0) / self.p["Sh"]
+                along, across = along + T * math.cos(a + math.radians(15)), across + T * math.sin(a + math.radians(15))
+            W = g * H * H / (2 * math.tan(a))
+            FS = (c * H / math.sin(a) + (W * math.cos(a) + across) * math.tan(phi)) / (W * math.sin(a) - along)
+            self.near(sn._force(sn._wedges(s, sn._plane(s, np.array([H / math.tan(a)])), 200))[0], FS, 1.5)
+
+    def test_methods_agree_and_stronger_ground_helps(self):
+        w = sn.analyse(self.EX).raw
+        self.assertLess(max(w["FS"].values()) / min(w["FS"].values()), 1.06)
+        T = w["tension"]
+        self.near(sum(T["slip"]) / KIP, 3.2 + 7.2 + 12.5 + 19 + 24.7, 10)  # GEC-7 Appendix C
+        more = dict(self.EX, layers=[dict(self.EX["layers"][0], c=.25)])
+        self.assertGreater(min(sn.analyse(more).raw["FS"].values()), 1.15 * min(w["FS"].values()))
+
+    def test_soft_clay_below_and_bad_input(self):
+        clay = dict(self.EX, layers=[dict(self.EX["layers"][0], bottom=25), dict(code="CH", type="U", bottom=60, gamma=105, su=.6, bond=.7)])
+        p = sn._read(clay)
+        self.assertEqual(sn.sliding(sn._read(dict(self.EX, layers=[dict(self.EX["layers"][0], type="U", su=2)])))["FS"], 20)  # clay that holds itself
+        self.near(sn.heave(p)["FS"], 5.14 * .6 / (.125 * 25 + .15), 1)
+        with self.assertRaises(gc.InputError):
+            sn._read(dict(self.EX, layers=[dict(self.EX["layers"][0], bottom=20)]))
 
 
 class FoundationSettlement(Base):

@@ -389,7 +389,7 @@ def excavation_safety(rep: "Report", depth: float) -> None:
         rep.warnings.append("The excavation is deeper than 20 ft (6.1 m): OSHA Subpart P needs the protective system designed by a registered professional engineer.")
     rep.notes += [
         "OSHA 29 CFR 1926.651: keep spoil and equipment at least 2 ft (0.6 m) from the edge, control water, and have a competent person inspect every day.",
-        "IBC 2024 §1804.1: do not remove the support of a neighbouring foundation without underpinning or other protection. Neighbours are not checked here.",
+        "IBC 2024 §1804.1: do not remove the support of a neighboring foundation without underpinning or other protection. Neighbors are not checked here.",
     ]
 
 

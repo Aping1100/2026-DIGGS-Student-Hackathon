@@ -156,7 +156,7 @@
                     <div class="feature-card" onclick="window.changeTab('Retaining Wall')" style="cursor: pointer; padding: 25px 20px; background: linear-gradient(135deg, rgba(255, 107, 157, 0.15) 0%, rgba(255, 215, 0, 0.12) 100%); border-radius: 20px; color: var(--text-primary); transition: all 0.4s ease; border: 2px solid var(--accent-color);">
                         <span class="feature-star-icon star-retaining icon-custom-star icon-custom-star-card" style="filter: drop-shadow(2px 2px 4px rgba(0,0,0,0.2)); animation: bounce 2s infinite 0.8s;"><svg viewBox="0 0 24 24"><path class="star-outline-only" d="M12 2.3 14.4 7.2 19.8 7.9 15.9 11.5 16.9 16.9 12 14.3 7.1 16.9 8.1 11.5 4.2 7.9 9.6 7.2Z"/></svg></span>
                         <h3 style="margin: 0 0 8px 0; font-size: 18px; font-weight: bold;">Retaining Wall</h3>
-                        <p style="margin: 0; font-size: 13px; opacity: 0.95;">Overturning, sliding and bearing</p>
+                        <p style="margin: 0; font-size: 13px; opacity: 0.95;">Concrete, MSE and soil nail walls</p>
                     </div>
                     <div class="feature-card" onclick="window.changeTab('Slope Stability')" style="cursor: pointer; padding: 25px 20px; background: linear-gradient(135deg, rgba(255, 107, 157, 0.15) 0%, rgba(255, 215, 0, 0.12) 100%); border-radius: 20px; color: var(--text-primary); transition: all 0.4s ease; border: 2px solid var(--accent-color);">
                         <span class="feature-star-icon star-slope icon-custom-star icon-custom-star-card" style="filter: drop-shadow(2px 2px 4px rgba(0,0,0,0.2)); animation: bounce 2s infinite 0.8s;"><svg viewBox="0 0 24 24"><path d="M12 2 13.9 8.2 19.1 4.9 15.8 10.1 22 12 15.8 13.9 19.1 19.1 13.9 15.8 12 22 10.1 15.8 4.9 19.1 8.2 13.9 2 12 8.2 10.1 4.9 4.9 10.1 8.2Z"/></svg></span>
@@ -2033,7 +2033,17 @@
 
     <!-- Forms are built by static/js/design_tools.js -->
     <div id="pile-foundation-page" class="page-content" style="display: none;"></div>
-    <div id="retaining-wall-page" class="page-content" style="display: none;"></div>
+    <div id="retaining-wall-page" class="page-content" style="display: none;">
+        <div class="header"><h2>Retaining Wall</h2></div>
+        <div class="dt-tabs" role="tablist">
+            <button type="button" role="tab" class="active" aria-selected="true" data-wall-tab="cantilever-wall-page" onclick="switchWallTab('cantilever-wall-page')">Concrete Cantilever</button>
+            <button type="button" role="tab" aria-selected="false" data-wall-tab="mse-wall-page" onclick="switchWallTab('mse-wall-page')">MSE Wall</button>
+            <button type="button" role="tab" aria-selected="false" data-wall-tab="soil-nail-page" onclick="switchWallTab('soil-nail-page')">Soil Nail Wall</button>
+        </div>
+        <div id="cantilever-wall-page"></div>
+        <div id="mse-wall-page" hidden></div>
+        <div id="soil-nail-page" hidden></div>
+    </div>
     <div id="slope-stability-page" class="page-content" style="display: none;"></div>
     <div id="knowledge-base-page" class="page-content" style="display: none;"></div>
 
@@ -2124,8 +2134,8 @@ window.addEventListener('unhandledrejection', function(e) {
         });
     </script>
     <script src="{{ url_for('static', filename='js/script.js') }}?v=10" defer></script>
-    <script src="{{ url_for('static', filename='js/design_tools.js') }}?v=12" defer></script>
-    <script src="{{ url_for('static', filename='js/diggs_input.js') }}?v=8" defer></script>
+    <script src="{{ url_for('static', filename='js/design_tools.js') }}?v=13" defer></script>
+    <script src="{{ url_for('static', filename='js/diggs_input.js') }}?v=9" defer></script>
 <div id="infoPanel" class="floating-panel">
     <div class="panel-header">
         <span>Calculation points illustration</span>
