@@ -1,5 +1,5 @@
 /*
- * Design tools: Retaining Wall, Pile Foundation, Settlement, Supported Wall, Anchors and Struts, Slope Stability, Cantilever Excavation, Liquefaction Settlement, Knowledge Base.
+ * Design tools: Retaining Wall, MSE Wall, Soil Nail Wall, Pile Foundation, Settlement, Supported Wall, Anchors and Struts, Slope Stability, Cantilever Excavation, Liquefaction Settlement, Knowledge Base.
  * One result window shows checks, figures and tables on the page; Excel is an optional download.
  */
 (function () {
@@ -13,7 +13,7 @@
         length: ['m', 'ft', 3.280839895], distance: ['km', 'mi', 0.6213711922], settlement: ['mm', 'in', 1 / 25.4], gamma: ['kN/m³', 'pcf', 6.365880354],
         stress: ['kPa', 'ksf', 1 / 47.88025898], force: ['kN', 'kip', 1 / 4.4482216153], moment: ['kN·m', 'kip·ft', 0.7375621493],
         modulus: ['GPa', 'ksi', 145.0377377], soil_modulus: ['MPa', 'ksf', 20.88543423], cv: ['m²/yr', 'ft²/yr', 10.76391042], steel: ['MPa', 'ksi', 0.1450377377], inertia_run: ['cm⁴/m', 'in⁴/ft', 0.3048 / 41.62314256], nh: ['kN/m³', 'pci', 0.0036839606],
-        lengths: ['m', 'ft', 3.280839895], forces: ['kN', 'kip', 1 / 4.4482216153], section: ['cm³', 'in³', 1 / 16.387064], section_m: ['cm³/m', 'in³/ft', 0.0186000744], steel_area: ['cm²', 'in²', 0.15500031], steel_area_run: ['cm²/m', 'in²/ft', 0.0472440945],
+        lengths: ['m', 'ft', 3.280839895], forces: ['kN', 'kip', 1 / 4.4482216153], forces_m: ['kN/m', 'kip/ft', 0.0685217659], section: ['cm³', 'in³', 1 / 16.387064], section_m: ['cm³/m', 'in³/ft', 0.0186000744], steel_area: ['cm²', 'in²', 0.15500031], steel_area_run: ['cm²/m', 'in²/ft', 0.0472440945],
         force_m: ['kN/m', 'kip/ft', 0.0685217659], temperature: ['°C', '°F', 1.8], angle: ['°', '°', 1], none: ['', '', 1],
     };
     const tidy = (v) => String(Number(Number(v).toPrecision(4)));
@@ -617,9 +617,95 @@
         return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Section through the site with the soil that liquefies">${out.join('')}</svg>`;
     }
 
+    // Section through a wall with layers of reinforcement (MSE wall) or nails (soil nail wall)
+    function layeredWallDiagram(value, unit, rows, nails) {
+        const W = 560, base = 404, top = 66;
+        const num = (k, usual) => { const v = parseFloat(value(k)); return v > 0 ? v : usual; };
+        const zero = (k) => Math.max(0, parseFloat(value(k)) || 0);
+        const list = (k) => value(k).split(/[,;]/).filter((v) => v.trim() !== '').map(Number).filter((v) => v > 0);
+        const text = (k, sym) => (value(k) !== '' ? `${sym} = ${value(k)} ${unit(k)}`.replace(' °', '°').trim() : sym);
+        const label = (x, y, t, anchor = 'middle') => `<text x="${x}" y="${y}" text-anchor="${anchor}">${esc(t)}</text>`;
+        const dim = (k, d, body) => `<g class="dt-dim" data-dim="${k}"><path class="dt-hit" d="${d}"/><path d="${d}"/>${body}</g>`;
+        const tick = (x, y) => `<path d="M${x - 4} ${y + 4}L${x + 4} ${y - 4}"/>`;
+        const H = num('height', 8), D = nails ? 0 : Math.min(zero('embedment'), 0.6 * H);
+        const deg = Math.PI / 180, tan = Math.tan(Math.min(40, zero('back_slope')) * deg), rise = tan && num('slope_rise', 0) ? num('slope_rise', 0) : Infinity;
+        const lean = nails ? H * Math.tan(Math.min(30, zero('batter')) * deg) : 0, inc = nails ? Math.min(35, zero('inclination')) * deg : 0;
+        const depths = (value(nails ? 'nail_mode' : 'layer_mode') === 'list' ? list('depths')
+            : Array.from({ length: 60 }, (_, i) => num('first_depth', 0.1 * H) + i * num(nails ? 'vertical_spacing' : 'spacing', 0.15 * H))).filter((d) => d < H - 0.02 * H);
+        const own = nails ? list('lengths') : [num('length', 0.7 * H)], len = (i) => own[i] ?? own[0] ?? 0.7 * H, long = Math.max(...(own.length ? own : [0.7 * H]));
+        const x1 = Math.max(long + 0.62 * H, lean + 1.1 * H), deep = nails ? 0.45 * H : 0.36 * H;
+        const over = (x) => Math.min(Math.max(0, x - lean) * tan, rise), peak = H + over(x1);
+        const S = Math.min((W - 20) / (x1 + 0.72 * H), (W - 200) / x1, (base - top) / (peak + deep)), x0 = -Math.max(0.72 * H, 180 / S);
+        const X = (v) => +(10 + ((W - 20) - S * (x1 - x0)) / 2 + (v - x0) * S).toFixed(1), Y = (v) => +(top + (peak - v) * S).toFixed(1), bottom = Y(-deep);
+        const crest = Number.isFinite(rise) ? Math.min(lean + rise / tan, x1) : x1;
+        const surface = `M${X(lean)} ${Y(H)}L${X(crest)} ${Y(H + over(crest))}L${X(x1)} ${Y(peak)}`, id = nails ? 'dt-nail-clip' : 'dt-mse-clip';
+        const out = [`<defs><clipPath id="${id}"><path d="M${X(x0)} ${Y(D)}H${X(D * lean / H)}L${surface.slice(1)}V${bottom}H${X(x0)}Z"/></clipPath></defs>`];
+
+        if (nails) { // soil layers by depth below the top of the wall
+            out.push(`<g clip-path="url(#${id})">`);
+            let z = 0;
+            const names = [];
+            rows.forEach((r, i) => {
+                const end = i === rows.length - 1 ? Infinity : Number(r.bottom), y1 = i ? Y(H - z) : 0, y2 = Math.min(Y(H - Math.max(end, z)), bottom);
+                if (y2 > y1) out.push(`<path class="${r.type === 'U' ? 'dt-ground' : 'dt-backfill'}" d="M0 ${y1}H${W}V${y2}H0Z"/>${y2 < bottom ? `<path class="dt-guide" d="M0 ${y2}H${W}"/>` : ''}`);
+                const y = Math.max(y1, Y(peak)) + 16;
+                if (y2 > y) names.push(label(X(x1) - 6, y, r.code || '', 'end'));
+                z = Math.max(z, end);
+            });
+            out.push('</g>', ...names);
+        } else {
+            out.push(`<path class="dt-ground" d="M${X(x0)} ${Y(D)}H${X(0)}V${Y(0)}H${X(x1)}V${bottom}H${X(x0)}Z"/><path class="dt-backfill" d="${surface}V${Y(0)}H${X(0)}Z"/><path class="dt-backfill" d="M${X(0)} ${Y(H)}H${X(long)}V${Y(0)}H${X(0)}Z"/><path class="dt-guide" d="M${X(long)} ${Y(0)}V${Y(H + over(long))}"/>`);
+        }
+        out.push(`<path class="dt-surface" d="${surface}M${X(x0)} ${Y(D)}H${X(D * lean / H)}"/>`);
+        out.push(`<path style="stroke-width:6;opacity:.75" d="M${X(0)} ${Y(0)}L${X(lean)} ${Y(H)}"/>`);
+        const key = nails ? 'lengths' : 'length', bars = depths.map((d, i) => {
+            const y = H - d, x = lean * y / H, l = len(i);
+            return `M${X(x)} ${Y(y)}L${X(x + l * Math.cos(inc))} ${Y(y - l * Math.sin(inc))}`;
+        }).join('');
+        out.push(`<g class="dt-dim" data-dim="${key}"><path style="stroke-width:${depths.length > 24 ? 1.2 : 2}" d="${bars}"/></g>`);
+
+        const hx = X(0) - 140;
+        out.push(dim('height', `M${hx} ${Y(0)}V${Y(H)}`, `${tick(hx, Y(0))}${tick(hx, Y(H))}<path class="dt-guide" d="M${hx - 8} ${Y(H)}H${X(lean) - 6}M${hx - 8} ${Y(0)}H${X(0) - 6}"/><g transform="translate(${hx - 7} ${(Y(0) + Y(H)) / 2}) rotate(-90)">${label(0, 0, text('height', 'H'))}</g>`));
+        if (depths.length > 1) {
+            const sx = X(0) - 14, a = Y(H - depths[0]), b = Y(H - depths[1]), even = value(nails ? 'nail_mode' : 'layer_mode') !== 'list', k = even ? (nails ? 'vertical_spacing' : 'spacing') : 'depths';
+            out.push(dim(k, `M${sx} ${a}V${b}`, `${tick(sx, a)}${tick(sx, b)}${label(sx - 8, (a + b) / 2 + 5, even ? text(k, 'Sv') : 'Sv', 'end')}`));
+        }
+        const q = zero(nails ? 'surcharge_q' : 'live_load'), from = nails ? lean + zero('surcharge_from') : (Number.isFinite(rise) ? crest : 0);
+        const to = Math.min(x1, nails && value('surcharge_width') !== '' ? from + num('surcharge_width', H) : x1);
+        if (q && to > from) {
+            const g = (x) => Y(H + over(x)), n = Math.max(1, Math.min(14, Math.floor((X(to) - X(from)) / 24)));
+            const arrows = Array.from({ length: n + 1 }, (_, i) => from + ((to - from) * i) / n).map((x) => `M${X(x)} ${g(x) - 20}V${g(x) - 3}m-3 -5l3 5l3 -5`).join('');
+            out.push(`<g class="dt-dim" data-dim="${nails ? 'surcharge_q' : 'live_load'}"><path d="${arrows}M${[from, crest, to].filter((x) => x >= from && x <= to).map((x) => `${X(x)} ${g(x) - 20}`).join('L')}"/>${label((X(from) + X(to)) / 2, Math.min(g(to), g((from + to) / 2)) - 28, text(nails ? 'surcharge_q' : 'live_load', 'q'))}</g>`);
+        }
+        if (tan) out.push(`<g class="dt-dim" data-dim="back_slope"><path class="dt-guide" d="M${X(lean)} ${Y(H)}H${X(x1)}"/>${label(Math.min(X(lean) + 24 / tan, X(x1) - 60), Y(H) - 5, text('back_slope', 'β'), 'start')}</g>`);
+        const dw = parseFloat(value('water_depth'));
+        if (dw >= 0) {
+            const y = nails ? Y(H - dw) : Y(-dw), left = nails ? X(lean * Math.max(0, H - dw) / H) : X(x0), at = X(x1) - 46;
+            if (y < bottom) out.push(`<g class="dt-dim dt-water" data-dim="water_depth"><path stroke-dasharray="8 4" d="M${left} ${y}H${X(x1)}"/><path class="dt-solid" d="M${at} ${y}l-6 -9h12z"/>${label(at - 12, y - 5, text('water_depth', 'dw'), 'end')}</g>`);
+        }
+        if (nails) {
+            const i = depths.length - 1, y = H - (depths[i] ?? 0.8 * H), x = lean * y / H, l = len(i);
+            const px = X(x + l * Math.cos(inc)), py = Y(y - l * Math.sin(inc));
+            out.push(`<g class="dt-dim" data-dim="lengths">${label(px + 8, py + 5, `L = ${own.length > 1 ? len(i) : value('lengths')} ${unit('lengths')}`, 'start')}</g>`);
+            out.push(`<g class="dt-dim" data-dim="inclination">${label(X(0) + 12, bottom - 10, text('inclination', 'i'), 'start')}</g><g class="dt-dim" data-dim="horizontal_spacing">${label(X(0) + 98, bottom - 10, text('horizontal_spacing', 'Sh'), 'start')}</g>`);
+        } else {
+            const wet = dw >= 0 ? Y(-dw) : -99, apart = (a, b) => Math.max(a - wet, wet - 20 - b); // keep clear of the water line and its label
+            const ly = [18, 36, 54].map((d) => Y(0) + d).filter((v) => v + 17 <= bottom || v === Y(0) + 18).reduce((a, b) => (apart(a, a + 20) >= Math.min(4, apart(b, b + 20)) ? a : b));
+            out.push(dim('length', `M${X(0)} ${ly}H${X(long)}`, `${tick(X(0), ly)}${tick(X(long), ly)}${label((X(0) + X(long)) / 2, ly + 17, text('length', 'L'))}`));
+            const ex = X(0) - 60;
+            if (D) out.push(dim('embedment', `M${ex} ${Y(0)}V${Y(D)}`, `${tick(ex, Y(0))}${tick(ex, Y(D))}${label(ex, apart(Y(0) + 4, Y(0) + 20) < 0 ? Y(D) - 9 : Y(0) + 17, text('embedment', 'D'))}`));
+            const soil = (k, x, y, keys, anchor) => keys.map(([a, sym], i) => `<g class="dt-dim" data-dim="${a}_${k}">${label(x, y + 17 * i, text(`${a}_${k}`, sym), anchor)}</g>`).join('');
+            out.push(soil('b', X(x1) - 8, Y(0.42 * H), [['gamma', 'γ'], ['phi', "φ'"]], 'end'));
+            out.push(soil('f', X(x1) - 8, [bottom - 26, Y(0) + 16].reduce((a, b) => (apart(a - 12, a + 20) >= Math.min(0, apart(b - 12, b + 20)) ? a : b)), [['gamma', 'γ'], ['phi', "φ'"]], 'end'));
+        }
+        return `<svg viewBox="0 0 ${W} ${Math.round(bottom + 10)}" role="img" aria-label="Section through the wall with its ${nails ? 'nails and soil layers' : 'reinforcement'}">${out.join('')}</svg>`;
+    }
+    const mseDiagram = (value, unit) => layeredWallDiagram(value, unit, [], false);
+    const nailDiagram = (value, unit, rows) => layeredWallDiagram(value, unit, rows, true);
+
     const FORMS = {
         'retaining-wall': {
-            page: 'retaining-wall-page', title: 'Retaining Wall', note: 'Concrete cantilever wall: overturning, sliding and bearing, with optional water and earthquake.',
+            page: 'cantilever-wall-page', title: '', name: 'Retaining Wall', note: 'Concrete cantilever wall: overturning, sliding and bearing, with optional water and earthquake.',
             diagram: wallDiagram,
             sections: [
                 ['Earth pressure', [
@@ -640,6 +726,80 @@
                     ['kh', 'Horizontal coefficient kh (full value; the tool applies 0.7)', 'none', 0], ['kv', 'Vertical coefficient kv', 'none', 0],
                     ['fs_overturning', 'Required FS, overturning (IBC: 1.5 or more)', 'none', 1.5], ['fs_sliding', 'Required FS, sliding (IBC: 1.5 or more)', 'none', 1.5], ['fs_bearing', 'Required FS, bearing', 'none', 3]]],
             ],
+        },
+        'mse-wall': {
+            page: 'mse-wall-page', title: '', name: 'MSE Wall', note: 'Mechanically stabilized earth wall with steel strips, steel grids or geosynthetics: sliding, bearing, tension and pullout of every layer, overall stability and earthquake (AASHTO LRFD).',
+            diagram: mseDiagram, under: [['Reinforcement'], ['Method and checks', 'Earthquake (optional)']],
+            sections: [
+                ['Wall', [
+                    ['height', 'Wall height H, from the base', 'length', 8], ['length', 'Reinforcement length L', 'length', 6], ['embedment', 'Embedment D', 'length', 0.7],
+                    ['live_load', 'Traffic or live load q', 'stress', 12], ['back_slope', 'Slope above the wall β', 'angle', 0], ['slope_rise', 'Height of that slope (blank = no end)', 'length', '']]],
+                ['Soil', [
+                    ['gamma_r', 'Reinforced fill γ', 'gamma', 19.6], ['phi_r', "Reinforced fill φ' (34° at most without tests)", 'angle', 34], ['gamma_b', 'Retained soil γ', 'gamma', 18.9], ['phi_b', "Retained soil φ'", 'angle', 30],
+                    ['gamma_f', 'Foundation soil γ', 'gamma', 18.9], ['phi_f', "Foundation φ' (0 = use Su)", 'angle', 30], ['c_f', "Foundation c' or Su", 'stress', 0],
+                    ['water_depth', 'Water table below the base (blank = none)', 'length', ''], ['firm_depth', 'Firm ground below the base (blank = deep)', 'length', '']]],
+                ['Layers', [
+                    ['layer_mode', 'Layers', null, 'even', [['even', 'Even spacing'], ['list', 'List of depths']]], ['first_depth', 'Depth of the first layer', 'length', 0.4, null, { layer_mode: ['even'] }],
+                    ['spacing', 'Vertical spacing Sv', 'length', 0.75, null, { layer_mode: ['even'] }], ['depths', 'Depths below the top', 'lengths', '0.4, 1.2, 2, 2.8, 3.6, 4.4, 5.2, 6, 6.8, 7.6', null, { layer_mode: ['list'] }]]],
+                ['Reinforcement', [
+                    ['reinforcement', 'Type', null, 'strip', [['strip', 'Steel strips'], ['grid', 'Steel grids'], ['geogrid', 'Geogrid / geotextile']]],
+                    ['strip_width', 'Strip width', 'settlement', 50, null, { reinforcement: ['strip'] }], ['strip_thickness', 'Strip thickness', 'settlement', 4, null, { reinforcement: ['strip'] }],
+                    ['mat_width', 'Mat width', 'length', 0.6, null, { reinforcement: ['grid'] }], ['wires', 'Longitudinal wires in one mat', 'none', 4, null, { reinforcement: ['grid'] }],
+                    ['wire_diameter', 'Longitudinal wire diameter', 'settlement', 9.5, null, { reinforcement: ['grid'] }], ['cross_diameter', 'Cross wire diameter', 'settlement', 9.5, null, { reinforcement: ['grid'] }],
+                    ['cross_spacing', 'Cross wire spacing', 'length', 0.3, null, { reinforcement: ['grid'] }],
+                    ['horizontal_spacing', 'Horizontal spacing (one, or one per layer)', 'lengths', '0.75', null, { reinforcement: ['strip', 'grid'] }], ['fy', 'Yield stress Fy', 'steel', 450, null, { reinforcement: ['strip', 'grid'] }],
+                    ['t_ult', 'Tult (one, or one per layer)', 'forces_m', '120', null, { reinforcement: ['geogrid'] }], ['rf_id', 'Installation damage RFID', 'none', 1.1, null, { reinforcement: ['geogrid'] }],
+                    ['rf_cr', 'Creep RFCR', 'none', 1.8, null, { reinforcement: ['geogrid'] }], ['rf_d', 'Durability RFD', 'none', 1.1, null, { reinforcement: ['geogrid'] }],
+                    ['coverage', 'Coverage ratio Rc', 'none', 1, null, { reinforcement: ['geogrid'] }], ['interaction', 'Pullout friction factor Ci', 'none', 0.67, null, { reinforcement: ['geogrid'] }],
+                    ['stiffness', 'Stiffness J at 2% strain (blank = skip)', 'force_m', 800, null, { reinforcement: ['geogrid'] }], ['facing_factor', 'Facing stiffness factor', 'none', 1, null, { reinforcement: ['geogrid'] }],
+                    ['face_type', 'Facing', null, 'stiff', [['stiff', 'Stiff (panels, blocks)'], ['flexible', 'Flexible (wrapped, wire)']], { reinforcement: ['geogrid'] }],
+                    ['design_life', 'Design life, years', 'none', 75]]],
+                ['Method and checks', [
+                    ['method', 'Method for the checks (all are compared)', null, 'simplified', [['simplified', 'Simplified'], ['cgm', 'Coherent Gravity (steel)'], ['stiffness', 'Simplified Stiffness (geosynthetic)'], ['largest', 'Largest of all']]],
+                    ['supports', 'Supports a bridge or building', null, 'no', [['no', 'No (FS 1.3)'], ['yes', 'Yes (FS 1.5)']]], ['foundation', 'Foundation', null, 'soil', [['soil', 'Soil'], ['rock', 'Rock']]]]],
+                ['Earthquake (optional)', [
+                    ['pga', 'Peak acceleration at the site, g (0 = skip)', 'none', 0], ['sd1', 'One-second acceleration SD1, g', 'none', 0.2], ['seismic_movement', 'Movement', null, 'some', [['some', '1 to 2 in allowed (half kh)'], ['none', 'Not allowed (full kh)']]],
+                    ['gamma_eq', 'Share of the live load', 'none', 0.5], ['allowed_movement', 'Allowed sliding movement', 'settlement', 50]]],
+            ],
+        },
+        'soil-nail-wall': {
+            page: 'soil-nail-page', title: '', name: 'Soil Nail Wall', note: 'Overall stability by five methods, construction stages, nail bar and pullout, facing, movement and earthquake (FHWA GEC-7).',
+            diagram: nailDiagram, under: [['Nails', 'Safety format'], ['Facing', 'Earthquake (optional)']],
+            sections: [
+                ['Wall', [
+                    ['height', 'Wall height H', 'length', 7.5], ['batter', 'Face batter from the vertical', 'angle', 0], ['back_slope', 'Slope above the wall β', 'angle', 0], ['slope_rise', 'Height of that slope (blank = no end)', 'length', ''],
+                    ['surcharge_q', 'Surcharge q', 'stress', 10], ['surcharge_from', 'Distance from the crest', 'length', 0], ['surcharge_width', 'Surcharge width (blank = no end)', 'length', ''],
+                    ['water_depth', 'Water depth below the top (blank = none)', 'length', '']]],
+                ['Nail layout', [
+                    ['nail_mode', 'Rows', null, 'even', [['even', 'Even spacing'], ['list', 'List of depths']]], ['first_depth', 'Depth of the first row', 'length', 0.75, null, { nail_mode: ['even'] }],
+                    ['vertical_spacing', 'Vertical spacing Sv', 'length', 1.5, null, { nail_mode: ['even'] }], ['depths', 'Depths below the top', 'lengths', '0.75, 2.25, 3.75, 5.25, 6.75', null, { nail_mode: ['list'] }],
+                    ['horizontal_spacing', 'Horizontal spacing Sh', 'length', 1.5], ['lengths', 'Nail length (one, or one per row)', 'lengths', '7'], ['inclination', 'Inclination below horizontal', 'angle', 15]]],
+                ['Nails', [
+                    ['hole', 'Drill hole diameter', 'settlement', 150], ['bar', 'Bar size', null, '8', [...['6', '7', '8', '9', '10', '11', '14'].map((v) => [v, `No. ${v}`]), ['other', 'Own area']]],
+                    ['bar_area', 'Bar area', 'steel_area', 5.1, null, { bar: ['other'] }], ['grade', 'Bar grade (ksi)', null, '75', [['60', 'Grade 60'], ['75', 'Grade 75'], ['95', 'Grade 95'], ['150', 'Grade 150']]],
+                    ['overcut', 'Cut below a row before its nails', 'length', 0.6]]],
+                ['Safety format', [
+                    ['basis', 'Safety format', null, 'both', [['both', 'ASD and LRFD, stricter'], ['asd', 'ASD safety factors'], ['lrfd', 'LRFD factors']]], ['critical', 'Critical structure', null, 'yes', [['yes', 'Yes (FS 1.5)'], ['no', 'No (FS 1.35)']]],
+                    ['use', 'Use', null, 'permanent', [['permanent', 'Permanent'], ['temporary', 'Temporary']]],
+                    ['method', 'Method that decides (all are compared)', null, 'lowest', [['lowest', 'Lowest of the accurate ones'], ['wedge', 'Planar wedge'], ['two', 'Two-part wedge'], ['bishop', 'Bishop'], ['spencer', 'Spencer'], ['mp', 'Morgenstern-Price']]],
+                    ['ground', 'Ground, for the movement', null, 'sand', [['stiff', 'Weathered rock, stiff soil'], ['sand', 'Sandy'], ['fine', 'Fine-grained']]]]],
+                ['Facing', [
+                    ['fc', "Concrete f'c", 'steel', 27.6], ['fy_mesh', 'Mesh and bars fy', 'steel', 414], ['initial_thickness', 'Initial facing thickness', 'settlement', 100], ['mesh_area', 'Mesh area, each way', 'steel_area_run', 1.4],
+                    ['head_bars', 'Added bars at a nail head, each way', 'steel_area', 4], ['plate_width', 'Bearing plate width', 'settlement', 225], ['plate_thickness', 'Bearing plate thickness', 'settlement', 25],
+                    ['final_facing', 'Final facing', null, 'yes', [['yes', 'Concrete with studs'], ['no', 'None']]], ['final_thickness', 'Final facing thickness', 'settlement', 200, null, { final_facing: ['yes'] }],
+                    ['final_area', 'Final facing bars, each way', 'steel_area_run', 4.3, null, { final_facing: ['yes'] }], ['studs', 'Studs at a nail', 'none', 4, null, { final_facing: ['yes'] }],
+                    ['stud_steel', 'Stud steel', null, 'A307', [['A307', 'A307'], ['A325', 'A325']], { final_facing: ['yes'] }], ['stud_diameter', 'Stud diameter', 'settlement', 12.7, null, { final_facing: ['yes'] }],
+                    ['stud_length', 'Stud length', 'settlement', 105, null, { final_facing: ['yes'] }], ['stud_spacing', 'Stud spacing', 'settlement', 150, null, { final_facing: ['yes'] }],
+                    ['stud_head', 'Stud head diameter', 'settlement', 25.4, null, { final_facing: ['yes'] }], ['stud_head_thickness', 'Stud head thickness', 'settlement', 7.9, null, { final_facing: ['yes'] }]]],
+                ['Earthquake (optional)', [
+                    ['pga', 'Peak acceleration at the site, g (0 = skip)', 'none', 0], ['sd1', 'One-second acceleration SD1, g', 'none', 0.2], ['site', 'Site class', null, 'soil', [['soil', 'Soil (C to E)'], ['rock', 'Rock (A, B)']]],
+                    ['seismic_movement', 'Movement', null, 'some', [['some', '1 to 2 in allowed (half kh)'], ['none', 'Not allowed (full kh)']]], ['allowed_movement', 'Allowed movement', 'settlement', 50]]],
+            ],
+            layers: {
+                columns: [['code', 'Layer', null, 'text'], ['type', 'Drainage', null, 'type'], ['bottom', 'Bottom, below the top', 'length'], ['gamma', 'γ', 'gamma'], ['phi', "φ'", 'angle', 'D'], ['c', "c'", 'stress', 'D'], ['su', 'Su', 'stress', 'U'], ['bond', 'Bond strength qu', 'stress']],
+                rows: [['SM', 'D', 4, 19, 32, 8, '', 100], ['SC', 'D', 16, 19.5, 33, 10, '', 110]],
+                hint: "Depths start at the top of the wall; the last layer must reach below its base. Bond strength is the ultimate value, grout to soil: silty sand 100 to 150 kPa (15 to 22 psi), stiff clay 40 to 60 kPa (6 to 9 psi). 1 psi = 0.144 ksf. Confirm it with nail tests.",
+            },
         },
         'foundation-settlement': {
             page: 'foundation-settlement-page', title: '', name: 'Foundation Settlement', note: 'Immediate settlement, consolidation of clay with time, and long-term creep under one footing.',
@@ -839,7 +999,7 @@
         const id = `dt-${tool}-${key}`;
         const input = options
             ? `<select id="${id}" data-key="${key}">${options.map(([v, t]) => `<option value="${v}"${v === def ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select>`
-            : `<input ${kind === 'lengths' || kind === 'forces' ? 'type="text" maxlength="400"' : 'type="number" step="any"'} id="${id}" data-key="${key}" data-kind="${kind}" value="${def}">`;
+            : `<input ${['lengths', 'forces', 'forces_m'].includes(kind) ? 'type="text" maxlength="400"' : 'type="number" step="any"'} id="${id}" data-key="${key}" data-kind="${kind}" value="${def}">`;
         const unit = options ? '' : `<span class="dt-unit" data-unit="${kind}">${UNITS[kind][0]}</span>`;
         return `<div class="dt-field"${showIf ? ` data-show='${JSON.stringify(showIf)}'` : ''}><label for="${id}">${esc(label)}</label><div>${input}${unit}</div></div>`;
     }
@@ -1066,6 +1226,12 @@
         byId('sf-bearing-tab').hidden = name !== 'bearing';
         byId('foundation-settlement-page').hidden = name !== 'settlement';
         window.dispatchEvent(new Event('resize')); // a map drawn while hidden needs its size
+    };
+
+    // Three kinds of wall share the Retaining Wall page
+    window.switchWallTab = function (name) {
+        document.querySelectorAll('[data-wall-tab]').forEach((b) => { b.classList.toggle('active', b.dataset.wallTab === name); b.setAttribute('aria-selected', b.dataset.wallTab === name); });
+        ['cantilever-wall-page', 'mse-wall-page', 'soil-nail-page'].forEach((id) => { byId(id).hidden = id !== name; });
     };
 
     window.designTools = { fillMovementSoil, figuresHtml, loadKb, run, setLayers };

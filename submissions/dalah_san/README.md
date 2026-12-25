@@ -20,12 +20,14 @@ Current completed modules used for submission:
 - Excavation movement and adjacent building (wall movement, ground settlement, damage class by two methods)
 - Pile foundation (capacity, group, uplift, downdrag; lateral load with nonlinear p-y curves and group p-multipliers; group settlement by the equivalent footing, neutral plane and Meyerhof methods)
 - Retaining wall (overturning, sliding, bearing, optional water and earthquake)
+- MSE wall with steel strips, steel grids or geosynthetics (AASHTO LRFD, FHWA-HIF-24-002): sliding, eccentricity, bearing, strength and pullout of every layer by up to four methods side by side, overall stability, earthquake
+- Soil nail wall (FHWA GEC-7): overall stability by five methods, every construction stage, nail bar and pullout, facing, basal heave, movement, earthquake
 - Slope and overall stability of slopes, walls and anchored cuts (Ordinary, Bishop, Janbu, Spencer and Morgenstern-Price, with a search for the critical slip surface, water, surcharge, tension crack and earthquake)
 - Knowledge Base page: the methods, formulas, limits and sources behind the design tools
 - Soil data by hand or from a DIGGS file on every soil tool (preset file or your own upload, up to 60 MB). Imported values stay editable. φ' and Su are estimates from SPT N and are marked as such
 - Earth pressure by several methods, side by side: Rankine, Coulomb, Caquot-Kerisel (log spiral) and at-rest; the IBC Table 1610.1 loads for retaining walls; Terzaghi-Peck, FHWA and Henkel diagrams for struts and anchors
 
-Design basis: IBC 2024 with ASCE 7-22, OSHA 29 CFR 1926 Subpart P, and FHWA / UFC guidance where the IBC gives no number (embedded walls, basal heave, piping). Each new design report lists the source of every required value and marks it as code or practice. The locally adopted edition and amendments govern, and a licensed Professional Engineer must review the design. AASHTO LRFD design is not included.
+Design basis: IBC 2024 with ASCE 7-22, OSHA 29 CFR 1926 Subpart P, and FHWA / UFC guidance where the IBC gives no number (embedded walls, basal heave, piping). Each new design report lists the source of every required value and marks it as code or practice. The locally adopted edition and amendments govern, and a licensed Professional Engineer must review the design. AASHTO LRFD is used only for the MSE wall and, as an option, the soil nail wall.
 
 Results and figures are shown on the web page. The Excel report is optional and holds the same figures.
 

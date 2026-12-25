@@ -32,7 +32,11 @@
     "WADOT668": {"short": "WSDOT WA-RD 668.1 (2008)", "full": "S. L. Kramer. Evaluation of Liquefaction Hazards in Washington State. WA-RD 668.1, Washington State Department of Transportation, 2008."},
     "CTLS": {"short": "Caltrans Lateral Spreading (2026)", "full": "California Department of Transportation. Geotechnical Manual, Lateral Spreading, January 2026."},
     "LADBS151": {"short": "LADBS P/BC 2020-151", "full": "Los Angeles Department of Building and Safety. Information Bulletin P/BC 2020-151, liquefaction reports."},
-    "LQPUB": {"short": "Published papers", "full": "Iwasaki et al. (1982), van Ballegooy et al. (2014) and Boulanger and Idriss (2014). General engineering knowledge; the papers themselves were not among the texts read."}
+    "LQPUB": {"short": "Published papers", "full": "Iwasaki et al. (1982), van Ballegooy et al. (2014) and Boulanger and Idriss (2014). General engineering knowledge; the papers themselves were not among the texts read."},
+    "FHWAMSE": {"short": "FHWA-HIF-24-002 (2023), MSE walls", "full": "Federal Highway Administration. FHWA-HIF-24-002, Design and Construction of Mechanically Stabilized Earth (MSE) Walls, August 2023. Follows AASHTO LRFD Bridge Design Specifications (2020). Read from the ROSAP library, December 2026."},
+    "GEC7": {"short": "FHWA GEC-7 (2015), soil nail walls", "full": "FHWA-NHI-14-007. Geotechnical Engineering Circular No. 7: Soil Nail Walls, Reference Manual, February 2015. Read from the ROSAP library, December 2026."},
+    "NCHRP611": {"short": "NCHRP Report 611 (2008)", "full": "D. G. Anderson and others. NCHRP Report 611, Seismic Analysis and Design of Retaining Walls, Buried Structures, Slopes, and Embankments (2008). Read through FHWA-HIF-24-002 and GEC-7."},
+    "CTGM": {"short": "Caltrans Geotechnical Manual (January 2026)", "full": "California Department of Transportation. Geotechnical Manual, January 2026: Mechanically Stabilized Embankments, Soil Nail Walls, and Seismic Design of Earth Retaining Systems."}
   },
   "entries": [
     {
@@ -249,6 +253,105 @@
       "tex": ["q_u = c\\,N_c F_{cd} F_{ci} + q\\,N_q F_{qd} F_{qi} + \\dfrac{1}{2}\\,\\gamma B' N_\\gamma F_{\\gamma d} F_{\\gamma i}", "F_{qd} = 1 + 2\\tan\\phi\\,(1-\\sin\\phi)^2\\,\\dfrac{D}{B'}", "F_{ci} = F_{qi} = \\left(1 - \\dfrac{\\psi}{90^\\circ}\\right)^2, \\qquad F_{\\gamma i} = \\left(1 - \\dfrac{\\psi}{\\phi}\\right)^2", "N_\\gamma = 2\\,(N_q + 1)\\tan\\phi"],
       "limits": ["FS = qu / q(max) ≥ 3 is typical."],
       "sources": [["DAS_FE", "§13.7, p. 665"]]
+    },
+    {
+      "id": "mse-external",
+      "topic": "Retaining wall",
+      "title": "MSE wall: sliding, eccentricity and bearing",
+      "tools": ["mse-wall"],
+      "summary": "The reinforced fill acts as one block of width L. The thrust behind it is Coulomb's, with wall friction 2/3 of φ' of the retained soil. AASHTO LRFD checks it with three sets of load factors, because more weight can help or hurt.",
+      "formulas": ["F1 = 0.5·Kab·γb·h², at h/3 above the base; F2 = Kab·q·h, at h/2", "Sliding: [γEV·(V1 + V3) + γEH·F1V + γLS·F2V]·tan φ / (γEH·F1H + γLS·F2H) ≥ 1.0", "Eccentricity: e = L/2 - (ΣM resisting - ΣM overturning)/ΣV ≤ L/3", "Bearing: σv = ΣV/(L - 2e) ≤ 0.65·qn", "qn = c·Nc + 0.5·(L - 2e)·γ·Nγ"],
+      "tex": ["F_1 = 0.5\\,K_{ab}\\,\\gamma_b h^2 \\quad F_2 = K_{ab}\\,q\\,h", "\\frac{\\left[\\gamma_{EV}(V_1+V_3)+\\gamma_{EH}F_{1V}+\\gamma_{LS}F_{2V}\\right]\\tan\\phi}{\\gamma_{EH}F_{1H}+\\gamma_{LS}F_{2H}} \\ge 1.0", "e = \\frac{L}{2}-\\frac{\\Sigma M_R-\\Sigma M_O}{\\Sigma V} \\le \\frac{L}{3}", "\\sigma_v = \\frac{\\Sigma V}{L-2e} \\le 0.65\\,q_n", "q_n = c\\,N_c + 0.5\\,(L-2e)\\,\\gamma\\,N_\\gamma"],
+      "limits": ["Load factors: vertical earth 1.00 to 1.35, horizontal earth 0.90 to 1.50, live load 1.75.", "Size: L at least 0.7 H and 8 ft; embedment at least H/20 and 2 ft; more on a slope in front, for frost or scour.", "Traffic on top of the block is left out of sliding and eccentricity, because it helps there."],
+      "sources": [["FHWAMSE", "§4.4, Appendix C1 and C2"], ["CTGM", "Mechanically Stabilized Embankments"]]
+    },
+    {
+      "id": "mse-internal",
+      "topic": "Retaining wall",
+      "title": "MSE wall: tension and pullout of the layers",
+      "tools": ["mse-wall"],
+      "summary": "Each layer carries the lateral stress on its share of the face. Three methods give that stress: Coherent Gravity (steel), Simplified (all) and Simplified Stiffness (geosynthetics). Each layer must not break, and must not pull out of the soil behind the failure surface.",
+      "formulas": ["Tmax = σH·Sv", "Simplified: σH = Kr·1.35·(γr·z + γ·S + q); Kr/Ka = 1.7 to 1.2 (strips), 2.5 to 1.2 (grids), 1.0 (geosynthetics)", "Coherent Gravity: σH = K·ΣV/(L - 2e), K from K0 at the top to Ka at 20 ft", "Simplified Stiffness: Tmax = Sv·[1.35·γr·H·Dtmax + 1.35·γ·(Href/H)·S + 1.75·q]·Ka·Φ", "Global stiffness factor: Φg = 0.16·(Sglobal/pa)^0.26", "Pullout: Pr = 2·F*·σv·Le·Rc"],
+      "tex": ["T_{max} = \\sigma_H\\,S_v", "\\sigma_H = K_r\\cdot 1.35\\,(\\gamma_r z+\\gamma S+q) \\quad \\frac{K_r}{K_a} = 1.7\\to 1.2,\\; 2.5\\to 1.2,\\; 1.0", "\\sigma_H = K\\,\\frac{\\Sigma V}{L-2e} \\quad K: K_0 \\to K_a", "T_{max} = S_v\\left[1.35\\,\\gamma_r H D_{tmax}+1.35\\,\\gamma\\,\\frac{H_{ref}}{H}S+1.75\\,q\\right]K_a\\,\\Phi", "\\Phi_g = 0.16\\left(\\frac{S_{global}}{p_a}\\right)^{0.26}", "P_r = 2\\,F^{*}\\,\\sigma_v\\,L_e\\,R_c"],
+      "limits": ["Steel: the failure surface goes up from the toe and then straight up at 0.3 H from the face. Geosynthetics: a plane at 45° + φ/2.", "The length behind the surface must be at least 3 ft (0.9 m). Live load is left out of the pullout check.", "The Simplified Stiffness Method was fitted to measured walls and gives lower tension. Use it only with a known stiffness and good fill."],
+      "sources": [["FHWAMSE", "§3.4, §4.1, §4.4.9, Appendix C"]]
+    },
+    {
+      "id": "mse-reinforcement",
+      "topic": "Retaining wall",
+      "title": "MSE wall: strength of the reinforcement over time",
+      "tools": ["mse-wall"],
+      "summary": "Steel loses thickness to corrosion; geosynthetics lose strength to installation damage, creep and aging. The strength at the end of the design life is used.",
+      "formulas": ["Steel: Tal = Fy·Ac/b, with Ac from the thickness left after the design life", "Loss of steel on each side: (life - zinc life)·0.47 mil per year", "Geosynthetic: Tal = Tult/(RFID·RFCR·RFD)", "Check: φ·Tal·Rc/Tmax ≥ 1.0"],
+      "tex": ["T_{al} = \\frac{F_y\\,A_c}{b}", "E_r = (t_{life}-t_{zinc})\\cdot 0.47\\ \\text{mil per year}", "T_{al} = \\frac{T_{ult}}{RF_{ID}\\,RF_{CR}\\,RF_{D}}", "\\frac{\\phi\\,T_{al}\\,R_c}{T_{max}} \\ge 1.0"],
+      "limits": ["Resistance factors: strips 0.75, grids on a stiff face 0.65, geosynthetics 0.90 (0.80 with the Simplified Stiffness Method).", "The corrosion rates hold only for fill with pH 5 to 10, resistivity of 3,000 ohm-cm or more, and few chlorides and sulfates.", "Typical creep factors: polyester 1.5 to 2.5, polyethylene 2.6 to 5, polypropylene 4 to 5. Use the values of the product."],
+      "sources": [["FHWAMSE", "§3.5, §4.4.9"]]
+    },
+    {
+      "id": "mse-seismic",
+      "topic": "Retaining wall",
+      "title": "Earthquake on MSE and soil nail walls: average acceleration and sliding movement",
+      "tools": ["mse-wall", "soil-nail-wall"],
+      "summary": "The acceleration is averaged over the wall height. If a small movement is allowed, half of it is used. The yield coefficient ky is the acceleration at which sliding starts, and it gives the expected movement.",
+      "formulas": ["kh = α·kh0, α = 1 + 0.01·H·(0.5·SD1/kh0 - 1), H in ft", "MSE block: total force = PAE·cos δ + 0.5·kh·W", "Tension: Tmax + Tmd, with ΣTmd = kh·W of the active zone", "Movement on soil, in: log d = -1.51 - 0.74·log(ky/kh0) + 3.27·log(1 - ky/kh0) - 0.80·log kh0 + 1.59·log PGV", "PGV = 38·SD1, in/s"],
+      "tex": ["k_h = \\alpha\\,k_{h0} \\quad \\alpha = 1+0.01\\,H\\left(0.5\\,\\frac{S_{D1}}{k_{h0}}-1\\right)", "T_{HF} = P_{AE}\\cos\\delta + 0.5\\,k_h W", "T_{total} = T_{max}+T_{md} \\quad \\Sigma T_{md} = k_h W_a", "\\log d = -1.51-0.74\\log\\frac{k_y}{k_{h0}}+3.27\\log\\left(1-\\frac{k_y}{k_{h0}}\\right)-0.80\\log k_{h0}+1.59\\log PGV", "PGV = 38\\,S_{D1}"],
+      "limits": ["The thrust PAE contains the static thrust. It comes from trial wedges, so it also works for a broken slope.", "The height factor holds up to about 60 ft (18 m). Walls lower than 20 ft use the full site acceleration.", "The movement is an average of many records; real values can be twice as large or half as large.", "Caltrans uses a third of the peak acceleration when 5 in of movement is acceptable, and half of it for 1 to 2 in."],
+      "sources": [["FHWAMSE", "§6.1"], ["NCHRP611", "Chapters 5 and 7"], ["GEC7", "§4.9, §6.8"], ["CTGM", "Seismic Design of Earth Retaining Systems"]]
+    },
+    {
+      "id": "nail-force",
+      "topic": "Retaining wall",
+      "title": "Soil nail: force at the slip surface",
+      "tools": ["soil-nail-wall"],
+      "summary": "Where a slip surface crosses a nail, the nail gives the smallest of three forces: pullout of the length behind the surface, strength of the bar, and strength of the facing plus pullout of the length in front.",
+      "formulas": ["Pullout per length: rpo = π·qu·DDH", "Bar: Rt = At·fy", "T = min(rpo·Lbehind/FSpo, Rt/FSt, RF/FSf + rpo·Lfront/FSpo)", "Average of measured walls: Tmax = 0.75·Ka·γ·H·Sv·Sh in the upper two-thirds", "Head load: To = Tmax·[0.6 + 0.057·(S - 3)], S in ft"],
+      "tex": ["r_{po} = \\pi\\,q_u\\,D_{DH}", "R_t = A_t\\,f_y", "T = \\min\\left(\\frac{r_{po}L_{behind}}{FS_{po}},\\ \\frac{R_t}{FS_t},\\ \\frac{R_F}{FS_f}+\\frac{r_{po}L_{front}}{FS_{po}}\\right)", "T_{max} = 0.75\\,K_a\\,\\gamma\\,H\\,S_v\\,S_h", "T_o = T_{max}\\left[0.6+0.057\\,(S-3)\\right]"],
+      "limits": ["Safety factors (GEC-7 Table 5.1): pullout 2.0, bar 1.8 (2.0 for Grade 95 and 150); earthquake 1.5 and 1.35.", "LRFD: load factor 1.35; resistance factors 0.65 for pullout and 0.75 for the bar.", "Typical bond strength: drilled silty sand 15 to 22 psi, sand and gravel 15 to 26 psi, augered stiff clay 6 to 9 psi. Only load tests confirm it."],
+      "sources": [["GEC7", "§4.5.6, Table 4.4, §5.2, §6.6"], ["CTGM", "Soil Nail Walls"]]
+    },
+    {
+      "id": "nail-overall",
+      "topic": "Retaining wall",
+      "title": "Soil nail wall: overall stability, stages and sliding",
+      "tools": ["soil-nail-wall"],
+      "summary": "The nail forces act on the sliding mass where the surface crosses them, and the factor of safety is on the soil strength. The tool compares a planar wedge, a two-part wedge and three slice methods, and checks every cut before its nails are in.",
+      "formulas": ["Planar wedge: FS = [c·Ls + (W·cos α + T·sin β)·tan φ] / (W·sin α - T·cos β)", "Sliding of the block: FS = [c·BL + (W + Pa·sin βeq)·tan φ] / (Pa·cos βeq) ≥ 1.5", "βeq = atan(ΔH/(2·H)) for a slope that ends within 2 H"],
+      "tex": ["FS = \\frac{c\\,L_s+(W\\cos\\alpha+T\\sin\\beta)\\tan\\phi}{W\\sin\\alpha-T\\cos\\beta}", "FS = \\frac{c\\,B_L+(W+P_a\\sin\\beta_{eq})\\tan\\phi}{P_a\\cos\\beta_{eq}} \\ge 1.5", "\\beta_{eq} = \\arctan\\left(\\frac{\\Delta H}{2H}\\right)"],
+      "limits": ["β in the planar wedge is the angle between nail and slip plane.", "Required FS: 1.5 for critical structures, 1.35 for others; construction stages 1.25 to 1.33; earthquake 1.1.", "The example of GEC-7 Appendix C (SNAP-2) reports FS 1.51. With the printed soil values, the planar wedge formula gives 1.24, and this tool gives about the same with every method. The facing strengths match the example, and the nail forces are within 10% in total."],
+      "sources": [["GEC7", "§5.6, §5.7.3, Table 5.1, Appendix C"]]
+    },
+    {
+      "id": "nail-facing",
+      "topic": "Retaining wall",
+      "title": "Soil nail wall: facing",
+      "tools": ["soil-nail-wall"],
+      "summary": "The initial shotcrete facing and the final concrete facing must carry the nail head load in bending and in punching. Headed studs tie the plate to the final facing.",
+      "formulas": ["Moment per width: m = a·fy·[h/2 - a·fy/(1.7·f'c)]", "Bending: RFF = CF·8·(m at the head + m at midspan)·Sh/Sv", "Punching: RFP = 0.58·√f'c·π·D'c·hc, in kip, psi and ft", "Studs: RFH = N·As·fy"],
+      "tex": ["m = a\\,f_y\\left(\\frac{h}{2}-\\frac{a\\,f_y}{1.7\\,f'_c}\\right)", "R_{FF} = C_F\\cdot 8\\,(m_{head}+m_{mid})\\,\\frac{S_h}{S_v}", "R_{FP} = 0.58\\sqrt{f'_c}\\;\\pi\\,D'_c\\,h_c", "R_{FH} = N\\,A_s\\,f_y"],
+      "limits": ["CF covers uneven soil pressure: 2.0 for 4 in, 1.5 for 6 in, 1.0 for 8 in of initial facing; 1.0 for the final facing.", "Punching cone, initial facing: D'c = plate width + h. Final facing: the smaller of stud spacing + hc and 2 hc.", "Safety factors: bending and punching 1.5; studs 2.0 (A307) or 1.7 (A325).", "Usual bearing plate: 8 x 8 x 3/4 in or larger. Keep 2 in of cover over the studs."],
+      "sources": [["GEC7", "§5.8, §6.6"]]
+    },
+    {
+      "id": "nail-heave",
+      "topic": "Retaining wall",
+      "title": "Soil nail wall: basal heave in clay",
+      "tools": ["soil-nail-wall"],
+      "summary": "Soft clay below the base can fail under the weight of the wall, because the facing does not reach below the cut.",
+      "formulas": ["FS = 5.14·Su/(γ·H + q)"],
+      "tex": ["FS = \\frac{5.14\\,S_u}{\\gamma H+q}"],
+      "limits": ["Required FS: 2.0 short-term, 2.5 permanent.", "This is for a wide and long excavation. A narrow one or a stiff layer close below is safer."],
+      "sources": [["GEC7", "§5.6.6, Eq. 5.10 to 5.16"]]
+    },
+    {
+      "id": "nail-movement",
+      "topic": "Retaining wall",
+      "title": "Soil nail wall: movement and layout",
+      "tools": ["soil-nail-wall"],
+      "summary": "Nails need some movement to take load, so the top of the wall moves most. The estimate comes from measured walls.",
+      "formulas": ["Top, horizontal ≈ vertical: H/1000 stiff soil, H/500 sand, H/333 fine-grained soil", "Reach behind the wall: C·(1 - tan α)·H, C = 0.8, 1.25, 1.5"],
+      "tex": ["\\delta_h \\approx \\delta_v = \\frac{H}{1000},\\ \\frac{H}{500},\\ \\frac{H}{333}", "D_{DEF} = C\\,(1-\\tan\\alpha)\\,H \\quad C = 0.8,\\ 1.25,\\ 1.5"],
+      "limits": ["Holds for L/H of 0.7 or more and an overall FS of 1.5 or more.", "Usual layout: spacing 4 to 6.5 ft, at most 42 sq ft per nail, inclination 10° to 20°, length 0.7 H or more to start.", "Not suited to soft clay, clean loose sand, or ground with water above the base."],
+      "sources": [["GEC7", "§5.9, §6.3, §2.7"], ["CTGM", "Soil Nail Walls"]]
     },
     {
       "id": "cantilever-wall",

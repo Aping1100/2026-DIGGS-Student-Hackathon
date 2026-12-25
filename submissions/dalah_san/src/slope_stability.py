@@ -229,7 +229,7 @@ class Slices:
             xc = x[rows, j] + f * (x[rows, j + 1] - x[rows, j])
             hit &= xc > a["x"]
             far = (xc - a["x"]) / ci
-            T = np.where(hit, a["T"] * np.clip((a["free"] + a["bond"] - far) / a["bond"], 0, 1), 0.0)
+            T = np.where(hit, a["pull"](far) if "pull" in a else a["T"] * np.clip((a["free"] + a["bond"] - far) / a["bond"], 0, 1), 0.0)  # soil nails bring their own function
             yc = a["y"] - (xc - a["x"]) * math.tan(a["inc"])
             self.V[rows, j] += T * si
             self.H[rows, j] -= T * ci
@@ -389,7 +389,7 @@ def _bounds(s: Section, wide: float = 1.0) -> Tuple[float, float, float, float]:
     xl0 = max(s.gx[0], front - wide * (1.2 * s.H + 1.6 * under))
     xr1 = min(s.gx[-1], back + wide * (1.6 * s.H + 1.6 * under + s.crack))
     if s.kind == "wall":
-        return xl0, front - 1e-3, back + 2 * STEP + 1e-3, xr1
+        return xl0, front - (1e-3 if s.under else 0.0), back + 2 * STEP + 1e-3, xr1  # without a buried base the surface may start at the toe
     top = s.crest - 0.35 * (s.crest - s.gx[0]) if s.kind == "points" else 0.6 * s.crest
     return xl0, max(top, 1e-3), 0.3 * s.crest, xr1
 
@@ -592,6 +592,21 @@ def find(s: Section, methods: Sequence[str], polyline: bool = True) -> Dict[str,
         if line is not None:
             out["line"] = line
     return out
+
+
+def critical_circle(s: Section) -> Tuple[float, Slices, str]:
+    """Lowest FS by Bishop, with Spencer on the same circle; a quick search for the wall tools."""
+    p, F, step, box = coarse(s)
+    if not (F < BAD).any():
+        raise InputError("No slip surface was found for overall stability. Check the geometry and the soil values.")
+    _, best = refine(s, "bishop", _pick(p, F, 4, 1.5 * step), step, box)
+    for n in (N_FINAL, N_SEARCH):  # a circle at the limit of a method may solve only with the slices of the search
+        sl = _circles(s, best[None], n)
+        fs = {m: float(sl.solve(m)[0]) for m in ("bishop", "spencer")}
+        m = min(fs, key=fs.get)
+        if fs[m] < BAD:
+            return fs[m], sl, m
+    raise InputError("No slip surface was found for overall stability. Check the geometry and the soil values.")
 
 
 # ---------------------------------------------------------------------------
