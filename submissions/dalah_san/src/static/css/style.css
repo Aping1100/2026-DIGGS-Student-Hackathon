@@ -456,9 +456,9 @@ body > * {
 }
 
 .menu-item .star-liquefaction { --star-transform: scale(1.00); }
-.menu-item .star-deep { --star-transform: scale(1.05) rotate(10deg); }
+.menu-item .star-deep { --star-transform: scale(1.05); }
 .menu-item .star-shallow { --star-transform: scale(0.95); }
-.menu-item .star-pile { --star-transform: scale(1.08) rotate(-8deg); }
+.menu-item .star-pile { --star-transform: scale(1.08); }
 .menu-item .star-retaining { --star-transform: scale(1.02); }
 .menu-item .star-slope { --star-transform: scale(1.02); }
 
@@ -482,11 +482,6 @@ body > * {
     paint-order: stroke fill;
 }
 
-.menu-item .icon-custom-star svg .star-outline-only {
-    fill: transparent;
-    stroke: currentColor;
-    stroke-width: 1.8;
-}
 .feature-star-icon.icon-custom-star-card {
     display: inline-flex;
     align-items: center;
@@ -505,11 +500,6 @@ body > * {
     paint-order: stroke fill;
 }
 
-.feature-star-icon.icon-custom-star-card svg .star-outline-only {
-    fill: transparent;
-    stroke: currentColor;
-    stroke-width: 2.0;
-}
 
 .menu-item-title-wrap {
     display: inline-flex;
@@ -2399,9 +2389,9 @@ input[type="radio"]:checked {
 }
 
 .feature-star-icon.star-liquefaction { transform: scale(1.00); }
-.feature-star-icon.star-deep { transform: scale(1.04) rotate(6deg); }
+.feature-star-icon.star-deep { transform: scale(1.04); }
 .feature-star-icon.star-shallow { transform: scale(0.98); }
-.feature-star-icon.star-pile { transform: scale(1.04) rotate(-6deg); }
+.feature-star-icon.star-pile { transform: scale(1.04); }
 .feature-star-icon.star-retaining { transform: scale(1.02); }
 .feature-star-icon.star-slope { transform: scale(1.02); }
 
