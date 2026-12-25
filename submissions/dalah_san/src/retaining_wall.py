@@ -418,7 +418,7 @@ def _report(p, main, others) -> Report:
         rep.warnings.append("Passive resistance is counted. Use it only if the soil in front of the toe cannot be removed or eroded.")
     rep.notes += [
         "Results are per unit length of wall. Loads are unfactored (service).",
-        "Not checked here: overall slope stability, settlement, and reinforcement design.",
+        "Not checked here: overall stability (see the Slope Stability page), settlement, and reinforcement design.",
         "The soil on top of the toe is ignored (safe side).",
     ]
     if not p["water"]:

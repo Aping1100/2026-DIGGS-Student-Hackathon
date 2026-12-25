@@ -461,6 +461,7 @@ body > * {
 .menu-item .star-shallow { --star-transform: scale(0.95); }
 .menu-item .star-pile { --star-transform: scale(1.08) rotate(-8deg); }
 .menu-item .star-retaining { --star-transform: scale(1.02); }
+.menu-item .star-slope { --star-transform: scale(1.02); }
 
 /* Custom star icons (all modules): reference-style SVGs, unified sizing */
 .menu-item .icon-custom-star {
@@ -2403,6 +2404,7 @@ input[type="radio"]:checked {
 .feature-star-icon.star-shallow { transform: scale(0.98); }
 .feature-star-icon.star-pile { transform: scale(1.04) rotate(-6deg); }
 .feature-star-icon.star-retaining { transform: scale(1.02); }
+.feature-star-icon.star-slope { transform: scale(1.02); }
 
 /* DIGGS Import button hover (no movement, just subtle highlight) */
 #diggs-import-data-btn:hover {

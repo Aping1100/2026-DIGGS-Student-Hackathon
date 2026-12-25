@@ -20,6 +20,7 @@ Current completed modules used for submission:
 - Excavation movement and adjacent building (wall movement, ground settlement, damage class by two methods)
 - Pile foundation (capacity, group, settlement, uplift, lateral load, downdrag)
 - Retaining wall (overturning, sliding, bearing, optional water and earthquake)
+- Slope and overall stability of slopes, walls and anchored cuts (Ordinary, Bishop, Janbu, Spencer and Morgenstern-Price, with a search for the critical slip surface, water, surcharge, tension crack and earthquake)
 - Knowledge Base page: the methods, formulas, limits and sources behind the design tools
 - Soil data by hand or from a DIGGS file on every soil tool (preset file or your own upload, up to 60 MB). Imported values stay editable. φ' and Su are estimates from SPT N and are marked as such
 - Earth pressure by several methods, side by side: Rankine, Coulomb, Caquot-Kerisel (log spiral) and at-rest; the IBC Table 1610.1 loads for retaining walls; Terzaghi-Peck, FHWA and Henkel diagrams for struts and anchors

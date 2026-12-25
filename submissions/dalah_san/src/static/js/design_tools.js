@@ -1,5 +1,5 @@
 /*
- * Design tools: Retaining Wall, Pile Foundation, Settlement, Supported Wall, Anchors and Struts, Cantilever Excavation, Knowledge Base.
+ * Design tools: Retaining Wall, Pile Foundation, Settlement, Supported Wall, Anchors and Struts, Slope Stability, Cantilever Excavation, Knowledge Base.
  * One result window shows checks, figures and tables on the page; Excel is an optional download.
  */
 (function () {
@@ -13,7 +13,7 @@
         length: ['m', 'ft', 3.280839895], settlement: ['mm', 'in', 1 / 25.4], gamma: ['kN/m³', 'pcf', 6.365880354],
         stress: ['kPa', 'ksf', 1 / 47.88025898], force: ['kN', 'kip', 1 / 4.4482216153], moment: ['kN·m', 'kip·ft', 0.7375621493],
         modulus: ['GPa', 'ksi', 145.0377377], soil_modulus: ['MPa', 'ksf', 20.88543423], cv: ['m²/yr', 'ft²/yr', 10.76391042], steel: ['MPa', 'ksi', 0.1450377377], inertia_run: ['cm⁴/m', 'in⁴/ft', 0.3048 / 41.62314256], nh: ['kN/m³', 'pci', 0.0036839606],
-        lengths: ['m', 'ft', 3.280839895], section: ['cm³', 'in³', 1 / 16.387064], section_m: ['cm³/m', 'in³/ft', 0.0186000744], steel_area: ['cm²', 'in²', 0.15500031], steel_area_run: ['cm²/m', 'in²/ft', 0.0472440945],
+        lengths: ['m', 'ft', 3.280839895], forces: ['kN', 'kip', 1 / 4.4482216153], section: ['cm³', 'in³', 1 / 16.387064], section_m: ['cm³/m', 'in³/ft', 0.0186000744], steel_area: ['cm²', 'in²', 0.15500031], steel_area_run: ['cm²/m', 'in²/ft', 0.0472440945],
         force_m: ['kN/m', 'kip/ft', 0.0685217659], temperature: ['°C', '°F', 1.8], angle: ['°', '°', 1], none: ['', '', 1],
     };
     const tidy = (v) => String(Number(Number(v).toPrecision(4)));
@@ -359,6 +359,187 @@
         return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Section through the supported excavation with its anchors or struts">${out.join('')}</svg>`;
     }
 
+    /* ------------------------------------------------------------------ input sketch of the pile and its group */
+    function pileDiagram(value, unit, rows) {
+        const W = 560, H = 430, top = 92, base = H - 16;
+        const num = (k, usual) => { const v = parseFloat(value(k)); return v > 0 ? v : usual; };
+        const zero = (k) => Math.max(0, parseFloat(value(k)) || 0);
+        const text = (k, sym) => (value(k) !== '' ? `${sym} = ${value(k)} ${unit(k)}`.trim() : sym);
+        const label = (x, y, t, anchor = 'middle') => `<text x="${x}" y="${y}" text-anchor="${anchor}">${esc(t)}</text>`;
+        const B = num('diameter', 0.8), L = num('length', 20), head = zero('head_depth'), lateral = zero('lateral'), eh = lateral ? zero('lateral_height') : 0;
+        const s = (base - top - 8) / Math.max(1.22 * (head + L), 1), right = 352, mid = 186;
+        const Y = (v) => +(top + v * s).toFixed(1), tip = Y(head + L), half = Math.max(5, Math.min(34, B * s / 2));
+        const dim = (k, d, body) => `<g class="dt-dim" data-dim="${k}"><path class="dt-hit" d="${d}"/><path d="${d}"/>${body}</g>`;
+        const tick = (x, y) => `<path d="M${x - 4} ${y + 4}L${x + 4} ${y - 4}"/>`;
+        const out = [];
+        let z = 0;
+        rows.forEach((r, i) => {
+            const end = i === rows.length - 1 ? Infinity : Number(r.bottom), y1 = Math.min(Y(z), base), y2 = Math.min(Y(Math.max(end, z)), base);
+            if (y2 > y1) out.push(`<path class="${r.type === 'U' ? 'dt-ground' : 'dt-backfill'}" d="M10 ${y1}H${right}V${y2}H10Z"/>`);
+            if (y2 > y1 + 14) out.push(label(right - 8, y1 + 16, r.code || '', 'end'));
+            if (y2 < base && y2 > y1) out.push(`<path class="dt-guide" d="M10 ${y2}H${right}"/>`);
+            z = Math.max(z, end);
+        });
+        out.push(`<path class="dt-surface" d="M10 ${top}H${right}"/>`);
+        const shape = value('shape'), y0 = lateral && !head ? Math.max(Y(-eh), 54) : Y(head);
+        if (shape === 'pipe' || shape === 'h') out.push(`<path class="dt-surface" d="M${mid - half} ${y0}V${tip}M${mid + half} ${y0}V${tip}${shape === 'pipe' ? '' : `M${mid} ${y0}V${tip}`}"/>`);
+        else out.push(`<rect class="dt-concrete" x="${mid - half}" y="${y0}" width="${2 * half}" height="${(tip - y0).toFixed(1)}"/>`);
+        out.push(`<g class="dt-dim" data-dim="load"><path d="M${mid} ${y0 - 42}V${y0 - 6}m-5 -8l5 8l5 -8"/>${label(mid + 10, y0 - 28, text('load', 'P'), 'start')}</g>`);
+        if (zero('uplift')) out.push(`<g class="dt-dim" data-dim="uplift"><path d="M${mid - 14} ${y0 - 6}V${y0 - 42}m-5 8l5 -8l5 8"/>${label(mid - 24, y0 - 28, text('uplift', 'U'), 'end')}</g>`);
+        if (lateral) out.push(`<g class="dt-dim" data-dim="lateral"><path d="M${mid - half - 44} ${y0 + 6}H${mid - half - 4}m-8 -5l8 5l-8 5"/>${label(mid - half - 50, y0 + 1, text('lateral', 'V'), 'end')}</g>`);
+        const xl = mid - half - 26;
+        out.push(dim('length', `M${xl} ${Y(head)}V${tip}`, `${tick(xl, Y(head))}${tick(xl, tip)}${label(xl - 8, (Y(head) + tip) / 2 + 26, text('length', 'L'), 'end')}`));
+        if (head > 0) out.push(dim('head_depth', `M${xl} ${top}V${Y(head)}`, `${tick(xl, top)}${label(xl - 8, (top + Y(head)) / 2 + 5, text('head_depth', 'Head'), 'end')}`));
+        out.push(dim('diameter', `M${mid - half} ${tip + 12}H${mid + half}`, `${tick(mid - half, tip + 12)}${tick(mid + half, tip + 12)}${label(mid, tip + 30, text('diameter', 'B'))}`));
+        const dw = parseFloat(value('water_depth'));
+        if (dw >= 0 && Y(dw) < base) out.push(`<g class="dt-dim dt-water" data-dim="water_depth"><path stroke-dasharray="8 4" d="M10 ${Y(dw)}H${right}"/>${label(16, Y(dw) - 5, text('water_depth', 'dw'), 'start')}</g>`);
+        if (value('downdrag') === 'true') {
+            const a = Y(zero('dd_top')), b = Math.min(Y(num('dd_bottom', 8)), base), x = mid + half + 10;
+            if (b > a) out.push(dim('dd_bottom', `M${x + 14} ${a}V${b}`, `${[0.2, 0.5, 0.8].map((k) => `<path d="M${x} ${(a + (b - a) * k - 9).toFixed(1)}v18m-4 -7l4 7l4 -7"/>`).join('')}${label(x + 22, (a + b) / 2 + 5, 'Downdrag', 'start')}`));
+        }
+        // plan of the group
+        const n1 = Math.max(1, Math.min(12, Math.round(num('n1', 1)))), n2 = Math.max(1, Math.min(12, Math.round(num('n2', 1)))), sp = Math.max(num('spacing', 3 * B), B);
+        const px = 384, pw = W - 10 - px, cx = px + pw / 2, cy = 214, k = Math.min((pw - 26) / ((n1 - 1) * sp + B), 170 / ((n2 - 1) * sp + B), 34 / B);
+        const PX = (i) => +(cx + (i - (n1 - 1) / 2) * sp * k).toFixed(1), PY = (j) => +(cy + (j - (n2 - 1) / 2) * sp * k).toFixed(1), r = Math.max(2, B * k / 2);
+        out.push(label(cx, 84, 'Plan of the group'));
+        const edge = r + 9;
+        if (n1 * n2 > 1) out.push(`<rect class="dt-guide" fill="none" x="${PX(0) - edge}" y="${PY(0) - edge}" width="${PX(n1 - 1) - PX(0) + 2 * edge}" height="${PY(n2 - 1) - PY(0) + 2 * edge}"/>`);
+        for (let i = 0; i < n1; i++) for (let j = 0; j < n2; j++) {
+            out.push(shape === 'square' || shape === 'h' ? `<rect class="dt-concrete" x="${PX(i) - r}" y="${PY(j) - r}" width="${2 * r}" height="${2 * r}"/>` : `<circle class="dt-concrete" cx="${PX(i)}" cy="${PY(j)}" r="${r}"/>`);
+        }
+        const low = PY(n2 - 1) + edge + 14;
+        if (n1 > 1) out.push(dim('spacing', `M${PX(0)} ${low}H${PX(1)}`, `${tick(PX(0), low)}${tick(PX(1), low)}`));
+        if (n1 * n2 > 1) out.push(`<g class="dt-dim" data-dim="spacing">${label(cx, low + 22, text('spacing', 's'))}</g>`);
+        out.push(`<g class="dt-dim" data-dim="n1">${label(cx, low + 44, `${n1} × ${n2} pile${n1 * n2 > 1 ? 's' : ''}`)}</g>`);
+        return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Section through the pile and the soil layers, with a plan of the pile group">${out.join('')}</svg>`;
+    }
+
+    /* ------------------------------------------------------------------ input sketch of the slope or wall */
+    function slopeDiagram(value, unit, rows) {
+        const W = 560, HT = 400, base = HT - 14;
+        const num = (k, usual) => { const v = parseFloat(value(k)); return v > 0 ? v : usual; };
+        const zero = (k) => Math.max(0, parseFloat(value(k)) || 0);
+        const list = (k) => value(k).split(/[,;]/).filter((v) => v.trim() !== '').map(Number).filter(Number.isFinite);
+        const text = (k, sym) => (value(k) !== '' ? `${sym} = ${value(k)} ${unit(k)}`.trim() : sym);
+        const label = (x, y, t, anchor = 'middle') => `<text x="${x}" y="${y}" text-anchor="${anchor}">${esc(t)}</text>`;
+        const kind = value('geometry'), wall = kind === 'wall';
+        const datum = kind === 'points' && list('ground_y').length ? Math.min(...list('ground_y')) : 0;
+        let H = num('height', 10), crest = wall ? 0 : num('slope_ratio', 2) * H, pts;
+        const rise = Math.tan((Math.min(40, zero('back_slope')) * Math.PI) / 180);
+        if (kind === 'points') {
+            const x = list('ground_x'), y = list('ground_y');
+            pts = x.map((v, i) => [v, y[i]]).filter((p) => Number.isFinite(p[1]));
+            if (pts.length < 2) pts = [[0, 0], [20, 10]];
+            const low = Math.min(...pts.map((p) => p[1]));
+            H = Math.max(...pts.map((p) => p[1])) - low || 1;
+            pts = pts.map(([a, b]) => [a, b - low]);
+            crest = pts.find((p) => p[1] >= H - 1e-9)[0];
+        }
+        const D = wall ? zero('wall_depth') : 0, long = value('anchors') === 'yes' ? ['anchor_free', 'anchor_bond'].reduce((sum, k) => sum + (list(k).length ? Math.max(0, ...list(k)) : 0.6 * H), 0) : 0;
+        const side = Math.max(1.1 * H, 0.35 * crest, wall ? 1.08 * long : 1.08 * long - 0.8 * crest);
+        const x0 = pts ? pts[0][0] - 0.2 * H : -Math.max(0.9 * H, 0.3 * crest), x1 = pts ? pts[pts.length - 1][0] + 0.2 * H : crest + side;
+        if (!pts) pts = [[0, 0], [crest, H], [x1, H + (x1 - crest) * rise]];
+        const peak = Math.max(...pts.map((p) => p[1])), deep = Math.max(0.45 * H, 1.35 * D);
+        const s = Math.min((W - 20) / (x1 - x0), (base - 62) / (peak + deep));
+        const X = (v) => +(10 + ((W - 20) - s * (x1 - x0)) / 2 + (v - x0) * s).toFixed(1), Y = (v) => +(62 + (peak - v) * s).toFixed(1), bottom = Math.min(base, Y(-deep));
+        const ground = (x) => {
+            if (x <= pts[0][0]) return pts[0][1];
+            for (let i = 1; i < pts.length; i++) if (x <= pts[i][0]) return pts[i][0] === pts[i - 1][0] ? pts[i][1] : pts[i - 1][1] + ((x - pts[i - 1][0]) / (pts[i][0] - pts[i - 1][0])) * (pts[i][1] - pts[i - 1][1]);
+            return pts[pts.length - 1][1];
+        };
+        const line = pts.map(([a, b]) => `L${X(a)} ${Y(b)}`).join(''), face = `M${X(x0)} ${Y(pts[0][1])}${line}L${X(x1)} ${Y(pts[pts.length - 1][1])}`;
+        const dim = (k, d, body) => `<g class="dt-dim" data-dim="${k}"><path class="dt-hit" d="${d}"/><path d="${d}"/>${body}</g>`;
+        const tick = (x, y) => `<path d="M${x - 4} ${y + 4}L${x + 4} ${y - 4}"/>`;
+        const out = [`<defs><clipPath id="dt-slope-clip"><path d="${face}V${bottom}H${X(x0)}Z"/></clipPath></defs><g clip-path="url(#dt-slope-clip)">`];
+        let z = 0;
+        rows.forEach((r, i) => {
+            const end = i === rows.length - 1 ? Infinity : Number(r.bottom), y1 = i ? Y(H - z) : 0, y2 = Math.min(Y(H - Math.max(end, z)), bottom);
+            if (y2 > y1) out.push(`<path class="${r.type === 'U' ? 'dt-ground' : 'dt-backfill'}" d="M0 ${y1}H${W}V${y2}H0Z"/>`);
+            if (y2 > y1 && y2 < bottom) out.push(`<path class="dt-guide" d="M0 ${y2}H${W}"/>`);
+            z = Math.max(z, end);
+        });
+        out.push('</g>');
+        z = 0;
+        rows.forEach((r, i) => {
+            const end = i === rows.length - 1 ? Infinity : Number(r.bottom), y1 = Math.max(Y(H - z), Y(ground(x1))), y2 = Math.min(Y(H - Math.max(end, z)), bottom);
+            if (y2 > y1 + 14) out.push(label(X(x1) - 6, y1 + 16, r.code || '', 'end'));
+            z = Math.max(z, end);
+        });
+        const water = value('water');
+        if (water === 'levels') {
+            const back = H - zero('water_depth'), front = -(parseFloat(value('water_front')) || 0), at = crest + num('water_distance', H);
+            const enter = front > 0 && !wall && kind !== 'points' ? (front / H) * crest : 0;
+            const d = wall ? `M${X(x0)} ${Y(front)}H${X(0)}V${Y(back)}H${X(x1)}`
+                : `M${X(x0)} ${Y(front)}H${X(enter)}` + Array.from({ length: 41 }, (_, i) => enter + ((x1 - enter) * i) / 40).map((x) => `L${X(x)} ${Y(Math.min(ground(x), at > enter ? Math.min(back, front + ((back - front) * (x - enter)) / (at - enter)) : back))}`).join('');
+            out.push(`<g class="dt-dim dt-water" data-dim="water_depth"><path stroke-dasharray="8 4" d="${d}"/>${label(X(x1) - 6, Y(Math.min(back, ground(x1))) - 6, text('water_depth', 'dw'), 'end')}</g>`);
+        } else if (water === 'points') {
+            const x = list('water_x'), y = list('water_y');
+            if (x.length > 1 && x.length === y.length) out.push(`<g class="dt-dim dt-water" data-dim="water_y"><path stroke-dasharray="8 4" d="M${x.map((v, i) => `${X(v)} ${Y(y[i] - datum)}`).join('L')}"/></g>`);
+        }
+        out.push(`<path class="dt-surface" d="${face}"/>`);
+        if (wall) {
+            const a = zero('base_front'), b = zero('base_back');
+            out.push(`<rect class="dt-concrete" x="${X(0) - 7}" y="${Y(H) - 4}" width="7" height="${(Y(-D) - Y(H) + 4).toFixed(1)}"/>`);
+            if (a + b > 0) out.push(`<rect class="dt-concrete" x="${X(-a) - 7}" y="${Y(-D) - 8}" width="${(X(b) - X(-a) + 7).toFixed(1)}" height="8"/>`);
+            if (D > 0) out.push(dim('wall_depth', `M${X(0) - 24} ${Y(0)}V${Y(-D)}`, `${tick(X(0) - 24, Y(0))}${tick(X(0) - 24, Y(-D))}${label(X(0) - 32, (Y(0) + Y(-D)) / 2 + 5, text('wall_depth', 'D'), 'end')}`));
+        }
+        if (value('anchors') === 'yes') {
+            const inc = (zero('anchor_inclination') * Math.PI) / 180, c = Math.cos(inc), n = Math.sin(inc), free = list('anchor_free'), bond = list('anchor_bond');
+            out.push('<g class="dt-dim" data-dim="anchor_depths">');
+            list('anchor_depths').filter((d) => d >= 0 && d < H).forEach((d, i) => {
+                const f = free[i] ?? free[0] ?? 0.6 * H, e = f + (bond[i] ?? bond[0] ?? 0.6 * H), y = H - d;
+                let x = 0;
+                for (let k = 0; k <= 400 && !wall; k++) { x = pts[0][0] + ((crest - pts[0][0]) * k) / 400; if (ground(x) >= y) break; }
+                out.push(`<path d="M${X(x)} ${Y(y)}L${X(x + f * c)} ${Y(y - f * n)}"/><path style="stroke-width:7" d="M${X(x + f * c)} ${Y(y - f * n)}L${X(x + e * c)} ${Y(y - e * n)}"/>`);
+            });
+            out.push('</g>');
+        }
+        if (value('surface') === 'own') {
+            const cx = parseFloat(value('circle_x')), cy = parseFloat(value('circle_y')) - datum, R = parseFloat(value('circle_r'));
+            if (Number.isFinite(cx + cy) && R > 0) {
+                const p = Array.from({ length: 161 }, (_, i) => cx - R + (R * i) / 80).map((x) => [x, cy - Math.sqrt(Math.max(R * R - (x - cx) ** 2, 0))]).filter(([x, y]) => x > x0 && x < x1 && y < ground(x) && Y(y) < bottom);
+                if (p.length > 1) out.push(`<g class="dt-dim" data-dim="circle_r"><path d="M${p.map(([x, y]) => `${X(x)} ${Y(y)}`).join('L')}"/></g>`);
+            }
+        }
+        const q = zero('surcharge_q');
+        if (q) {
+            const a = crest + Math.max(zero('surcharge_from'), wall ? 1e-6 : 0), b = Math.min(value('surcharge_width') === '' ? x1 : a + num('surcharge_width', 1), x1), n = Math.max(1, Math.min(14, Math.floor((X(b) - X(a)) / 22)));
+            if (b > a) {
+                const arrows = Array.from({ length: n + 1 }, (_, i) => a + ((b - a) * i) / n).map((x) => { const u = X(x), v = Y(ground(x)); return `M${u} ${v - 20}V${v - 3}M${u - 3} ${v - 8}L${u} ${v - 3}L${u + 3} ${v - 8}`; }).join('');
+                out.push(`<g class="dt-dim" data-dim="surcharge_q"><path d="${arrows}M${X(a)} ${Y(ground(a)) - 20}L${X(b)} ${Y(ground(b)) - 20}"/>${label((X(a) + X(b)) / 2, Y(ground(b)) - 27, text('surcharge_q', 'q'))}</g>`);
+            }
+        }
+        const zc = zero('crack_depth');
+        if (zc) { const x = Math.min(crest + 0.35 * H, x1); out.push(dim('crack_depth', `M${X(x)} ${Y(ground(x))}V${Y(ground(x) - zc)}`, label(X(x) + 6, Y(ground(x) - zc) + 4, 'Crack', 'start'))); }
+        if (kind !== 'points') {
+            const dx = X(x0) + 30, hy = (Y(0) + Y(H)) / 2;
+            out.push(dim('height', `M${dx} ${Y(0)}V${Y(H)}`, `${tick(dx, Y(0))}${tick(dx, Y(H))}<path class="dt-guide" d="M${dx - 10} ${Y(H)}H${X(crest) - 8}"/>${label(dx + 8, hy, text('height', 'H'), 'start')}`));
+            if (!wall) out.push(`<g class="dt-dim" data-dim="slope_ratio">${label(X(crest / 2) - 10, Y(H / 2) - 8, `${value('slope_ratio')}H : 1V`, 'end')}</g>`);
+        }
+        if (zero('kh')) out.push(`<g class="dt-dim" data-dim="kh"><path d="M64 26H24m8 -5l-8 5l8 5"/>${label(72, 31, `kh = ${value('kh')}`, 'start')}</g>`);
+        return `<svg viewBox="0 0 ${W} ${Math.round(bottom + 10)}" role="img" aria-label="Section through the slope or wall with its soil layers">${out.join('')}</svg>`;
+    }
+
+    // Wall, soil, water, surcharge and support depths typed in the anchors and struts tab
+    function copyWall(page) {
+        const from = (k) => byId(`dt-support-design-${k}`)?.value ?? '', set = (k, v) => { byId(`dt-slope-stability-${k}`).value = v; };
+        const imperial = document.querySelector('input[name="dt-support-design-units"]:checked').value;
+        page.querySelector(`input[name="dt-slope-stability-units"][value="${imperial}"]`).click();
+        const H = Number(from('de')), anchored = from('support') === 'anchor';
+        set('geometry', 'wall'); set('height', from('de')); set('wall_depth', tidy(Math.max(0, Number(from('dl')) - H))); set('base_front', 0); set('base_back', 0); set('back_slope', 0);
+        const wet = from('water_depth') !== '' && Number(from('water_depth')) < H;
+        set('water', wet ? 'levels' : 'none'); set('water_depth', wet ? from('water_depth') : ''); set('water_front', 0);
+        set('surcharge_q', from('surcharge_q')); set('surcharge_from', 0); set('surcharge_width', '');
+        const rows = [...document.querySelectorAll('#support-design-page .dt-layers tbody tr')].map((tr) => ['code', 'type', 'bottom', 'gamma', 'phi', 'su'].map((k) => tr.querySelector(`[data-key="${k}"]`)).map((el) => (el.disabled ? '' : el.value)));
+        set('anchors', anchored ? 'yes' : 'none');
+        if (anchored) {
+            ['inclination', 'spacing'].forEach((k) => set(`anchor_${k}`, from(k)));
+            set('anchor_depths', from('supports')); set('anchor_free', from('free_length')); set('anchor_bond', from('bond_length')); set('anchor_load', '');
+        }
+        setLayers('slope-stability', rows.map(([code, type, bottom, gamma, phi, su]) => [code, type, bottom, gamma, phi, 0, su]));
+        return `Wall, soil, water and surcharge were copied.${anchored ? ' Type the anchor loads, free lengths and bond lengths from the results of that tab.' : ' Struts are not counted: they cannot hold a mass that slides under the wall.'}`;
+    }
+
     // Excavation, soil, water and support depths typed in the supported wall tab
     function copySupports(page) {
         const d = wallPayload('diaphragm'), tool = 'support-design', set = (k, v) => { byId(`dt-${tool}-${k}`).value = v; }, notes = [];
@@ -510,8 +691,46 @@
                 hint: "D (sand) uses φ'. U (clay) uses Su and total stress.",
             },
         },
+        'slope-stability': {
+            page: 'slope-stability-page', title: 'Slope & Overall Stability', note: 'Slopes, retaining walls and supported cuts: five methods of slices, with a search for the critical slip surface.',
+            diagram: slopeDiagram, copy: ['Copy from Anchors & Struts', copyWall],
+            sections: [
+                ['Ground', [
+                    ['geometry', 'Shape', null, 'slope', [['slope', 'Simple slope'], ['wall', 'Wall or supported cut'], ['points', 'Own section (points)']]],
+                    ['height', 'Height H', 'length', 10, null, { geometry: ['slope', 'wall'] }], ['slope_ratio', 'Slope, horizontal to 1 vertical', 'none', 2, null, { geometry: ['slope'] }],
+                    ['wall_depth', 'Wall bottom below the ground in front', 'length', 3, null, { geometry: ['wall'] }], ['base_front', 'Base in front of the wall face', 'length', 0, null, { geometry: ['wall'] }],
+                    ['base_back', 'Base behind the wall face', 'length', 0, null, { geometry: ['wall'] }],
+                    ['ground_x', 'Ground x, left (toe) to right', 'lengths', '0, 12, 16, 26, 40', null, { geometry: ['points'] }], ['ground_y', 'Ground elevations', 'lengths', '0, 5, 5, 10, 10', null, { geometry: ['points'] }],
+                    ['back_slope', 'Ground slope behind the crest', 'angle', 0, null, { geometry: ['slope', 'wall'] }]]],
+                ['Water', [
+                    ['water', 'Water', null, 'levels', [['none', 'None'], ['levels', 'Level behind and in front'], ['points', 'Water line (points)'], ['ru', 'Pore pressure ratio ru']]],
+                    ['water_depth', 'Water depth behind, below the crest', 'length', 4, null, { water: ['levels'] }], ['water_front', 'Water depth in front, below the toe (minus = above)', 'length', 0, null, { water: ['levels'] }],
+                    ['water_distance', 'Distance of the level behind the crest (blank = H)', 'length', '', null, { water: ['levels'], geometry: ['slope', 'points'] }],
+                    ['water_x', 'Water line x', 'lengths', '0, 20, 40', null, { water: ['points'] }], ['water_y', 'Water line elevations', 'lengths', '0, 4, 7', null, { water: ['points'] }], ['ru', 'ru', 'none', 0.2, null, { water: ['ru'] }]]],
+                ['Loads', [
+                    ['surcharge_q', 'Surcharge q', 'stress', 10], ['surcharge_from', 'Distance from the crest', 'length', 1], ['surcharge_width', 'Surcharge width (blank = no end)', 'length', ''],
+                    ['crack_depth', 'Tension crack depth (0 = none)', 'length', 0], ['crack_water', 'Water in the crack', null, 'no', [['no', 'Dry'], ['yes', 'Full']]],
+                    ['kh', 'Seismic coefficient kh (0 = skip)', 'none', 0], ['fs_seismic', 'Required seismic FS', 'none', 1.1]]],
+                ['Ground anchors', [
+                    ['anchors', 'Anchors', null, 'none', [['none', 'None'], ['yes', 'Yes']]], ['anchor_depths', 'Depths below the crest', 'lengths', '2, 5, 8', null, { anchors: ['yes'] }],
+                    ['anchor_load', 'Design load of one anchor (one value, or one per level)', 'forces', '300', null, { anchors: ['yes'] }], ['anchor_free', 'Free length (one, or one per level)', 'lengths', '7, 6, 5', null, { anchors: ['yes'] }],
+                    ['anchor_bond', 'Bond length (one, or one per level)', 'lengths', '6', null, { anchors: ['yes'] }], ['anchor_inclination', 'Inclination below horizontal', 'angle', 15, null, { anchors: ['yes'] }],
+                    ['anchor_spacing', 'Horizontal spacing', 'length', 2.5, null, { anchors: ['yes'] }]]],
+                ['Analysis', [
+                    ['condition', 'Condition', null, 'permanent', [['permanent', 'Long-term (FS 1.5)'], ['temporary', 'Temporary (FS 1.3)'], ['own', 'Own FS']]], ['fs_required', 'Required FS', 'none', 1.5, null, { condition: ['own'] }],
+                    ['method', 'Method that decides (all are compared)', null, 'auto', [['auto', 'Lowest of the accurate ones'], ['bishop', 'Bishop'], ['spencer', 'Spencer'], ['mp', 'Morgenstern-Price'], ['janbu', 'Janbu'], ['ordinary', 'Ordinary (Fellenius)']]],
+                    ['surface', 'Slip surface', null, 'search', [['search', 'Search'], ['own', 'One circle']]], ['circle_x', 'Center x, from the toe', 'length', 6, null, { surface: ['own'] }],
+                    ['circle_y', 'Center elevation, above the toe', 'length', 18, null, { surface: ['own'] }], ['circle_r', 'Radius', 'length', 19, null, { surface: ['own'] }],
+                    ['min_depth', 'Smallest slip depth (blank = 0.1 H)', 'length', '', null, { surface: ['search'] }], ['limit_depth', 'Depth limit below the crest (blank = last layer)', 'length', '']]],
+            ],
+            layers: {
+                columns: [['code', 'Layer', null, 'text'], ['type', 'Drainage', null, 'type'], ['bottom', 'Bottom, below the crest', 'length'], ['gamma', 'γ', 'gamma'], ['phi', "φ'", 'angle', 'D'], ['c', "c'", 'stress', 'D'], ['su', 'Su', 'stress', 'U']],
+                rows: [['CL', 'D', 6, 19, 28, 8, ''], ['SM', 'D', 25, 19.5, 32, 3, '']],
+                hint: "Depths start at the crest. D uses φ' and c' with water pressure. U uses Su without water pressure (short-term, clay).",
+            },
+        },
         'pile-foundation': {
-            page: 'pile-foundation-page', title: 'Pile Foundation', note: 'Single pile and group: compression, uplift, settlement, downdrag and lateral load.',
+            page: 'pile-foundation-page', title: 'Pile Foundation', note: 'Single pile and group: compression, uplift, settlement, downdrag and lateral load.', diagram: pileDiagram,
             sections: [
                 ['Pile', [
                     ['shape', 'Section', null, 'circular', [['circular', 'Circular, solid'], ['square', 'Square, solid'], ['pipe', 'Steel pipe'], ['h', 'Steel H']]],
@@ -547,7 +766,7 @@
         const id = `dt-${tool}-${key}`;
         const input = options
             ? `<select id="${id}" data-key="${key}">${options.map(([v, t]) => `<option value="${v}"${v === def ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select>`
-            : `<input ${kind === 'lengths' ? 'type="text" maxlength="120"' : 'type="number" step="any"'} id="${id}" data-key="${key}" data-kind="${kind}" value="${def}">`;
+            : `<input ${kind === 'lengths' || kind === 'forces' ? 'type="text" maxlength="400"' : 'type="number" step="any"'} id="${id}" data-key="${key}" data-kind="${kind}" value="${def}">`;
         const unit = options ? '' : `<span class="dt-unit" data-unit="${kind}">${UNITS[kind][0]}</span>`;
         return `<div class="dt-field"${showIf ? ` data-show='${JSON.stringify(showIf)}'` : ''}><label for="${id}">${esc(label)}</label><div>${input}${unit}</div></div>`;
     }

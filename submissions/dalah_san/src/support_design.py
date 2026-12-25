@@ -373,7 +373,7 @@ def analyse(data: Dict[str, Any]) -> Report:
     rep.notes += [
         "The diagrams describe the finished excavation. Check each construction stage too: digging below a level before its support is in place, and removing struts, can give higher loads.",
         "Soil on the retained side is level. Loads are service loads, not factored, except in the concrete wall check.",
-        "Wall depth, toe kick-out and basal heave are in the Supported Diaphragm Wall Depth tab. Overall stability around the anchors (FS 1.3 or more, GEC-4 §5.7) is not calculated here.",
+        "Wall depth, toe kick-out and basal heave are in the Supported Diaphragm Wall Depth tab. Overall stability around the anchors (FS 1.3 or more, GEC-4 §5.8.3) is on the Slope Stability page.",
         "Not designed here: connections, bearing plates, stiffeners, welds, corner struts, lagging, corrosion protection.",
     ]
     if any(not ly.drained for ly in g.layers):
