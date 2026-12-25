@@ -880,6 +880,18 @@ class LiquefactionEffects(Base):
 
 
 class LiquefactionExcel(Base):
+    def test_excel_shows_the_us_values_that_were_entered(self):
+        from app import app
+        layers = [dict(depth=10, spt_n=8, fc=10, gamma=115), dict(depth=30, spt_n=18, fc=8, gamma=120)]
+        r = app.test_client().post("/api/export-excel", json=dict(
+            test_type="SPT", pga=.35, mw=7, unit_system="imperial", methods=["IB2014"], gwt_drill=5, gwt_design=5, layers=layers,
+            boreholes=[dict(name="B", gwt_drill=5, gwt_design=5, layers=layers)]))
+        rows = [list(x) for x in openpyxl.load_workbook(io.BytesIO(r.data))["Results (I&B 2014)"].iter_rows(values_only=True)]
+        head = next(x for x in rows if "gamma" in x)
+        last = dict(zip(head, next(x for x in rows if 18 in x)))
+        for key, value in (("Depth", 30), ("depth", 30), ("gamma", 120), ("sigma_v", (10 * 115 + 20 * 120) / 2000)):
+            self.near(last[key], value, .1)
+
     def test_us_units_give_the_same_factor_of_safety(self):
         from app import app
         http = app.test_client()
