@@ -1,5 +1,5 @@
 /*
- * Design tools: Retaining Wall, Pile Foundation, Settlement, Supported Wall, Cantilever Excavation, Knowledge Base.
+ * Design tools: Retaining Wall, Pile Foundation, Settlement, Supported Wall, Anchors and Struts, Cantilever Excavation, Knowledge Base.
  * One result window shows checks, figures and tables on the page; Excel is an optional download.
  */
 (function () {
@@ -13,7 +13,8 @@
         length: ['m', 'ft', 3.280839895], settlement: ['mm', 'in', 1 / 25.4], gamma: ['kN/m³', 'pcf', 6.365880354],
         stress: ['kPa', 'ksf', 1 / 47.88025898], force: ['kN', 'kip', 1 / 4.4482216153], moment: ['kN·m', 'kip·ft', 0.7375621493],
         modulus: ['GPa', 'ksi', 145.0377377], soil_modulus: ['MPa', 'ksf', 20.88543423], cv: ['m²/yr', 'ft²/yr', 10.76391042], steel: ['MPa', 'ksi', 0.1450377377], inertia_run: ['cm⁴/m', 'in⁴/ft', 0.3048 / 41.62314256], nh: ['kN/m³', 'pci', 0.0036839606],
-        angle: ['°', '°', 1], none: ['', '', 1],
+        lengths: ['m', 'ft', 3.280839895], section: ['cm³', 'in³', 1 / 16.387064], section_m: ['cm³/m', 'in³/ft', 0.0186000744], steel_area: ['cm²', 'in²', 0.15500031], steel_area_run: ['cm²/m', 'in²/ft', 0.0472440945],
+        force_m: ['kN/m', 'kip/ft', 0.0685217659], temperature: ['°C', '°F', 1.8], angle: ['°', '°', 1], none: ['', '', 1],
     };
     const tidy = (v) => String(Number(Number(v).toPrecision(4)));
 
@@ -303,6 +304,80 @@
         return `Excavation depth, width, surcharge and soil were copied. ${fillMovementSoil(d.layers, d.unit_system === 'imperial').join(' ')}`;
     }
 
+    function supportDiagram(value, unit, rows) {
+        const W = 560, H = 380, top = 58, base = H - 14;
+        const num = (k, usual) => { const v = parseFloat(value(k)); return v > 0 ? v : usual; };
+        const text = (k, sym) => (value(k) !== '' ? `${sym} = ${value(k)} ${unit(k)}`.trim() : sym);
+        const label = (x, y, t, anchor = 'middle') => `<text x="${x}" y="${y}" text-anchor="${anchor}">${esc(t)}</text>`;
+        const anchor = value('support') !== 'strut', depth = num('de', 10), wall = Math.max(num('dl', 1.3 * depth), depth);
+        const levels = value('supports').split(/[,;]/).map(parseFloat).filter((v) => v >= 0 && v < depth);
+        const inc = anchor ? (num('inclination', 15) * Math.PI) / 180 : 0, plane = (num('plane_angle', 60) * Math.PI) / 180;
+        const lines = levels.map((z) => {
+            const free = num('free_length', (depth - z) * Math.cos(plane) / Math.sin(plane + inc) + 0.2 * depth), bond = num('bond_length', 0.6 * depth);
+            return { z, free, end: free + bond };
+        });
+        const wx = anchor ? 150 : 262, far = Math.max(depth, ...lines.map((l) => (anchor ? l.end * Math.cos(inc) : 0)));
+        const deep = Math.max(wall, ...lines.map((l) => (anchor ? l.z + l.end * Math.sin(inc) : 0)));
+        const s = Math.min((W - 24 - wx) / far, (base - top - 10) / deep);
+        const X = (v) => +(wx + v * s).toFixed(1), Y = (v) => +(top + v * s).toFixed(1), left = 10;
+        const dim = (k, d, body) => `<g class="dt-dim" data-dim="${k}"><path class="dt-hit" d="${d}"/><path d="${d}"/>${body}</g>`;
+        const tick = (x, y) => `<path d="M${x - 4} ${y + 4}L${x + 4} ${y - 4}"/>`;
+        const out = [];
+        let z = 0;
+        rows.forEach((r, i) => {
+            const end = i === rows.length - 1 ? Infinity : Number(r.bottom), y1 = Math.min(Y(z), base), y2 = Math.min(Y(Math.max(end, z)), base);
+            const cut = Math.max(y1, Y(depth)), cls = r.type === 'U' ? 'dt-ground' : 'dt-backfill';
+            if (y2 > y1) out.push(`<path class="${cls}" d="M${wx} ${y1}H${W - 8}V${y2}H${wx}Z"/>`);
+            if (y2 > cut) out.push(`<path class="${cls}" d="M${left} ${cut}H${wx}V${y2}H${left}Z"/>`);
+            if (y2 > y1 + 14) out.push(label(W - 14, y1 + 16, r.code || '', 'end'));
+            if (y2 < base && y2 > y1) out.push(`<path class="dt-guide" d="M${wx} ${y2}H${W - 8}"/>`);
+            z = Math.max(z, end);
+        });
+        out.push(`<path class="dt-surface" d="M${wx} ${top}H${W - 8}M${left} ${Y(depth)}H${wx}"/><rect class="dt-concrete" x="${wx - 7}" y="${top - 4}" width="7" height="${(Y(wall) - top + 4).toFixed(1)}"/>`);
+        if (num('surcharge_q', 0)) {
+            const arrows = Array.from({ length: 7 }, (_, i) => wx + 14 + i * 22).map((x) => `M${x} ${top - 20}V${top - 3}M${x - 3} ${top - 8}L${x} ${top - 3}L${x + 3} ${top - 8}`).join('');
+            out.push(dim('surcharge_q', `M${wx + 14} ${top - 20}H${wx + 146}`, `<path d="${arrows}"/>${label(wx + 154, top - 10, text('surcharge_q', 'q'), 'start')}`));
+        }
+        if (anchor) out.push(`<path stroke-dasharray="6 4" d="M${wx} ${Y(depth)}L${X(depth / Math.tan(plane))} ${top}"/>`);
+        lines.forEach((l, i) => {
+            const c = Math.cos(inc), n = Math.sin(inc), y = Y(l.z);
+            if (!anchor) out.push(`<rect class="dt-concrete" x="${left}" y="${y - 5}" width="${wx - 7 - left}" height="10"/>`);
+            else {
+                out.push(`<path class="dt-surface" d="M${wx - 7} ${y}L${X(l.free * c)} ${Y(l.z + l.free * n)}"/><path style="stroke-width:7" d="M${X(l.free * c)} ${Y(l.z + l.free * n)}L${X(l.end * c)} ${Y(l.z + l.end * n)}"/>`);
+                if (i === 0) {
+                    out.push(dim('inclination', `M${wx} ${y}H${wx + 74}`, label(Math.max(wx + 80, X((depth - l.z) / Math.tan(plane)) + 14), y - 3, text('inclination', 'i'), 'start')));
+                    const mid = l.free + (l.end - l.free) / 2;
+                    out.push(`<g class="dt-dim" data-dim="bond_length">${label(X(mid * c) + 4, Y(l.z + mid * n) - 12 - 40 * Math.tan(inc), text('bond_length', 'Bond length'))}</g>`);
+                }
+            }
+            out.push(`<g class="dt-dim" data-dim="supports">${label(wx - 14, y - 8, `${l.z} ${unit('supports')}`, 'end')}</g>`);
+        });
+        const dx = 28;
+        out.push(dim('de', `M${dx} ${top}V${Y(depth)}`, `${tick(dx, top)}${tick(dx, Y(depth))}<path class="dt-guide" d="M${dx - 10} ${top}H${wx - 7}"/>${label(12, top - 10, text('de', 'H'), 'start')}`));
+        const dw = parseFloat(value('water_depth'));
+        if (dw >= 0 && Y(dw) < base) out.push(`<g class="dt-dim dt-water" data-dim="water_depth"><path stroke-dasharray="8 4" d="M${wx} ${Y(dw)}H${W - 8}"/>${label(W - 14, Y(dw) - 5, text('water_depth', 'dw'), 'end')}</g>`);
+        return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Section through the supported excavation with its anchors or struts">${out.join('')}</svg>`;
+    }
+
+    // Excavation, soil, water and support depths typed in the supported wall tab
+    function copySupports(page) {
+        const d = wallPayload('diaphragm'), tool = 'support-design', set = (k, v) => { byId(`dt-${tool}-${k}`).value = v; }, notes = [];
+        page.querySelector(`input[name="dt-${tool}-units"][value="${d.unit_system}"]`).click();
+        const uniform = document.querySelector('input[name="diaphragm-surcharge-mode"]:checked')?.value !== 'sub';
+        set('de', d.de); set('dl', d.dl); set('width', valueOf('diaphragm-width')); set('water_depth', Number(d.dw_ret) < Number(d.de) ? d.dw_ret : '');
+        set('surcharge_q', uniform ? valueOf('diaphragm-surcharge-q') : 0); set('surcharge_sh', uniform ? valueOf('diaphragm-surcharge-sh') : 0);
+        const first = valueOf('diaphragm-d1'), last = valueOf('diaphragm-ds');
+        set('supports', first !== '' && Number(first) < Number(last) ? `${first}, ${last}` : last);
+        const ratio = valueOf('diaphragm-su-mode') === 'ratio';
+        setLayers(tool, d.layers.map((r) => [r.code, r.type, r.bottom, r.gamma, r.type === 'D' ? r.phi : '', r.type === 'U' && !ratio ? r.su : '']));
+        notes.push('Excavation, water, surcharge and soil layers were copied, with the top and lowest support. Add the depths of the levels between them.');
+        if (ratio) notes.push('Su was given as a ratio: type the Su values.');
+        if (!uniform) notes.push('Strip loads are not used here: enter an equal uniform surcharge.');
+        if (d.water_mode === 'layered') notes.push('Water levels by layer are not used here: check the water depth.');
+        if (d.layers.some((r) => r.type === 'D' && Number(r.c) > 0)) notes.push("c' is not used by the pressure diagrams.");
+        return notes.join(' ');
+    }
+
     // Footing size, depth, load and layers typed in the bearing capacity tab
     function copyBearing(page) {
         const d = window.getSfPayload();
@@ -389,6 +464,52 @@
                     ['damage_limit', 'Highest acceptable damage', null, 'slight', [['negligible', 'Negligible'], ['very_slight', 'Very slight'], ['slight', 'Slight'], ['moderate', 'Moderate']]]]],
             ],
         },
+        'support-design': {
+            page: 'support-design-page', title: '', name: 'Anchor and Strut Design', note: 'Loads on ground anchors or struts, then the size of the anchor, strut, wale and wall section.',
+            diagram: supportDiagram, copy: ['Copy from Supported Wall', copySupports],
+            sections: [
+                ['Excavation and supports', [
+                    ['support', 'Support type', null, 'anchor', [['anchor', 'Ground anchors'], ['strut', 'Struts']]], ['de', 'Excavation depth H', 'length', 10], ['dl', 'Wall length, top to tip', 'length', 14],
+                    ['supports', 'Support depths, top to bottom', 'lengths', '2, 5, 8'], ['spacing', 'Horizontal spacing s', 'length', 2.5], ['width', 'Excavation width (blank = very wide)', 'length', 20]]],
+                ['Loads', [
+                    ['surcharge_q', 'Surcharge q', 'stress', 10], ['surcharge_k', 'Surcharge factor K (blank = Ka; 1.0 in clay)', 'none', ''], ['surcharge_sh', 'Extra uniform lateral pressure', 'stress', 0],
+                    ['water_depth', 'Water depth behind the wall (blank = none)', 'length', ''],
+                    ['envelope', 'Pressure diagram (all are compared)', null, 'auto', [['auto', 'By support type'], ['braced', 'Braced (Terzaghi-Peck)'], ['anchored', 'Anchored (FHWA)'], ['both', 'Larger of both']]],
+                    ['load_method', 'Load method (both are compared)', null, 'both', [['both', 'Larger of both'], ['tributary', 'Tributary area'], ['hinge', 'Hinge']]]]],
+                ['Ground anchors', [
+                    ['inclination', 'Inclination below horizontal i', 'angle', 15, null, { support: ['anchor'] }],
+                    ['bond_ground', 'Ground at the bond length', null, 's_medium', [['sg_loose', 'Sand and gravel, loose (N 4-10)'], ['sg_medium', 'Sand and gravel, medium dense (N 11-30)'], ['sg_dense', 'Sand and gravel, dense (N 31-50)'], ['s_loose', 'Sand, loose (N 4-10)'], ['s_medium', 'Sand, medium dense (N 11-30)'], ['s_dense', 'Sand, dense (N 31-50)'], ['sm_loose', 'Sand and silt, loose (N 4-10)'], ['sm_medium', 'Sand and silt, medium dense (N 11-30)'], ['sm_dense', 'Sand and silt, dense (N 31-50)'], ['clay_stiff', 'Silt-clay, low plasticity, stiff (N 10-20)'], ['clay_hard', 'Silt-clay, low plasticity, hard (N 21-40)'], ['granite', 'Granite or basalt'], ['dolomite', 'Dolomitic limestone'], ['limestone', 'Soft limestone'], ['sandstone', 'Sandstone'], ['slate', 'Slate and hard shale'], ['shale', 'Soft shale'], ['own_load', 'Own value, load per length'], ['own_stress', 'Own value, bond stress']], { support: ['anchor'] }],
+                    ['own_transfer', 'Ultimate load transfer', 'force_m', 145, null, { support: ['anchor'], bond_ground: ['own_load'] }], ['own_bond', 'Ultimate bond stress', 'stress', 200, null, { support: ['anchor'], bond_ground: ['own_stress'] }],
+                    ['hole', 'Drill hole diameter', 'settlement', 150, null, { support: ['anchor'] }], ['bond_fs', 'Required bond FS (blank = 2 soil, 3 rock)', 'none', '', null, { support: ['anchor'] }],
+                    ['tendon', 'Tendon', null, 'strand', [['strand', 'Strands, Grade 270'], ['bar', 'Bar, Grade 150']], { support: ['anchor'] }], ['strands', 'Number of strands (blank = calculate)', 'none', '', null, { support: ['anchor'], tendon: ['strand'] }],
+                    ['bar', 'Bar diameter', null, 'auto', [['auto', 'Calculate'], ['26', '26 mm (1 in)'], ['32', '32 mm (1-1/4 in)'], ['36', '36 mm (1-3/8 in)'], ['45', '45 mm (1-3/4 in)'], ['64', '64 mm (2-1/2 in)']], { support: ['anchor'], tendon: ['bar'] }],
+                    ['test_load', 'Test load / design load', null, '1.33', [['1.33', '1.33'], ['1.5', '1.50']], { support: ['anchor'] }],
+                    ['free_length', 'Free length (blank = calculate)', 'length', '', null, { support: ['anchor'] }], ['bond_length', 'Bond length (blank = calculate)', 'length', '', null, { support: ['anchor'] }],
+                    ['plane_angle', "Failure plane angle (blank = 45° + φ'/2)", 'angle', '', null, { support: ['anchor'] }], ['property_line', 'Distance to property line (blank = skip)', 'length', '', null, { support: ['anchor'] }]]],
+                ['Struts', [
+                    ['strut_shape', 'Section', null, 'pipe', [['pipe', 'Pipe'], ['w', 'W shape']], { support: ['strut'] }], ['strut_d', 'Diameter or depth', 'settlement', 610, null, { support: ['strut'] }],
+                    ['strut_t', 'Pipe wall thickness', 'settlement', 12.7, null, { support: ['strut'], strut_shape: ['pipe'] }],
+                    ['strut_bf', 'Flange width', 'settlement', 300, null, { support: ['strut'], strut_shape: ['w'] }], ['strut_tf', 'Flange thickness', 'settlement', 20, null, { support: ['strut'], strut_shape: ['w'] }],
+                    ['strut_tw', 'Web thickness', 'settlement', 12, null, { support: ['strut'], strut_shape: ['w'] }], ['strut_fy', 'Yield stress Fy', 'steel', 248, null, { support: ['strut'] }], ['strut_length', 'Strut length', 'length', 20, null, { support: ['strut'] }],
+                    ['unbraced_vertical', 'Unbraced length, up and down (blank = all)', 'length', '', null, { support: ['strut'] }], ['unbraced_side', 'Unbraced length, sideways (blank = all)', 'length', '', null, { support: ['strut'] }],
+                    ['strut_angle', 'Angle from square to the wall', 'angle', 0, null, { support: ['strut'] }], ['strut_load', 'Extra vertical load on the strut', 'force_m', 0, null, { support: ['strut'] }], ['eccentricity', 'Load eccentricity', 'settlement', 0, null, { support: ['strut'] }],
+                    ['temperature', 'Temperature rise', 'temperature', 15, null, { support: ['strut'] }], ['restraint', 'End restraint for temperature (0 to 1)', 'none', 1, null, { support: ['strut'] }]]],
+                ['Wale', [
+                    ['wale', 'Wale', null, 'steel', [['steel', 'Steel wale'], ['none', 'None: supports hold the wall directly']]], ['wale_spans', 'Spans', null, 'continuous', [['continuous', 'Three or more'], ['simple', 'One or two']], { wale: ['steel'] }],
+                    ['wale_fy', 'Yield stress Fy', 'steel', 345, null, { wale: ['steel'] }], ['wale_s', 'Section modulus (blank = needed only)', 'section', 1000, null, { wale: ['steel'] }], ['wale_aw', 'Web area (blank = skip shear)', 'steel_area', '', null, { wale: ['steel'] }]]],
+                ['Wall section', [
+                    ['wall', 'Wall', null, 'sheet', [['sheet', 'Steel sheet pile'], ['soldier', 'Soldier piles'], ['concrete', 'Concrete wall']]], ['wall_fy', 'Yield stress Fy', 'steel', 345, null, { wall: ['sheet', 'soldier'] }],
+                    ['wall_s', 'Section modulus (blank = needed only)', 'section_m', 1200, null, { wall: ['sheet'] }],
+                    ['pile_spacing', 'Pile spacing (blank = support spacing)', 'length', '', null, { wall: ['soldier'] }], ['pile_s', 'Section modulus, one pile (blank = needed only)', 'section', '', null, { wall: ['soldier'] }],
+                    ['wall_thickness', 'Thickness', 'length', 0.6, null, { wall: ['concrete'] }], ['wall_cover', 'Wall face to bar center', 'settlement', 90, null, { wall: ['concrete'] }], ['wall_fc', "Concrete strength f'c", 'steel', 28, null, { wall: ['concrete'] }],
+                    ['wall_rebar_fy', 'Bar yield stress fy', 'steel', 420, null, { wall: ['concrete'] }], ['wall_as', 'Vertical steel, each face (blank = needed only)', 'steel_area_run', '', null, { wall: ['concrete'] }]]],
+            ],
+            layers: {
+                columns: [['code', 'Layer', null, 'text'], ['type', 'Drainage', null, 'type'], ['bottom', 'Bottom depth', 'length'], ['gamma', 'γ', 'gamma'], ['phi', "φ'", 'angle', 'D'], ['su', 'Su', 'stress', 'U']],
+                rows: [['SM', 'D', 4, 18, 30, ''], ['SP', 'D', 20, 19, 34, '']],
+                hint: "D (sand) uses φ'. U (clay) uses Su and total stress.",
+            },
+        },
         'pile-foundation': {
             page: 'pile-foundation-page', title: 'Pile Foundation', note: 'Single pile and group: compression, uplift, settlement, downdrag and lateral load.',
             sections: [
@@ -426,7 +547,7 @@
         const id = `dt-${tool}-${key}`;
         const input = options
             ? `<select id="${id}" data-key="${key}">${options.map(([v, t]) => `<option value="${v}"${v === def ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select>`
-            : `<input type="number" step="any" id="${id}" data-key="${key}" data-kind="${kind}" value="${def}">`;
+            : `<input ${kind === 'lengths' ? 'type="text" maxlength="120"' : 'type="number" step="any"'} id="${id}" data-key="${key}" data-kind="${kind}" value="${def}">`;
         const unit = options ? '' : `<span class="dt-unit" data-unit="${kind}">${UNITS[kind][0]}</span>`;
         return `<div class="dt-field"${showIf ? ` data-show='${JSON.stringify(showIf)}'` : ''}><label for="${id}">${esc(label)}</label><div>${input}${unit}</div></div>`;
     }
@@ -464,6 +585,8 @@
         const refresh = () => page.querySelectorAll('[data-show]').forEach((el) => {
             const rule = JSON.parse(el.dataset.show);
             el.hidden = !Object.entries(rule).every(([k, ok]) => ok.includes(byId(`dt-${tool}-${k}`).value));
+            const card = el.closest('.dt-card');
+            card.hidden = [...card.querySelectorAll('.dt-field')].every((f) => f.hidden);
         });
         const shade = () => page.querySelectorAll('[data-only]').forEach((el) => { // columns that this kind of soil does not use
             el.disabled = el.closest('tr').querySelector('[data-key="type"]').value !== el.dataset.only;
@@ -490,7 +613,7 @@
                 const next = e.target.value;
                 page.querySelectorAll('input[data-kind]').forEach((el) => {
                     const f = UNITS[el.dataset.kind][2];
-                    if (next !== units && f !== 1 && el.value !== '') el.value = tidy(next === 'imperial' ? el.value * f : el.value / f);
+                    if (next !== units && f !== 1 && el.value !== '') el.value = el.value.split(/[,;]/).map((v) => (v.trim() === '' || Number.isNaN(Number(v)) ? v.trim() : tidy(next === 'imperial' ? v * f : v / f))).join(', ');
                 });
                 page.querySelectorAll('[data-unit]').forEach((el) => { el.textContent = UNITS[el.dataset.unit][next === 'imperial' ? 1 : 0]; });
                 units = next;

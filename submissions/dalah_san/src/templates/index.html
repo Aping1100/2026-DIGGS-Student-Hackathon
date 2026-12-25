@@ -15,7 +15,7 @@
     <!-- Leaflet CSS (local, to satisfy strict CSP that blocks external CDNs) -->
     <link rel="stylesheet" href="{{ url_for('static', filename='vendor/leaflet/leaflet.css') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}?v=5">
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/design_tools.css') }}?v=7">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/design_tools.css') }}?v=8">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/theme.css') }}?v=5">
     <script src="{{ url_for('static', filename='js/theme.js') }}?v=1"></script>
 </head>
@@ -777,9 +777,13 @@
             <button class="excavation-tab-btn" onclick="switchExcavationTab('excavation-movement')" style="padding: 12px 24px; background-color: transparent; color: var(--text-secondary); border: none; border-bottom: 3px solid transparent; cursor: pointer; font-size: 14px; font-weight: bold; transition: all 0.3s ease;">
                 Movement &amp; Neighbors
             </button>
+            <button class="excavation-tab-btn" onclick="switchExcavationTab('support-design')" style="padding: 12px 24px; background-color: transparent; color: var(--text-secondary); border: none; border-bottom: 3px solid transparent; cursor: pointer; font-size: 14px; font-weight: bold; transition: all 0.3s ease;">
+                Anchors &amp; Struts
+            </button>
         </div>
 
         <div id="excavation-movement-page" class="excavation-tab-content" style="display: none;"></div>
+        <div id="support-design-page" class="excavation-tab-content" style="display: none;"></div>
 
         <!-- Uplift/Sand Boil Tab Content -->
         <div id="uplift-sand-boil-tab" class="excavation-tab-content">
@@ -2098,9 +2102,9 @@ window.addEventListener('unhandledrejection', function(e) {
             }, 100);
         });
     </script>
-    <script src="{{ url_for('static', filename='js/script.js') }}?v=7" defer></script>
-    <script src="{{ url_for('static', filename='js/design_tools.js') }}?v=7" defer></script>
-    <script src="{{ url_for('static', filename='js/diggs_input.js') }}?v=5" defer></script>
+    <script src="{{ url_for('static', filename='js/script.js') }}?v=8" defer></script>
+    <script src="{{ url_for('static', filename='js/design_tools.js') }}?v=8" defer></script>
+    <script src="{{ url_for('static', filename='js/diggs_input.js') }}?v=6" defer></script>
 <div id="infoPanel" class="floating-panel">
     <div class="panel-header">
         <span>Calculation points illustration</span>

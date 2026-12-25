@@ -26,6 +26,7 @@ import liquefaction as lq
 import pile_foundation as pf
 import retaining_wall as rw
 import shallow_foundation as sf
+import support_design as sd
 import usgs_mw
 from routes import diggs_routes, usgs_routes
 from routes.design_routes import design_bp
@@ -323,6 +324,8 @@ CASES = {
     "pile-foundation": dict(diameter=.8, length=15, load=500, n1=2, n2=2, spacing=2.4, lateral=50, yield_moment=700, lateral_modulus=8000, layers=LAYERS),
     "cantilever-excavation": dict(de=4, dl=14, dw_ret=3, dw_exc=4, layers=LAYERS),
     "supported-wall": dict(de=8, dl=18, ds=6, dw_ret=3, dw_exc=8, layers=LAYERS),
+    "support-design": dict(de=10, dl=14, supports="2, 5, 8", spacing=2.5, width=20, surcharge_q=10, water_depth=4, wale="steel", wale_s=1500, wall_s=2000,
+                           layers=[dict(code="SM", type="D", bottom=6, gamma=18, phi=30), dict(code="SP", type="D", bottom=20, gamma=19, phi=34)]),
     "excavation-movement": dict(depth=10, support_spacing=3, thickness=.8, soil="soft", su=40, gamma=18, width=20, distance=5, building_length=15, bay=5, building_height=12),
     "foundation-settlement": dict(width=2.5, length=3, depth=1.5, load=900, water_depth=2, column_spacing=8, layers=[
         dict(code="SM", type="D", bottom=4, gamma=18.5, n60=18),
@@ -364,6 +367,74 @@ class ExcavationMovement(Base):
     def test_building_outside_the_zone(self):
         r = em.analyse(dict(CASES["excavation-movement"], soil="sand", distance=25)).raw
         self.assertEqual((r["beta"], r["strain"], r["damage"]), (0, 0, "Negligible"))
+
+
+class SupportDesign(Base):
+    # FHWA GEC-4 Appendix A, Example 1
+    GEC4 = dict(de=10, dl=12.5, supports="2.5, 6.25", spacing=2.5, surcharge_q=11, inclination=15, bond_ground="sm_medium", load_method="tributary",
+                wall="soldier", wall_fy=345, layers=[dict(code="SM", type="D", bottom=20, gamma=18, phi=33)])
+    STRUT = dict(support="strut", strut_d=610, strut_t=12.7, strut_length=20)
+
+    def test_anchored_wall_gec4_appendix_a(self):
+        r = sd.analyse(self.GEC4).raw
+        for value, expected in zip((*r["T"], r["R"], r["M"]), (168, 172, 37, 76)):
+            self.near(value, expected, 1)
+        rows = r["supports"]["rows"]
+        self.near(rows[0]["load"], 435, .5)
+        self.near(rows[1]["load"], 445, .5)
+        self.near(rows[1]["need_bond"], 8.9, .5)
+        self.near(r["supports"]["ultimate"], 782, .1)  # three strands
+        self.near(r["wall"]["need"], 1001, .5)
+
+    def test_hinge_method_caltrans_example_8_2(self):
+        p = sd.Pressure(50, [10, 20, 30, 40], [20 / 3, 130 / 3], lambda z: np.interp(z, [0, 20 / 3, 130 / 3, 50], [0, 1453 * 8, 1453 * 8, 0]))
+        s = p.solve("hinge")
+        for value, expected in zip((*s["T"][:3], s["M1"]), (163567, 88267, 116240, 279729)):
+            self.near(value, expected, .1)
+        self.near(1 + s["M"][-1] / s["M1"], 1, .01)  # no moment left at the bottom
+
+    def test_loads_balance(self):
+        for data in (CASES["support-design"], dict(CASES["support-design"], supports="4"), dict(CASES["support-design"], layers=LAYERS)):
+            r = sd.analyse(data).raw
+            totals = {c: sum(v["T"]) + v["R"] for c, v in r["solved"].items()}
+            for env in {c[0] for c in totals}:
+                self.near(totals[env, "hinge"], totals[env, "tributary"], .01)
+
+    def test_steel_against_the_aisc_manual(self):
+        inch, ksi, kip = .0254, 6894.757, KIP
+        column = sd.WShape(14.7 * inch, 14.7 * inch, 1.03 * inch, .645 * inch)  # W14x132, 30 ft: 594 kip; fillets are left out here
+        self.near(sd.compression(column, 50 * ksi, 30 * FT, 30 * FT) / sd.OMEGA / kip, 594, 1)
+        beam = sd.WShape(18 * inch, 7.5 * inch, .57 * inch, .355 * inch)  # W18x50
+        self.near(beam.bending(50 * ksi, .1) * .73756, 421, 1.5)
+        self.near(beam.Lp / FT, 5.83, 1)
+        self.near(beam.Lr / FT, 16.9, 1)
+
+    def test_strut_buckling_is_euler_when_slender(self):
+        pipe = sd.Pipe(.2, .01)
+        L = 180 * pipe.rx
+        self.near(sd.compression(pipe, 345e3, L, L), .877 * math.pi ** 2 * sd.E_STEEL * pipe.Ix / L ** 2, .01)
+        self.near(sd.strut_use(pipe, 345e3, 100, 3, 3, 0, 0)["use"] * 2, 100 / (sd.compression(pipe, 345e3, 3, 3) / sd.OMEGA), .01)
+
+    def test_concrete_strip(self):
+        c = sd.concrete_strip(300, 200, .8, .1, 28e3, 420e3, None)
+        a = c["need"] * 420e3 / (.85 * 28e3)
+        self.near(.9 * c["need"] * 420e3 * (.7 - a / 2), 1.6 * 300, .01)
+        self.assertEqual(sd.concrete_strip(5000, 200, .8, .1, 28e3, 420e3, None)["need"], math.inf)
+
+    def test_struts_and_temperature(self):
+        cold, hot = (sd.analyse(dict(CASES["support-design"], **self.STRUT, temperature=t)).raw["supports"] for t in (0, 20))
+        self.near(hot["Nt"], 11.7e-6 * 20 * 200e6 * hot["sec"].A, .01)
+        self.near(hot["worst"]["N"] - cold["worst"]["N"], hot["Nt"], .01)
+
+    def test_low_safety_factor_is_raised_for_rock(self):
+        r = sd.analyse(dict(CASES["support-design"], bond_ground="granite", bond_fs=2))
+        self.assertEqual(r.raw["supports"]["fs"], 3)
+        self.assertTrue(any("Bond FS" in w for w in r.warnings))
+
+    def test_wrong_depths_are_explained(self):
+        for depths in ("", "5, 2", "2, x", "2, 12"):
+            with self.assertRaises(gc.InputError):
+                sd.analyse(dict(CASES["support-design"], supports=depths))
 
 
 class FoundationSettlement(Base):
