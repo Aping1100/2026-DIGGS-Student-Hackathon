@@ -19,6 +19,7 @@ from flask import Flask
 
 import diggs_layers
 import embedded_wall as ew
+import excavation_movement as em
 import foundation_settlement as fs
 import geo_common as gc
 import liquefaction as lq
@@ -322,11 +323,47 @@ CASES = {
     "pile-foundation": dict(diameter=.8, length=15, load=500, n1=2, n2=2, spacing=2.4, lateral=50, yield_moment=700, lateral_modulus=8000, layers=LAYERS),
     "cantilever-excavation": dict(de=4, dl=14, dw_ret=3, dw_exc=4, layers=LAYERS),
     "supported-wall": dict(de=8, dl=18, ds=6, dw_ret=3, dw_exc=8, layers=LAYERS),
+    "excavation-movement": dict(depth=10, support_spacing=3, thickness=.8, soil="soft", su=40, gamma=18, width=20, distance=5, building_length=15, bay=5, building_height=12),
     "foundation-settlement": dict(width=2.5, length=3, depth=1.5, load=900, water_depth=2, column_spacing=8, layers=[
         dict(code="SM", type="D", bottom=4, gamma=18.5, n60=18),
         dict(code="CL", type="U", bottom=8, gamma=18, modulus=20, cc=.25, cr=.04, e0=.85, ocr=2, cv=3),
         dict(code="SP", type="D", bottom=18, gamma=19.5, n60=30)]),
 }
+
+
+class ExcavationMovement(Base):
+    IMPERIAL = dict(unit_system="imperial", depth=30, support_spacing=10, thickness=1, gamma=127, distance=15, building_length=30, distortion_limit=200)
+
+    def test_stiff_clay_ufc_figure_2_15(self):
+        r = em.analyse(dict(self.IMPERIAL, soil="stiff")).raw
+        for value, expected in zip((r["dh"], r["dv"], *r["front"], *r["back"]), (.72, .54, .45, .60, .27, .36)):
+            self.near(value / .0254, expected, .5)
+        self.near(r["beta"], .0005, .5)
+        self.near(r["eps"], .00067, 1)
+        self.assertEqual(r["damage"], "Very slight")
+
+    def test_soft_clay_ufc_figure_2_16(self):
+        self.near(em.heave_fs(730 * PSF, 127 / 6.36588, 30 * FT, 0, 60 * FT, None), 1.23, .5)
+        self.near(em.chart_movement(70, 1.2), .011, 2)
+        r = em.analyse(dict(self.IMPERIAL, soil="soft", su=.73, width=60, own_wall_movement=.33 * 12, own_settlement=.6 * 12)).raw
+        self.near(r["beta"], .02, .5)
+        self.near(r["eps"], .011, .5)  # the book prints 0.22 ft instead of 0.33 ft in the last line, hence 0.0073 there
+        self.assertEqual(r["damage"], "Severe to very severe")
+
+    def test_strain_reproduces_the_damage_chart(self):
+        self.near(em.principal_strain(4.0, 2.0), 3.2, 2)  # a point on the upper curve of Figure 2-14
+        self.near(em.principal_strain(6.5, 0.0), 3.2, 2)
+
+    def test_deep_beam_matches_beam_theory(self):
+        E, L, H = 1.0, 12.0, 8.0
+        I, G = H ** 3 / 3, E / 2.6  # hogging, load 1 at mid-span
+        ratio = L ** 3 / (48 * E * I) * (1 + 18 * E * I / (L * L * H * G)) / L
+        self.near(ratio / (L / (12 * H) + 3 * I * 2.6 / (2 * H * L * H)), L * H / (4 * E * I), .01)
+        self.near(ratio / (1 + H * L * L / (18 * I * 2.6)), 3 / (8 * H * G), .01)
+
+    def test_building_outside_the_zone(self):
+        r = em.analyse(dict(CASES["excavation-movement"], soil="sand", distance=25)).raw
+        self.assertEqual((r["beta"], r["strain"], r["damage"]), (0, 0, "Negligible"))
 
 
 class FoundationSettlement(Base):
@@ -353,7 +390,7 @@ class FoundationSettlement(Base):
     def test_elastic_factors(self):
         deep = np.array([1e5])
         self.near(fs.elastic_factor(1, 1, deep, .5)[0] * .75, .71, 1)  # UFC 3-220-10 Figure 5-6
-        self.near(4 * fs.steinbrenner(.5, .5, deep, .3)[0], 1.122, .2)  # centre of a flexible square
+        self.near(4 * fs.steinbrenner(.5, .5, deep, .3)[0], 1.122, .2)  # center of a flexible square
         self.near(fs.corner_factor(1.0, 1.0, 1.0), .1752, .1)
 
     def test_schmertmann_by_hand(self):

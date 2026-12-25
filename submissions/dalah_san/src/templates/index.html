@@ -15,7 +15,7 @@
     <!-- Leaflet CSS (local, to satisfy strict CSP that blocks external CDNs) -->
     <link rel="stylesheet" href="{{ url_for('static', filename='vendor/leaflet/leaflet.css') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}?v=5">
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/design_tools.css') }}?v=6">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/design_tools.css') }}?v=7">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/theme.css') }}?v=5">
     <script src="{{ url_for('static', filename='js/theme.js') }}?v=1"></script>
 </head>
@@ -774,7 +774,12 @@
             <button class="excavation-tab-btn" onclick="switchExcavationTab('cantilever-excavation')" style="padding: 12px 24px; background-color: transparent; color: var(--text-secondary); border: none; border-bottom: 3px solid transparent; cursor: pointer; font-size: 14px; font-weight: bold; transition: all 0.3s ease;">
                 Cantilever Excavation
             </button>
+            <button class="excavation-tab-btn" onclick="switchExcavationTab('excavation-movement')" style="padding: 12px 24px; background-color: transparent; color: var(--text-secondary); border: none; border-bottom: 3px solid transparent; cursor: pointer; font-size: 14px; font-weight: bold; transition: all 0.3s ease;">
+                Movement &amp; Neighbors
+            </button>
         </div>
+
+        <div id="excavation-movement-page" class="excavation-tab-content" style="display: none;"></div>
 
         <!-- Uplift/Sand Boil Tab Content -->
         <div id="uplift-sand-boil-tab" class="excavation-tab-content">
@@ -2093,9 +2098,9 @@ window.addEventListener('unhandledrejection', function(e) {
             }, 100);
         });
     </script>
-    <script src="{{ url_for('static', filename='js/script.js') }}?v=6" defer></script>
-    <script src="{{ url_for('static', filename='js/design_tools.js') }}?v=6" defer></script>
-    <script src="{{ url_for('static', filename='js/diggs_input.js') }}?v=4" defer></script>
+    <script src="{{ url_for('static', filename='js/script.js') }}?v=7" defer></script>
+    <script src="{{ url_for('static', filename='js/design_tools.js') }}?v=7" defer></script>
+    <script src="{{ url_for('static', filename='js/diggs_input.js') }}?v=5" defer></script>
 <div id="infoPanel" class="floating-panel">
     <div class="panel-header">
         <span>Calculation points illustration</span>
@@ -2374,7 +2379,7 @@ window.addEventListener('unhandledrejection', function(e) {
 
             <h4 style="color: var(--primary-color); margin: 25px 0 12px 0; font-size: 16px; font-weight: bold;">Important Notes</h4>
             <p style="margin-bottom: 20px;">
-                Worker safety: OSHA 29 CFR 1926 Subpart P needs a protective system from 5 ft (1.5 m) deep unless the cut is in stable rock, and a design by a registered professional engineer when deeper than 20 ft (6.1 m). IBC 2024 §1804.1 does not allow an excavation to remove the support of a neighbouring foundation without protection.
+                Worker safety: OSHA 29 CFR 1926 Subpart P needs a protective system from 5 ft (1.5 m) deep unless the cut is in stable rock, and a design by a registered professional engineer when deeper than 20 ft (6.1 m). IBC 2024 §1804.1 does not allow an excavation to remove the support of a neighboring foundation without protection.
             </p>
             <p style="margin-bottom: 20px;">
                 These formulations assume steady-state seepage and homogeneous soil conditions. They represent simplified engineering design checks and are not substitutes for fully coupled transient finite element seepage analysis.

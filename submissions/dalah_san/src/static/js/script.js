@@ -11280,11 +11280,14 @@ function switchExcavationTab(tabName) {
         if (tabContent) {
             tabContent.style.display = 'block';
         }
+    } else if (tabName === 'excavation-movement') {
+        tabIndex = 3;
+        document.getElementById('excavation-movement-page').style.display = 'block';
     }
     
     // 
     if (tabIndex >= 0 && tabButtons[tabIndex]) {
-        if (tabIndex > 0) drawWallProfile(tabIndex === 1 ? 'diaphragm' : 'cantilever');
+        if (tabIndex === 1 || tabIndex === 2) drawWallProfile(tabIndex === 1 ? 'diaphragm' : 'cantilever');
         const btn = tabButtons[tabIndex];
         btn.style.color = 'var(--c-tab)';
         btn.style.borderBottom = '3px solid var(--c-tab)';
