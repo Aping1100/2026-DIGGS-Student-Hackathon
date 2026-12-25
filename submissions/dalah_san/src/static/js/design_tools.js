@@ -738,6 +738,7 @@
         },
         'pile-foundation': {
             page: 'pile-foundation-page', title: 'Pile Foundation', note: 'Single pile and group: compression, uplift, settlement, downdrag, and lateral load with p-y curves.', diagram: pileDiagram,
+            under: [['Settlement of the group', 'Elastic settlement (optional)'], ['Lateral load (optional)', 'p-y curves']],
             sections: [
                 ['Pile', [
                     ['shape', 'Section', null, 'circular', [['circular', 'Circular, solid'], ['square', 'Square, solid'], ['pipe', 'Steel pipe'], ['h', 'Steel H']]],
@@ -755,7 +756,7 @@
                     ['critical_depth', 'Constant sand friction below 15 D', null, 'true', [['true', 'Yes'], ['false', 'No']]]]],
                 ['Settlement of the group', [
                     ['sustained', 'Long-term load per pile (blank = compression load)', 'force', 600], ['settlement_limit', 'Allowed settlement', 'settlement', 25],
-                    ['fill_stress', 'New fill or surcharge on the ground', 'stress', 0], ['base', 'Below the last layer', null, 'soil', [['soil', 'Last layer continues'], ['firm', 'Firm base (rock)']]], ['footing_depth', 'Equivalent footing depth (blank = UFC rules)', 'length', '']]],
+                    ['fill_stress', 'New fill or surcharge on the ground', 'stress', 0], ['base', 'Below the last layer', null, 'soil', [['soil', 'Same soil'], ['firm', 'Firm base']]], ['footing_depth', 'Equivalent footing depth (blank = UFC rules)', 'length', '']]],
                 ['Elastic settlement (optional)', [['soil_modulus', 'Soil modulus Es (blank = skip)', 'steel', 30], ['poisson', "Soil Poisson's ratio", 'none', 0.35], ['xi', 'Shaft load shape factor ξ', 'none', 0.6]]],
                 ['Lateral load (optional)', [
                     ['lateral', 'Lateral load per pile (0 = skip)', 'force', 60], ['lateral_height', 'Load height above pile head', 'length', 0], ['head_moment', 'Moment at pile head', 'moment', 0],
@@ -763,8 +764,8 @@
                     ['lateral_direction', 'Load direction in the plan', null, 'x', [['x', '→ along a row'], ['y', '↓ across the rows']]],
                     ['yield_moment', 'Pile yield moment My', 'moment', 700], ['ei_factor', 'Share of pile EI (cracked concrete 0.4 to 0.5)', 'none', 1], ['fs_lateral', 'Required lateral FS (IBC: 2 or more)', 'none', 2.5]]],
                 ['p-y curves', [
-                    ['py_sand', 'Sand', null, 'api', [['api', 'API'], ['reese', 'Reese']]], ['py_clay', 'Clay', null, 'auto', [['auto', 'By Su'], ['soft', 'Soft clay (Matlock)'], ['stiff', 'Stiff clay (Reese, Welch)']]],
-                    ['py_loading', 'Loading', null, 'static', [['static', 'Static'], ['cyclic', 'Cyclic (waves, wind)']]], ['py_cycles', 'Number of cycles', 'none', 100, null, { py_loading: ['cyclic'] }],
+                    ['py_sand', 'Sand', null, 'api', [['api', 'API'], ['reese', 'Reese']]], ['py_clay', 'Clay', null, 'auto', [['auto', 'By Su'], ['soft', 'Soft (Matlock)'], ['stiff', 'Stiff (Reese)']]],
+                    ['py_loading', 'Loading', null, 'static', [['static', 'Static'], ['cyclic', 'Cyclic']]], ['py_cycles', 'Number of cycles', 'none', 100, null, { py_loading: ['cyclic'] }],
                     ['group_factor', 'Group p-multipliers', null, 'aashto', [['aashto', 'AASHTO'], ['mokwa', 'Mokwa']]], ['lateral_modulus', 'Linear soil modulus to compare: nh or K', 'nh', '']]],
                 ['Downdrag (optional)', [
                     ['downdrag', 'Settling soil drags the pile down', null, 'false', [['false', 'No'], ['true', 'Yes']]], ['dd_top', 'Top of settling soil', 'length', 0, null, { downdrag: ['true'] }],
@@ -808,14 +809,17 @@
             <tbody>${form.layers.rows.map((r) => layerRow(form.layers.columns, r)).join('')}</tbody></table></div>
             <button type="button" class="dt-small" data-act="add">+ Add layer</button>
             <p class="dt-hint">${esc(form.layers.hint || "D (sand) uses φ'. U (clay) uses Su; the β method also needs φ' and OCR.")}</p></div>` : '';
-        const cards = form.sections.map(([t, fields]) => `<div class="card dt-card"><div class="section-header">${esc(t)}</div>${fields.map((f) => fieldHtml(tool, f)).join('')}</div>`).join('');
+        const card = ([t, fields]) => `<div class="card dt-card"><div class="section-header">${esc(t)}</div>${fields.map((f) => fieldHtml(tool, f)).join('')}</div>`;
+        const under = form.under || []; // cards that go below the diagram, by column
+        const cards = form.sections.filter(([t]) => !under.flat().includes(t)).map(card).join('');
+        const below = under.map((names) => `<div>${names.map((n) => card(form.sections.find(([t]) => t === n))).join('')}</div>`).join('');
         page.innerHTML = `${form.title ? `<div class="header"><h2>${esc(form.title)}</h2></div>` : ''}<p class="dt-note">${esc(form.note)}</p>
             <div class="card dt-card dt-units"><strong>Unit system</strong>
                 <label><input type="radio" name="dt-${tool}-units" value="metric" checked> Metric (m, kN, kPa)</label>
                 <label><input type="radio" name="dt-${tool}-units" value="imperial"> Imperial (ft, kip, ksf)</label>
                 ${form.copy ? `<button type="button" class="dt-small" data-act="copy">${esc(form.copy[0])}</button><span class="dt-hint" role="status"></span>` : ''}</div>
-            ${form.diagram ? `<div class="dt-split"><div class="dt-inputs">${cards}</div><div class="card dt-card dt-sketch"><div class="section-header">Input diagram</div><div class="dt-sketch-box"></div>
-                <p class="dt-hint">Drawn to scale from your inputs. Click a label to go to its field; the field you are in is highlighted here.</p></div></div>` : `<div class="dt-grid">${cards}</div>`}
+            ${form.diagram ? `<div class="dt-split${below ? ' dt-fill' : ''}"><div class="dt-inputs">${cards}</div><div class="dt-right"><div class="card dt-card dt-sketch"><div class="section-header">Input diagram</div><div class="dt-sketch-box"></div>
+                <p class="dt-hint">Drawn to scale from your inputs. Click a label to go to its field; the field you are in is highlighted here.</p></div>${below && `<div class="dt-inputs dt-under">${below}</div>`}</div></div>` : `<div class="dt-grid">${cards}</div>`}
             ${layerCard}
             <div class="dt-run"><button type="button" class="btn-run" data-act="run">Run Analysis and Preview</button><p class="dt-hint">Figures and results appear on this page. Excel is optional.</p></div>`;
 
