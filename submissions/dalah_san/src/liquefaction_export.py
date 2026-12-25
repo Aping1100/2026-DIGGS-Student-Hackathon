@@ -433,8 +433,11 @@ def run_export_excel(data):
                                     sigma_v_total=float(row['sigma_v']) * 95.7605 if str(unit_system).lower() == 'imperial' else float(row['sigma_v']),
                                     sigma_v_eff=float(row['sigma_ve']) * 95.7605 if str(unit_system).lower() == 'imperial' else float(row['sigma_ve']),
                                     FC=float(row['fc']),
-                                    PI=PI_val
+                                    PI=PI_val,
+                                    gwt_drill=bh_gwt_drill * (0.3048 if str(unit_system).lower() == 'imperial' else 1.0)
                                 )
+                                # df_in is already in the units of the user
+                                res['Depth'] = round(float(row['depth']), 2)
                                 res['depth'] = float(row['depth'])
                                 res['spt_n'] = float(row['spt_n'])
                                 res['fc'] = float(row['fc'])
@@ -447,11 +450,6 @@ def run_export_excel(data):
                                 results_list.append(res)
 
                             df_out = pd.DataFrame(results_list)
-                            if str(unit_system).lower() == 'imperial' and not df_out.empty:
-                                try:
-                                    df_out = convert_to_imperial(df_out, unit_system='imperial')
-                                except Exception:
-                                    pass
                             results_by_method[method].append((tag, df_out))
 
                             # Add plot for every selected method (not only the first one)
@@ -935,7 +933,8 @@ def run_export_excel(data):
                     sigma_v_total=float(row['sigma_v']),
                     sigma_v_eff=float(row['sigma_ve']),
                     FC=float(row['fc']),
-                    PI=PI_val
+                    PI=PI_val,
+                    gwt_drill=gwt_drill_si
                 )
                 # 
                 if method == 'NCEER2001':

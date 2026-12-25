@@ -1,5 +1,5 @@
 """
-Design tool routes: retaining wall, pile foundation, footing settlement, cantilever excavation and
+Design tool routes: retaining wall, pile foundation, footing settlement, liquefaction effects, cantilever excavation and
 supported wall, plus the knowledge base they cite.
 
 /api/design/<tool>/calculate returns the full report, figures included, so the page
@@ -11,6 +11,7 @@ import knowledge_base
 from embedded_wall import cantilever_report, supported_report
 from excavation_movement import analyse as movement_report
 from foundation_settlement import analyse as settlement_report
+from liquefaction_effects import analyse as liquefaction_effects_report
 from pile_foundation import analyse as pile_report
 from retaining_wall import analyse as wall_report
 from slope_stability import analyse as slope_report
@@ -21,6 +22,7 @@ design_bp = Blueprint("design", __name__, url_prefix="/api")
 TOOLS = {
     "retaining-wall": (wall_report, "Retaining_Wall_Report.xlsx"),
     "pile-foundation": (pile_report, "Pile_Foundation_Report.xlsx"),
+    "liquefaction-effects": (liquefaction_effects_report, "Liquefaction_Settlement_and_Spreading_Report.xlsx"),
     "foundation-settlement": (settlement_report, "Foundation_Settlement_Report.xlsx"),
     "excavation-movement": (movement_report, "Excavation_Movement_Report.xlsx"),
     "support-design": (support_report, "Anchor_and_Strut_Report.xlsx"),

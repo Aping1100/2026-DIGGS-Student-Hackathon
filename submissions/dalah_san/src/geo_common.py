@@ -26,6 +26,7 @@ PA = 100.0  # atmospheric pressure used by the empirical correlations, kPa
 # kind: (metric label, imperial label, multiplier SI -> imperial, decimals metric, decimals imperial)
 UNITS: Dict[str, Tuple[str, str, float, int, int]] = {
     "length": ("m", "ft", 3.280839895, 2, 2),
+    "distance": ("km", "mi", 0.6213711922, 1, 1),
     "area": ("m²", "ft²", 10.76391042, 3, 3),
     "settlement": ("mm", "in", 1.0 / 25.4, 1, 2),
     "gamma": ("kN/m³", "pcf", 6.365880354, 2, 1),

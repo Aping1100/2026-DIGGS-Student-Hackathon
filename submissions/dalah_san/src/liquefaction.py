@@ -77,6 +77,25 @@ def get_unit_labels(unit_system='imperial'):
             'pa_unit': 'kPa'
         }
 
+def layers_to_si(df, gwt_drill, gwt_design, unit_system):
+    """SPT layers and water levels in m and kN/m³. US input is in ft and pcf."""
+    df = df.copy()
+    k, g = (0.3048, 0.157087) if str(unit_system).lower() == 'imperial' else (1.0, 1.0)
+    df['depth'] = pd.to_numeric(df['depth'], errors='coerce') * k
+    df['gamma'] = pd.to_numeric(df['gamma'], errors='coerce') * g
+    return df, gwt_drill * k, gwt_design * k
+
+
+def stress_at_test(depth, sigma_v_total, sigma_v_eff, gwt_drill):
+    """Effective stress (kPa) when the blow count was measured: N is corrected with the water level during drilling (m).
+
+    The design water level belongs to the earthquake only. Without a drilling level the two are taken as equal.
+    """
+    if gwt_drill is None:
+        return sigma_v_eff
+    return max(sigma_v_total - 9.81 * max(depth - gwt_drill, 0.0), 1.0)
+
+
 # ==========================================
 # Core algorithm A: Idriss & Boulanger (2014)
 # ==========================================
@@ -213,7 +232,7 @@ class IdrissBoulanger2014:
             "iterations": int(it if 'it' in locals() else 0)
         }
 
-    def analyze_layer(self, depth, N_measured, sigma_v_total, sigma_v_eff, FC, PI=None):
+    def analyze_layer(self, depth, N_measured, sigma_v_total, sigma_v_eff, FC, PI=None, gwt_drill=None):
         """Single-layer analysis"""
         # Input validation
         depth = float(depth)
@@ -285,7 +304,7 @@ class IdrissBoulanger2014:
             if np.isnan(CSR) or np.isinf(CSR):
                 CSR = 0.0
             
-            corr = self.solve_N1_60cs(N_measured, sigma_v_eff, FC)
+            corr = self.solve_N1_60cs(N_measured, stress_at_test(depth, sigma_v_total, sigma_v_eff, gwt_drill), FC)
             N1_60cs = float(corr.get("N1_60cs", 0.0))
 
             # Step 4: scaling factors (I&B 2014 blueprint)
@@ -474,7 +493,7 @@ class NCEER2001:
         except (ValueError, OverflowError, ZeroDivisionError):
             return float(N_val)
 
-    def analyze_layer(self, depth, N_measured, sigma_v_total, sigma_v_eff, FC, PI=None):
+    def analyze_layer(self, depth, N_measured, sigma_v_total, sigma_v_eff, FC, PI=None, gwt_drill=None):
         """Single layer analysis using NCEER method"""
         depth = float(depth)
         N_measured = float(N_measured)
@@ -544,7 +563,7 @@ class NCEER2001:
             
             # SPT correction pieces (audit-friendly)
             Pa = float(self.Pa)
-            CN = float(min((Pa / sigma_v_eff) ** 0.5, 1.7))
+            CN = float(min((Pa / stress_at_test(depth, sigma_v_total, sigma_v_eff, gwt_drill)) ** 0.5, 1.7))
             N60 = float(N_measured) * (self.CE / 0.60)
             N1_60 = float(N60 * CN)
 

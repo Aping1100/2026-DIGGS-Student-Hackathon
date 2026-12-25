@@ -23,6 +23,7 @@ import excavation_movement as em
 import foundation_settlement as fs
 import geo_common as gc
 import liquefaction as lq
+import liquefaction_effects as le
 import pile_foundation as pf
 import pile_lateral as pl
 import pile_settlement as ps
@@ -497,6 +498,11 @@ CASES = {
     "support-design": dict(de=10, dl=14, supports="2, 5, 8", spacing=2.5, width=20, surcharge_q=10, water_depth=4, wale="steel", wale_s=1500, wall_s=2000,
                            layers=[dict(code="SM", type="D", bottom=6, gamma=18, phi=30), dict(code="SP", type="D", bottom=20, gamma=19, phi=34)]),
     "excavation-movement": dict(depth=10, support_spacing=3, thickness=.8, soil="soft", su=40, gamma=18, width=20, distance=5, building_length=15, bay=5, building_height=12),
+    "liquefaction-effects": dict(test_type="SPT", pga=.35, mw=7, shape="free", slope=1, face_height=3, face_distance=30, fault_distance=10, allowed=100,
+        boreholes=[dict(name="BH-1", gwt_drill=3, gwt_design=1.5, skipped=[dict(top=6, depth=7)], layers=[
+            dict(top=0, depth=1.5, spt_n=6, fc=10, gamma=18, soil_class="SM"), dict(top=1.5, depth=4, spt_n=7, fc=15, gamma=18.5, soil_class="SM"),
+            dict(top=4, depth=6, spt_n=9, fc=8, gamma=19, soil_class="SP"), dict(top=7, depth=9, spt_n=4, fc=90, gamma=17.5, soil_class="CL"),
+            dict(top=10, depth=12, spt_n=20, fc=5, gamma=19.5, soil_class="SP")])]),
     "foundation-settlement": dict(width=2.5, length=3, depth=1.5, load=900, water_depth=2, column_spacing=8, layers=[
         dict(code="SM", type="D", bottom=4, gamma=18.5, n60=18),
         dict(code="CL", type="U", bottom=8, gamma=18, modulus=20, cc=.25, cr=.04, e0=.85, ocr=2, cv=3),
@@ -775,7 +781,137 @@ class Liquefaction(Base):
             self.assertEqual(model.analyze_layer(4, 5, 72, 52, 5)["Liquefy"], "Yes")
 
 
+class LiquefactionEffects(Base):
+    BASE = CASES["liquefaction-effects"]
+
+    def cpt(self, **kw):
+        rows = [dict(depth=.1 * i, qc=5000 + 20 * i, fs=30, u2=max(.1 * i - 2, 0)) for i in range(1, 101)]
+        return dict(self.BASE, test_type="CPT", boreholes=[dict(name="CPT-1", gwt_drill=1.95, gwt_design=1.95, cpt_data=rows)], **kw)
+
+    def test_strains(self):
+        # Zhang et al. (2004): points on the printed curves, and halfway between two of them
+        for fs, dr, percent in [(1, .5, 4.22), (.5, .4, 51.2), (.9, .4, 28.5), (.6, .9, 6.2), (1, .55, 3.9), (.5, .95, 3.1)]:
+            self.near(100 * le.gamma_zhang(fs, dr), percent, .1)
+        self.assertEqual(le.gamma_zhang(2, .5), 0)
+        # Hand calculation with (N1)60cs = 12: Dr = 0.511, F = 0.867
+        dr = le.density_spt(12)
+        self.near(le.strain_yoshimine(1.2, dr), 1.5 * .2785 * .01117, .2)
+        self.near(le.strain_yoshimine(.8, dr), 1.5 * .2785 * .08, .2)
+        self.near(le.gamma_yoshimine(.8, dr), .3803, .1)
+        self.assertEqual(le.strain_yoshimine(2, dr), 0)
+        strains = [le.strain_cetin(.2, n, 80, 7.5) for n in (6, 12, 20, 30)]
+        self.assertEqual(strains, sorted(strains, reverse=True))
+        self.assertTrue(.01 < strains[0] < .05)
+
+    def test_spreading_equations(self):
+        """Worked out separately: M 7, R 10 km, T15 5 m, F15 10%, D50 0.3 mm."""
+        self.near(le.spread_youd(7, 10, 5, 10, .3, slope=1), 1.406, .1)
+        self.near(le.spread_youd(7, 10, 5, 10, .3, w=10), 1.738, .1)
+        parts = [(2, 3, 8), (2, 5, 12)]
+        self.near(le.spread_kramer(7, 10, parts, slope=2), 2.086, .1)
+        self.near(le.spread_kramer(7, 10, parts, w=10), 1.631, .1)
+        self.near(le.spread_zhang(.5, 1, None), .6, 1e-6)
+        self.near(le.spread_zhang(.5, 1, 10), .4755, .1)
+        self.assertEqual(le.spread_kramer(6, 200, parts, slope=.1), 0)
+
+    def test_indexes_of_a_uniform_layer(self):
+        hole = le.Hole("x", 0, {"t": "t"}, {"k": "k"})
+        layer = le.Layer(2, 6)
+        layer.fs["t"], layer.strain["k"], layer.gamma["zhang-t"] = .5, .02, .3
+        hole.layers.append(layer)
+        self.near(hole.lpi("t"), .5 * (40 - .25 * 32), 1e-9)
+        self.near(hole.lsn("k"), 20 * math.log(3), 1e-9)
+        self.near(hole.settlement("k"), .08, 1e-9)
+        self.near(hole.ldi("t", limit=5), .9, 1e-9)
+
+    def test_layers(self):
+        layers = le.analyse(self.BASE).raw["holes"][0].layers
+        self.assertEqual([(x.kind, round(x.top, 2), round(x.bottom, 2)) for x in layers],
+                         [("dry", 0, 1.5), ("sand", 1.5, 4), ("sand", 4, 6), ("skipped", 6, 7), ("clay", 7, 9.5), ("sand", 9.5, 12)])
+
+    def test_same_factor_of_safety_as_the_triggering_page(self):
+        from app import app
+        for data in (self.BASE, self.cpt()):
+            with self.subTest(data["test_type"]):
+                res = app.test_client().post("/calculate", json=dict(data, unit_system="metric", methods=["IB2014", "NCEER2001"], cpt_methods=["IB2014", "Youd2001"], gwt_design=1.5))
+                got = res.get_json()["results"]["boreholes"][0]
+                hole = le.analyse(data).raw["holes"][0]
+                if data["test_type"] == "SPT":
+                    for t in hole.triggers:
+                        self.near(hole.layers[1].fs[t], got["results_by_method"][t][1]["FS"], 1e-6)
+                else:
+                    self.near(hole.sand()[-1].fs["IB2014"], got["results"][-1]["FS"], 1e-6)
+
+    def test_cpt_settlement_is_the_one_of_the_triggering_page(self):
+        data = self.cpt()
+        rows = lq.pd.DataFrame(data["boreholes"][0]["cpt_data"])
+        rows["u2"] *= 9.81
+        total = lq.calculate_cpt_liquefaction_bi2014(rows, 7, .35, 1.95 / FT, 1.95 / FT)[1]
+        self.near(le.analyse(data).raw["settlement"]["CPT-1"]["zhang-IB2014"], total, 1)  # the first slice is cut at the water level
+
+    def test_units_do_not_change_the_result(self):
+        bh = self.BASE["boreholes"][0]
+        ft = lambda r: dict(r, top=r["top"] / FT, depth=r["depth"] / FT, **({"gamma": r["gamma"] / .157087} if "gamma" in r else {}))
+        us = dict(self.BASE, unit_system="imperial", face_height=3 / FT, face_distance=30 / FT, fault_distance=10 / 1.609344, allowed=100 / 25.4,
+                  boreholes=[dict(bh, gwt_drill=3 / FT, gwt_design=1.5 / FT, layers=[ft(r) for r in bh["layers"]], skipped=[ft(r) for r in bh["skipped"]])])
+        a, b = le.analyse(self.BASE).raw["used"], le.analyse(us).raw["used"]
+        self.near(a[0], b[0], .001)
+        self.near(a[1], b[1], .001)
+
+    def test_shapes_and_messages(self):
+        level = le.analyse(dict(self.BASE, shape="level"))
+        self.assertEqual(level.checks[1]["status"], "N/A")
+        near, far = (le.analyse(dict(self.BASE, face_distance=L)).raw["used"][1] for L in (15, 60))
+        self.assertGreater(near, far)
+        self.assertEqual(len(le.analyse(dict(self.BASE, fault_distance="")).raw["holes"][0].spread), 2)
+        for change, word in ((dict(shape="slope", slope=0), "slope"), (dict(boreholes=[]), "Drilling Data"), (dict(face_height=""), "free face")):
+            with self.assertRaises(gc.InputError) as e:
+                le.analyse(dict(self.BASE, **change))
+            self.assertIn(word, str(e.exception))
+
+    def test_blow_counts_use_the_water_level_of_the_drilling(self):
+        """N was measured with the water at 4 m, not at the design level of 1 m: a higher stress, so a lower corrected N."""
+        for model in (lq.NCEER2001(7, .3), lq.IdrissBoulanger2014(7, .3)):
+            total, design = 5 * 19, 5 * 19 - 4 * 9.81
+            a, b = (model.analyze_layer(5, 10, total, design, 5, gwt_drill=w) for w in (None, 4))
+            self.assertLess(b["N1_60cs"], a["N1_60cs"])
+            self.assertEqual(a["CSR"], b["CSR"])
+        self.near(lq.stress_at_test(5, 95, 1, 4), 95 - 9.81, 1e-9)
+
+
 class LiquefactionExcel(Base):
+    def test_excel_shows_the_us_values_that_were_entered(self):
+        from app import app
+        layers = [dict(depth=10, spt_n=8, fc=10, gamma=115), dict(depth=30, spt_n=18, fc=8, gamma=120)]
+        r = app.test_client().post("/api/export-excel", json=dict(
+            test_type="SPT", pga=.35, mw=7, unit_system="imperial", methods=["IB2014"], gwt_drill=5, gwt_design=5, layers=layers,
+            boreholes=[dict(name="B", gwt_drill=5, gwt_design=5, layers=layers)]))
+        rows = [list(x) for x in openpyxl.load_workbook(io.BytesIO(r.data))["Results (I&B 2014)"].iter_rows(values_only=True)]
+        head = next(x for x in rows if "gamma" in x)
+        last = dict(zip(head, next(x for x in rows if 18 in x)))
+        for key, value in (("Depth", 30), ("depth", 30), ("gamma", 120), ("sigma_v", (10 * 115 + 20 * 120) / 2000)):
+            self.near(last[key], value, .1)
+
+    def test_us_units_give_the_same_factor_of_safety(self):
+        from app import app
+        http = app.test_client()
+        rows = [(1.5, 6, 12, 17.3), (4.5, 7, 20, 18), (9, 18, 8, 18.8), (12, 25, 5, 19)]
+        si = [dict(depth=d, spt_n=n, fc=f, gamma=g) for d, n, f, g in rows]
+        us = [dict(r, depth=r["depth"] / FT, gamma=r["gamma"] / .157087) for r in si]
+        for hole in (True, False):
+            fs = []
+            for units, layers, k in (("metric", si, 1), ("imperial", us, FT)):
+                data = dict(test_type="SPT", pga=.35, mw=7, unit_system=units, methods=["IB2014", "NCEER2001"], layers=layers, gwt_drill=3 / k, gwt_design=1 / k)
+                if hole:
+                    data["boreholes"] = [dict(name="B", gwt_drill=3 / k, gwt_design=1 / k, layers=layers)]
+                r = http.post("/calculate", json=data).get_json()["results"]
+                r = r["boreholes"][0]["results_by_method"] if hole else r.get("results_by_method", r)
+                fs.append([x["FS"] for m in ("IB2014", "NCEER2001") for x in r[m]])
+                self.near(r["IB2014"][2]["Depth"], 9 / k, .1)  # shown in the units of the user
+            self.assertEqual(len(fs[0]), 8)
+            for a, b in zip(*fs):
+                self.near(a, b, 2)
+
     def test_export_with_dry_layers(self):
         from app import app
         base = dict(unit_system="metric", pga=.3, mw=7.5, gwt_drill=2, gwt_design=2)
