@@ -8,6 +8,8 @@ from liquefaction import (
     IdrissBoulanger2014,
     NCEER2001,
     calculate_stress_profile,
+    stress_at_test,
+    layers_to_si,
     calculate_cpt_liquefaction_bi2014,
     calculate_cpt_liquefaction_youd2001,
     convert_to_imperial,
@@ -228,15 +230,9 @@ def calculate():
             if not valid_methods:
                 valid_methods = ['IB2014', 'NCEER2001']
 
-            def _stress_profile_for_layers(df_layers: pd.DataFrame, gwt_design_val: float, unit_sys='imperial'):
-                """Expects depth (m) and gamma (kN/m³). Converts from imperial (ft, pcf) if needed."""
-                FT_TO_M = 0.3048
-                PCF_TO_KN_M3 = 0.157087
+            def _stress_profile_for_layers(df_layers: pd.DataFrame, gwt_design_val: float):
+                """Expects depth (m) and gamma (kN/m³)."""
                 df = df_layers.copy()
-                if unit_sys == 'imperial':
-                    df['depth'] = pd.to_numeric(df['depth'], errors='coerce') * FT_TO_M
-                    df['gamma'] = pd.to_numeric(df['gamma'], errors='coerce') * PCF_TO_KN_M3
-                    gwt_design_val = gwt_design_val * FT_TO_M
                 sigma_v_list = []
                 sigma_ve_list = []
                 current_sigma_v = 0.0
@@ -294,8 +290,9 @@ def calculate():
                     if not bh_layers:
                         continue
 
-                    df = pd.DataFrame(bh_layers)
-                    sigma_v_list, sigma_ve_list = _stress_profile_for_layers(df, bh_gwt_design, unit_system)
+                    entered = pd.DataFrame(bh_layers)  # in the user's units
+                    df, drill_m, design_m = layers_to_si(entered, bh_gwt_drill, bh_gwt_design, unit_system)
+                    sigma_v_list, sigma_ve_list = _stress_profile_for_layers(df, design_m)
 
                     results_by_method = {}
                     min_fs_by_method = {}
@@ -313,8 +310,10 @@ def calculate():
                                     N_measured=float(row['spt_n']),
                                     sigma_v_total=sigma_v_list[i],
                                     sigma_v_eff=sigma_ve_list[i],
-                                    FC=float(row['fc'])
+                                    FC=float(row['fc']),
+                                    gwt_drill=drill_m
                                 )
+                                res['Depth'] = round(float(entered['depth'].iloc[i]), 2)
                                 results.append(res)
                         results_by_method[method] = results
                         try:
@@ -489,7 +488,8 @@ def calculate():
             valid_methods = ['IB2014', 'NCEER2001']
 
         # 2. Convert to DataFrame
-        df = pd.DataFrame(layers)
+        entered = pd.DataFrame(layers)  # in the user's units
+        df, drill_m, design_m = layers_to_si(entered, gwt_drill, gwt_design, unit_system)
 
         # 3. Stress profile (total/effective)
         sigma_v_list = []
@@ -517,7 +517,7 @@ def calculate():
 
                 current_sigma_v += thickness * gamma
                 # Use design groundwater level for earthquake-effective stress
-                u = (depth - gwt_design) * unit_water if depth > gwt_design else 0.0
+                u = (depth - design_m) * unit_water if depth > design_m else 0.0
                 sigma_ve = current_sigma_v - u
 
                 if np.isnan(current_sigma_v) or np.isinf(current_sigma_v):
@@ -554,8 +554,10 @@ def calculate():
                         N_measured=float(row['spt_n']),
                         sigma_v_total=sigma_v_list[i],
                         sigma_v_eff=sigma_ve_list[i],
-                        FC=float(row['fc'])
+                        FC=float(row['fc']),
+                        gwt_drill=drill_m
                     )
+                    res['Depth'] = round(float(entered['depth'].iloc[i]), 2)
                     results.append(res)
 
             all_results[method] = _sanitize_for_json(results)
@@ -677,8 +679,10 @@ def generate_plot():
             img_base64 = base64.b64encode(img_bytes.read()).decode('utf-8')
             return jsonify({"status": "success", "image": f"data:image/png;base64,{img_base64}"})
 
-        df = pd.DataFrame(layers)
-        df = calculate_stress_profile(df, gwt_design)
+        unit_system = str(data.get('unit_system', 'imperial')).lower()
+        entered = pd.DataFrame(layers)  # in the user's units
+        df, drill_m, design_m = layers_to_si(entered, gwt_drill, gwt_design, unit_system)
+        df = calculate_stress_profile(df, design_m)
         method = data.get('method', 'IB2014')
         if method == 'NCEER2001':
             model = NCEER2001(Mw=mw, PGA=pga, CE=ce)
@@ -692,12 +696,13 @@ def generate_plot():
                 N_measured=float(row['spt_n']),
                 sigma_v_total=float(row['sigma_v']),
                 sigma_v_eff=float(row['sigma_ve']),
-                FC=float(row['fc'])
+                FC=float(row['fc']),
+                gwt_drill=drill_m
             )
             csr_list.append(res['CSR'])
             crr_list.append(res['CRR'])
             fs_list.append(res['FS'])
-            n1_60cs = model.solve_N1_60cs(float(row['spt_n']), float(row['sigma_ve']), float(row['fc']))
+            n1_60cs = model.solve_N1_60cs(float(row['spt_n']), stress_at_test(float(row['depth']), float(row['sigma_v']), float(row['sigma_ve']), drill_m), float(row['fc']))
             n1_60cs_list.append(float(n1_60cs.get('N1_60cs', 0)) if isinstance(n1_60cs, dict) else float(n1_60cs))
         df['CSR'] = csr_list
         df['CRR'] = crr_list
@@ -705,7 +710,7 @@ def generate_plot():
         df['N1_60cs'] = n1_60cs_list
 
         method_display = 'NCEER 2001' if method == 'NCEER2001' else 'I&B 2014'
-        unit_system = data.get('unit_system', 'imperial')
+        df['depth'] = pd.to_numeric(entered['depth'], errors='coerce')  # the figure shows the user's units
         img_bytes = plot_liquefaction_analysis(df, project_name=project_name, method=method_display, unit_system=unit_system)
         img_base64 = base64.b64encode(img_bytes.read()).decode('utf-8')
         return jsonify({"status": "success", "image": f"data:image/png;base64,{img_base64}"})

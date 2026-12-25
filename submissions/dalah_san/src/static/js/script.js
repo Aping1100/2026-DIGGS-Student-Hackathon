@@ -1510,6 +1510,298 @@ window.changeTab = function changeTab(name) {
 // ==========================================
 // 3.  ()
 // ==========================================
+// Reads PGA, magnitude, units and all borings or soundings from the page. Returns null after telling the user what is missing.
+function collectLiquefactionRequest() {
+    // 1. 
+    const manualRadio = document.querySelector('input[name="input-mode"][value="manual"]');
+    const isManualMode = manualRadio && manualRadio.checked;
+
+    let pga, mw, gwtDrill, gwtDesign;
+
+    if (isManualMode) {
+        // 
+        const pgaInput = document.getElementById('manual-pga');
+        const mwInput = document.getElementById('manual-mw');
+
+        pga = parseFloat(pgaInput ? pgaInput.value : 0.45);
+        mw = parseFloat(mwInput ? mwInput.value : 7.5);
+        gwtDrill = 2.0; // will be overridden by borehole/sounding groundwater level inputs
+        gwtDesign = 2.0;
+    } else {
+        // USGS  -  USGS 
+        // PGA  USGS  manual-pga （ updatePGAInForm  manual-pga）
+        const pgaInput = document.getElementById('manual-pga');
+        const mwInput = document.getElementById('usgs-mw');
+        const gwtInput = document.getElementById('usgs-gwt');
+
+        pga = parseFloat(pgaInput ? pgaInput.value : 0.45);
+        mw = parseFloat(mwInput ? mwInput.value : (window.usgsMwValue || 7.5));
+        gwtDrill = parseFloat(gwtInput ? gwtInput.value : 2.0);
+        gwtDesign = gwtDrill;
+    }
+
+    // 2. 
+    const testTypeRadio = document.querySelector('input[name="test-type"]:checked');
+    const testType = testTypeRadio ? testTypeRadio.value : 'SPT';
+
+    let layers = [];
+    let testData = null;
+    let boreholesPayload = [];
+
+    if (testType === 'SPT') {
+        // SPT ： tab  borehole tags（ UI ， tag ）
+        const sptTabs = document.getElementById('borehole-tabs');
+        const tabEls = sptTabs ? Array.from(sptTabs.querySelectorAll('.borehole-tab')).filter(t => t.id && t.id !== 'spt-add-tab-btn') : [];
+        const boreholeSections = [];
+        for (const tab of tabEls) {
+            const bhId = tab.id ? tab.id.replace(/^tab-/, '') : '';
+            if (!bhId) continue;
+            const section = document.getElementById(`content-${bhId}`);
+            if (section && section.classList.contains('borehole-section')) boreholeSections.push(section);
+        }
+        if (boreholeSections.length === 0) {
+            alert('Please add at least one borehole data');
+            return null;
+        }
+
+        //  GWL  fallback
+        const gwtInput = document.getElementById('spt-gwt');
+        const gwtDesignInput = document.getElementById('spt-gwt-design');
+        const globalGwtDrill = gwtInput ? (parseFloat(gwtInput.value) || gwtDrill) : gwtDrill;
+        const globalGwtDesign = gwtDesignInput ? (parseFloat(gwtDesignInput.value) || gwtDesign) : gwtDesign;
+
+        const parsedBoreholes = [];
+        for (let i = 0; i < boreholeSections.length; i++) {
+            const section = boreholeSections[i];
+            const tabEl = tabEls[i];
+            // section.id: content-BH-1 / content-BH-xxx
+            const secId = section.id || '';
+            const bhId = secId.startsWith('content-') ? secId.replace('content-', '') : secId || 'BH';
+            const displayName = (tabEl && tabEl.textContent) ? String(tabEl.textContent).replace(/[×✕]\s*$/, '').trim() : bhId;  // without the close button
+            const bhState = (typeof sptBoreholeData === 'object' && sptBoreholeData[bhId]) ? sptBoreholeData[bhId] : {};
+            const bhGwtDrill = (bhState && typeof bhState.gwt === 'number') ? bhState.gwt : globalGwtDrill;
+            const bhGwtDesign = (bhState && typeof bhState.gwtDesign === 'number') ? bhState.gwtDesign : globalGwtDesign;
+
+            const tbody = section.querySelector('tbody');
+            const tableRows = tbody ? Array.from(tbody.querySelectorAll('tr')) : [];
+            const bhLayers = [];
+            const skipped = [];  // layers with Analyze = N: used by the settlement analysis only
+
+            for (const row of tableRows) {
+                const allInputs = row.querySelectorAll('input');
+                const numberInputs = row.querySelectorAll('input[type="number"]');
+                const selects = row.querySelectorAll('select');
+                const analyzeSelect = selects.length >= 2 ? selects[1] : null;
+                if (numberInputs.length >= 3 && analyzeSelect) {
+                    const analyze = analyzeSelect.value === 'Y';
+                    const depthInput = allInputs[0];
+                    const depthText = depthInput ? depthInput.value.trim() : '';
+                    const depthMatch = depthText.match(/(\d+\.?\d*)\s*-\s*(\d+\.?\d*)/);
+                    if (!depthMatch) continue;
+                    if (!analyze) {
+                        skipped.push({ top: parseFloat(depthMatch[1]), depth: parseFloat(depthMatch[2]) });
+                        continue;
+                    }
+
+                    const endDepthRaw = parseFloat(depthMatch[2]);
+                    const gammaRaw = parseFloat(numberInputs[0].value);
+                    const spt_n = parseFloat(numberInputs[1].value);
+                    const fc = parseFloat(numberInputs[2].value);
+                    // Send in user units: imperial (ft, pcf) or metric (m, kN/m³)
+                    const unitSys = (document.querySelector('input[name="unit-system"]:checked') || {}).value || 'imperial';
+                    const endDepth = unitSys === 'imperial' ? endDepthRaw : endDepthRaw;  // ft or m
+                    const gamma = gammaRaw;   // pcf or kN/m³
+                    const soilClassInput = allInputs.length >= 6 ? allInputs[5] : null;
+                    const soil_class = soilClassInput ? String(soilClassInput.value || '') : '';
+
+                    if (!isNaN(endDepth) && !isNaN(spt_n) && !isNaN(gamma) && !isNaN(fc)) {
+                        bhLayers.push({
+                            top: parseFloat(depthMatch[1]),
+                            depth: endDepth,
+                            spt_n: spt_n,
+                            fc: fc,
+                            gamma: gamma,
+                            soil_class
+                        });
+                    }
+                }
+            }
+
+            if (bhLayers.length > 0) {
+                parsedBoreholes.push({
+                    id: bhId,
+                    name: displayName || bhId,
+                    gwt_drill: bhGwtDrill,
+                    gwt_design: bhGwtDesign,
+                    layers: bhLayers,
+                    skipped
+                });
+            }
+        }
+
+        if (parsedBoreholes.length === 0) {
+            alert('Please select at least one layer for analysis (Analyze = Y). All layers are set to Y by default.');
+            return null;
+        }
+
+        boreholesPayload = parsedBoreholes;
+
+        // Backward compatibility: keep a single `layers` payload (use the first borehole).
+        layers = parsedBoreholes[0].layers || [];
+        gwtDrill = parsedBoreholes[0].gwt_drill;
+        gwtDesign = parsedBoreholes[0].gwt_design;
+
+        testData = {
+            type: 'SPT',
+            layers: layers
+        };
+
+    } else if (testType === 'CPT') {
+        // CPT ：
+        const cptTabs = Array.from(document.querySelectorAll('.cpt-borehole-tab'));
+        if (cptTabs.length === 0) {
+            alert('Please add at least one CPT tag');
+            return null;
+        }
+
+        const cptGwtInput = document.getElementById('cpt-gwt');
+        const cptGwtDesignInput = document.getElementById('cpt-gwt-design');
+        const globalCptGwtDrill = cptGwtInput ? (parseFloat(cptGwtInput.value) || gwtDrill) : gwtDrill;
+        const globalCptGwtDesign = cptGwtDesignInput ? (parseFloat(cptGwtDesignInput.value) || gwtDesign) : gwtDesign;
+
+        const parsedSoundings = [];
+        for (const tab of cptTabs) {
+            const cptId = tab.id ? tab.id.replace('cpt-tab-', '') : '';
+            if (!cptId) continue;
+
+            const tbody = document.getElementById(`cpt-table-body-${cptId}`);
+            const rows = tbody ? Array.from(tbody.querySelectorAll('tr')) : [];
+            const cptRows = [];
+            for (const row of rows) {
+                const inputs = row.querySelectorAll('input');
+                if (inputs.length >= 3) {
+                    const depth = parseFloat(inputs[0].value);
+                    const qc = parseFloat(inputs[1].value);
+                    const fs = parseFloat(inputs[2].value);
+                    const u2 = inputs[3] ? parseFloat(inputs[3].value) : null;
+                    if (!isNaN(depth) && !isNaN(qc) && !isNaN(fs)) {
+                        cptRows.push({
+                            depth,
+                            qc,
+                            fs,
+                            u2: isNaN(u2) ? null : u2
+                        });
+                    }
+                }
+            }
+            if (cptRows.length === 0) continue;
+
+            const netAreaRatioInput = document.getElementById(`cpt-net-area-ratio-${cptId}`);
+            const gammaMethodSelect = document.getElementById(`cpt-gamma-method-${cptId}`);
+            const bhState = (typeof cptBoreholeData === 'object' && cptBoreholeData[cptId]) ? cptBoreholeData[cptId] : {};
+            const netAreaRatio = (netAreaRatioInput ? (parseFloat(netAreaRatioInput.value) || 0.8) : (parseFloat(bhState?.netAreaRatio) || 0.8));
+            const gammaMethod = (gammaMethodSelect ? (gammaMethodSelect.value || 'robertson') : (bhState?.gammaMethod || 'robertson'));
+            const bhGwtDrill = (bhState && typeof bhState.gwt === 'number') ? bhState.gwt : globalCptGwtDrill;
+            const bhGwtDesign = (bhState && typeof bhState.gwtDesign === 'number') ? bhState.gwtDesign : globalCptGwtDesign;
+
+            parsedSoundings.push({
+                id: cptId,
+                name: cptId,
+                gwt_drill: bhGwtDrill,
+                gwt_design: bhGwtDesign,
+                cpt_params: {
+                    net_area_ratio: netAreaRatio,
+                    gamma_method: gammaMethod
+                },
+                cpt_data: cptRows
+            });
+        }
+
+        if (parsedSoundings.length === 0) {
+            alert('Please enter at least one valid CPT data row (Depth, qc, fs) in any tag');
+            return null;
+        }
+
+        boreholesPayload = parsedSoundings;
+
+        // Backward compatibility: keep a single CPT payload (use current active tab if possible)
+        const activeTab = document.querySelector('.cpt-borehole-tab[style*="background-color: rgb(74, 144, 226)"]') || 
+                          document.querySelector('.cpt-borehole-tab[style*="#2a5f9e"]') ||
+                          document.querySelector('.cpt-borehole-tab');
+        const currentCptId = activeTab ? activeTab.id.replace('cpt-tab-', '') : parsedSoundings[0].id;
+        const primary = parsedSoundings.find(s => s.id === currentCptId) || parsedSoundings[0];
+        gwtDrill = primary.gwt_drill;
+        gwtDesign = primary.gwt_design;
+
+        testData = {
+            type: 'CPT',
+            data: primary.cpt_data,
+            params: primary.cpt_params
+        };
+
+        // Single-tag CPT intermediate (used only when exporting single sounding / legacy modal tab)
+        try {
+            window.cptIntermediate = computeCPTDerivedParameters({
+                cptRows: primary.cpt_data,
+                gwt: gwtDrill,
+                unitSystem: (document.querySelector('input[name="unit-system"]:checked')?.value || 'imperial'),
+                netAreaRatio: primary.cpt_params?.net_area_ratio ?? 0.8
+            });
+            window.cptIntermediateMeta = {
+                soundingId: primary.id,
+                gamma_method: primary.cpt_params?.gamma_method || 'robertson'
+            };
+        } catch (_) {
+            window.cptIntermediate = null;
+            window.cptIntermediateMeta = null;
+        }
+
+        layers = (primary.cpt_data || []).map(d => ({
+            depth: d.depth,
+            qc: d.qc,
+            fs: d.fs,
+            u2: d.u2
+        }));
+    }
+
+    // ，
+    const methods = testType === 'SPT' ? ['IB2014', 'NCEER2001'] : undefined;
+    const cptMethods = testType === 'CPT' ? ['Youd2001', 'IB2014'] : undefined;
+
+    // 
+    const unitSystemRadio = document.querySelector('input[name="unit-system"]:checked');
+    const unitSystem = unitSystemRadio ? unitSystemRadio.value : 'imperial';
+
+    // 3. 
+    const requestData = {
+        test_type: testType,  // 'SPT' or 'CPT'
+        pga: pga,
+        mw: mw,
+        gwt: gwtDesign,
+        gwt_drill: gwtDrill,
+        gwt_design: gwtDesign,
+        methods: testType === 'CPT' ? cptMethods : methods,
+        cpt_methods: testType === 'CPT' ? cptMethods : undefined,
+        layers: layers,
+        unit_system: unitSystem,  // 
+        geosetta_selected: window.geosettaSelected || null,
+        diggs_selected: window.diggsSelected || null
+    };
+
+    // Multi-tag payload (preferred). Backend will batch compute and return per-borehole results.
+    if (Array.isArray(boreholesPayload) && boreholesPayload.length > 0) {
+        requestData.boreholes = boreholesPayload;
+    }
+
+    //  CPT，
+    if (testType === 'CPT' && testData) {
+        requestData.cpt_params = testData.params;
+        requestData.cpt_data = testData.data;
+    }
+
+    return requestData;
+}
+
 async function runLiquefactionAnalysis() {
     console.log('Run Analysis button clicked');
     
@@ -1527,288 +1819,10 @@ async function runLiquefactionAnalysis() {
     
     try {
         console.log('Starting analysis...');
-        // 1. 
-        const manualRadio = document.querySelector('input[name="input-mode"][value="manual"]');
-        const isManualMode = manualRadio && manualRadio.checked;
-        
-        let pga, mw, gwtDrill, gwtDesign;
-        
-        if (isManualMode) {
-            // 
-            const pgaInput = document.getElementById('manual-pga');
-            const mwInput = document.getElementById('manual-mw');
-            
-            pga = parseFloat(pgaInput ? pgaInput.value : 0.45);
-            mw = parseFloat(mwInput ? mwInput.value : 7.5);
-            gwtDrill = 2.0; // will be overridden by borehole/sounding groundwater level inputs
-            gwtDesign = 2.0;
-        } else {
-            // USGS  -  USGS 
-            // PGA  USGS  manual-pga （ updatePGAInForm  manual-pga）
-            const pgaInput = document.getElementById('manual-pga');
-            const mwInput = document.getElementById('usgs-mw');
-            const gwtInput = document.getElementById('usgs-gwt');
-            
-            pga = parseFloat(pgaInput ? pgaInput.value : 0.45);
-            mw = parseFloat(mwInput ? mwInput.value : (window.usgsMwValue || 7.5));
-            gwtDrill = parseFloat(gwtInput ? gwtInput.value : 2.0);
-            gwtDesign = gwtDrill;
-        }
-        
-        // 2. 
-        const testTypeRadio = document.querySelector('input[name="test-type"]:checked');
-        const testType = testTypeRadio ? testTypeRadio.value : 'SPT';
-        
-        let layers = [];
-        let testData = null;
-        let boreholesPayload = [];
-        
-        if (testType === 'SPT') {
-            // SPT ： tab  borehole tags（ UI ， tag ）
-            const sptTabs = document.getElementById('borehole-tabs');
-            const tabEls = sptTabs ? Array.from(sptTabs.querySelectorAll('.borehole-tab')).filter(t => t.id && t.id !== 'spt-add-tab-btn') : [];
-            const boreholeSections = [];
-            for (const tab of tabEls) {
-                const bhId = tab.id ? tab.id.replace(/^tab-/, '') : '';
-                if (!bhId) continue;
-                const section = document.getElementById(`content-${bhId}`);
-                if (section && section.classList.contains('borehole-section')) boreholeSections.push(section);
-            }
-            if (boreholeSections.length === 0) {
-                alert('Please add at least one borehole data');
-                return;
-            }
+        const requestData = collectLiquefactionRequest();
+        if (!requestData) return;
+        const { test_type: testType, methods, cpt_methods: cptMethods, boreholes: boreholesPayload, gwt_drill: gwtDrill, gwt_design: gwtDesign } = requestData;
 
-            //  GWL  fallback
-            const gwtInput = document.getElementById('spt-gwt');
-            const gwtDesignInput = document.getElementById('spt-gwt-design');
-            const globalGwtDrill = gwtInput ? (parseFloat(gwtInput.value) || gwtDrill) : gwtDrill;
-            const globalGwtDesign = gwtDesignInput ? (parseFloat(gwtDesignInput.value) || gwtDesign) : gwtDesign;
-
-            const parsedBoreholes = [];
-            for (let i = 0; i < boreholeSections.length; i++) {
-                const section = boreholeSections[i];
-                const tabEl = tabEls[i];
-                // section.id: content-BH-1 / content-BH-xxx
-                const secId = section.id || '';
-                const bhId = secId.startsWith('content-') ? secId.replace('content-', '') : secId || 'BH';
-                const displayName = (tabEl && tabEl.textContent) ? String(tabEl.textContent).trim() : bhId;
-                const bhState = (typeof sptBoreholeData === 'object' && sptBoreholeData[bhId]) ? sptBoreholeData[bhId] : {};
-                const bhGwtDrill = (bhState && typeof bhState.gwt === 'number') ? bhState.gwt : globalGwtDrill;
-                const bhGwtDesign = (bhState && typeof bhState.gwtDesign === 'number') ? bhState.gwtDesign : globalGwtDesign;
-
-                const tbody = section.querySelector('tbody');
-                const tableRows = tbody ? Array.from(tbody.querySelectorAll('tr')) : [];
-                const bhLayers = [];
-
-                for (const row of tableRows) {
-                    const allInputs = row.querySelectorAll('input');
-                    const numberInputs = row.querySelectorAll('input[type="number"]');
-                    const selects = row.querySelectorAll('select');
-                    const analyzeSelect = selects.length >= 2 ? selects[1] : null;
-                    if (numberInputs.length >= 3 && analyzeSelect) {
-                        const analyze = analyzeSelect.value === 'Y';
-                        if (!analyze) continue;
-
-                        const depthInput = allInputs[0];
-                        const depthText = depthInput ? depthInput.value.trim() : '';
-                        const depthMatch = depthText.match(/(\d+\.?\d*)\s*-\s*(\d+\.?\d*)/);
-                        if (!depthMatch) continue;
-
-                        const endDepthRaw = parseFloat(depthMatch[2]);
-                        const gammaRaw = parseFloat(numberInputs[0].value);
-                        const spt_n = parseFloat(numberInputs[1].value);
-                        const fc = parseFloat(numberInputs[2].value);
-                        // Send in user units: imperial (ft, pcf) or metric (m, kN/m³)
-                        const unitSys = (document.querySelector('input[name="unit-system"]:checked') || {}).value || 'imperial';
-                        const endDepth = unitSys === 'imperial' ? endDepthRaw : endDepthRaw;  // ft or m
-                        const gamma = gammaRaw;   // pcf or kN/m³
-                        const soilClassInput = allInputs.length >= 6 ? allInputs[5] : null;
-                        const soil_class = soilClassInput ? String(soilClassInput.value || '') : '';
-
-                        if (!isNaN(endDepth) && !isNaN(spt_n) && !isNaN(gamma) && !isNaN(fc)) {
-                            bhLayers.push({
-                                depth: endDepth,
-                                spt_n: spt_n,
-                                fc: fc,
-                                gamma: gamma,
-                                soil_class
-                            });
-                        }
-                    }
-                }
-
-                if (bhLayers.length > 0) {
-                    parsedBoreholes.push({
-                        id: bhId,
-                        name: displayName || bhId,
-                        gwt_drill: bhGwtDrill,
-                        gwt_design: bhGwtDesign,
-                        layers: bhLayers
-                    });
-                }
-            }
-
-            if (parsedBoreholes.length === 0) {
-                alert('Please select at least one layer for analysis (Analyze = Y). All layers are set to Y by default.');
-                return;
-            }
-
-            boreholesPayload = parsedBoreholes;
-
-            // Backward compatibility: keep a single `layers` payload (use the first borehole).
-            layers = parsedBoreholes[0].layers || [];
-            gwtDrill = parsedBoreholes[0].gwt_drill;
-            gwtDesign = parsedBoreholes[0].gwt_design;
-
-            testData = {
-                type: 'SPT',
-                layers: layers
-            };
-
-        } else if (testType === 'CPT') {
-            // CPT ：
-            const cptTabs = Array.from(document.querySelectorAll('.cpt-borehole-tab'));
-            if (cptTabs.length === 0) {
-                alert('Please add at least one CPT tag');
-                return;
-            }
-
-            const cptGwtInput = document.getElementById('cpt-gwt');
-            const cptGwtDesignInput = document.getElementById('cpt-gwt-design');
-            const globalCptGwtDrill = cptGwtInput ? (parseFloat(cptGwtInput.value) || gwtDrill) : gwtDrill;
-            const globalCptGwtDesign = cptGwtDesignInput ? (parseFloat(cptGwtDesignInput.value) || gwtDesign) : gwtDesign;
-
-            const parsedSoundings = [];
-            for (const tab of cptTabs) {
-                const cptId = tab.id ? tab.id.replace('cpt-tab-', '') : '';
-                if (!cptId) continue;
-
-                const tbody = document.getElementById(`cpt-table-body-${cptId}`);
-                const rows = tbody ? Array.from(tbody.querySelectorAll('tr')) : [];
-                const cptRows = [];
-                for (const row of rows) {
-                    const inputs = row.querySelectorAll('input');
-                    if (inputs.length >= 3) {
-                        const depth = parseFloat(inputs[0].value);
-                        const qc = parseFloat(inputs[1].value);
-                        const fs = parseFloat(inputs[2].value);
-                        const u2 = inputs[3] ? parseFloat(inputs[3].value) : null;
-                        if (!isNaN(depth) && !isNaN(qc) && !isNaN(fs)) {
-                            cptRows.push({
-                                depth,
-                                qc,
-                                fs,
-                                u2: isNaN(u2) ? null : u2
-                            });
-                        }
-                    }
-                }
-                if (cptRows.length === 0) continue;
-
-                const netAreaRatioInput = document.getElementById(`cpt-net-area-ratio-${cptId}`);
-                const gammaMethodSelect = document.getElementById(`cpt-gamma-method-${cptId}`);
-                const bhState = (typeof cptBoreholeData === 'object' && cptBoreholeData[cptId]) ? cptBoreholeData[cptId] : {};
-                const netAreaRatio = (netAreaRatioInput ? (parseFloat(netAreaRatioInput.value) || 0.8) : (parseFloat(bhState?.netAreaRatio) || 0.8));
-                const gammaMethod = (gammaMethodSelect ? (gammaMethodSelect.value || 'robertson') : (bhState?.gammaMethod || 'robertson'));
-                const bhGwtDrill = (bhState && typeof bhState.gwt === 'number') ? bhState.gwt : globalCptGwtDrill;
-                const bhGwtDesign = (bhState && typeof bhState.gwtDesign === 'number') ? bhState.gwtDesign : globalCptGwtDesign;
-
-                parsedSoundings.push({
-                    id: cptId,
-                    name: cptId,
-                    gwt_drill: bhGwtDrill,
-                    gwt_design: bhGwtDesign,
-                    cpt_params: {
-                        net_area_ratio: netAreaRatio,
-                        gamma_method: gammaMethod
-                    },
-                    cpt_data: cptRows
-                });
-            }
-
-            if (parsedSoundings.length === 0) {
-                alert('Please enter at least one valid CPT data row (Depth, qc, fs) in any tag');
-                return;
-            }
-
-            boreholesPayload = parsedSoundings;
-
-            // Backward compatibility: keep a single CPT payload (use current active tab if possible)
-            const activeTab = document.querySelector('.cpt-borehole-tab[style*="background-color: rgb(74, 144, 226)"]') || 
-                              document.querySelector('.cpt-borehole-tab[style*="#2a5f9e"]') ||
-                              document.querySelector('.cpt-borehole-tab');
-            const currentCptId = activeTab ? activeTab.id.replace('cpt-tab-', '') : parsedSoundings[0].id;
-            const primary = parsedSoundings.find(s => s.id === currentCptId) || parsedSoundings[0];
-            gwtDrill = primary.gwt_drill;
-            gwtDesign = primary.gwt_design;
-
-            testData = {
-                type: 'CPT',
-                data: primary.cpt_data,
-                params: primary.cpt_params
-            };
-
-            // Single-tag CPT intermediate (used only when exporting single sounding / legacy modal tab)
-            try {
-                window.cptIntermediate = computeCPTDerivedParameters({
-                    cptRows: primary.cpt_data,
-                    gwt: gwtDrill,
-                    unitSystem: (document.querySelector('input[name="unit-system"]:checked')?.value || 'imperial'),
-                    netAreaRatio: primary.cpt_params?.net_area_ratio ?? 0.8
-                });
-                window.cptIntermediateMeta = {
-                    soundingId: primary.id,
-                    gamma_method: primary.cpt_params?.gamma_method || 'robertson'
-                };
-            } catch (_) {
-                window.cptIntermediate = null;
-                window.cptIntermediateMeta = null;
-            }
-
-            layers = (primary.cpt_data || []).map(d => ({
-                depth: d.depth,
-                qc: d.qc,
-                fs: d.fs,
-                u2: d.u2
-            }));
-        }
-        
-        // ，
-        const methods = testType === 'SPT' ? ['IB2014', 'NCEER2001'] : undefined;
-        const cptMethods = testType === 'CPT' ? ['Youd2001', 'IB2014'] : undefined;
-        
-        // 
-        const unitSystemRadio = document.querySelector('input[name="unit-system"]:checked');
-        const unitSystem = unitSystemRadio ? unitSystemRadio.value : 'imperial';
-        
-        // 3. 
-        const requestData = {
-            test_type: testType,  // 'SPT' or 'CPT'
-            pga: pga,
-            mw: mw,
-            gwt: gwtDesign,
-            gwt_drill: gwtDrill,
-            gwt_design: gwtDesign,
-            methods: testType === 'CPT' ? cptMethods : methods,
-            cpt_methods: testType === 'CPT' ? cptMethods : undefined,
-            layers: layers,
-            unit_system: unitSystem,  // 
-            geosetta_selected: window.geosettaSelected || null,
-            diggs_selected: window.diggsSelected || null
-        };
-
-        // Multi-tag payload (preferred). Backend will batch compute and return per-borehole results.
-        if (Array.isArray(boreholesPayload) && boreholesPayload.length > 0) {
-            requestData.boreholes = boreholesPayload;
-        }
-        
-        //  CPT，
-        if (testType === 'CPT' && testData) {
-            requestData.cpt_params = testData.params;
-            requestData.cpt_data = testData.data;
-        }
-        
         console.log(':', requestData);
         
         // 4.  API

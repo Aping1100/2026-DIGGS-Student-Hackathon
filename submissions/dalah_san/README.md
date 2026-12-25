@@ -10,7 +10,7 @@ Direct Design/Interpretation: Develop tools that use DIGGS data for engineering 
 Dalah San is a geotechnical engineering web application that integrates DIGGS XML data into practical engineering workflows. The project focuses on transforming DIGGS-structured subsurface data into engineering calculations, design checks, and interpretation-ready outputs for field and design decisions.
 
 Current completed modules used for submission:
-- Liquefaction analysis
+- Liquefaction analysis, with settlement, lateral spreading and damage indexes
 - Shallow foundation analysis
 - Shallow foundation settlement (Schmertmann and elastic methods, consolidation of clay with time, secondary compression)
 - Deep excavation safety checks (uplift and sand boil)

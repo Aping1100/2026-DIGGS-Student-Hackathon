@@ -139,3 +139,5 @@ html[data-theme="light"] .dt-sketch .dt-dim[data-dim]:hover, html[data-theme="li
 .dt-layers td:nth-child(2) { min-width: 104px; }
 .dt-layers td:last-child { min-width: 0; }
 .dt-layers td .dt-small { margin-top: 0; }
+
+.dt-heading { margin: 0 0 6px; font-size: 20px; color: var(--text-primary); }

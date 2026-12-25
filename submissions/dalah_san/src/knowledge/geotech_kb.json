@@ -26,7 +26,13 @@
     "FHWA84": {"short": "FHWA/RD-85/106 (1984)", "full": "L. C. Reese. Behavior of Piles and Pile Groups Under Lateral Load. FHWA/RD-85/106, Federal Highway Administration, 1984."},
     "TTI6956": {"short": "TTI report 0-6956-R1", "full": "J.-L. Briaud and Y.-C. Wang. Synthesis of Load-Deflection Characteristics of Laterally Loaded Large Diameter Drilled Shafts: Technical Report. FHWA/TX-18/0-6956-R1, Texas A&M Transportation Institute, 2018."},
     "CTPY": {"short": "Caltrans p-y Curve Parameters (2026)", "full": "California Department of Transportation. Geotechnical Manual, Geotechnical Design Parameters for p-y Curves, September 2026."},
-    "GEORG": {"short": "Georgiadis (1983)", "full": "M. Georgiadis. Development of p-y curves for layered soils. ASCE Geotechnical Practice in Offshore Engineering (1983), 536-545. General engineering knowledge; the paper itself was not among the texts read."}
+    "GEORG": {"short": "Georgiadis (1983)", "full": "M. Georgiadis. Development of p-y curves for layered soils. ASCE Geotechnical Practice in Offshore Engineering (1983), 536-545. General engineering knowledge; the paper itself was not among the texts read."},
+    "UDOT1616": {"short": "UDOT UT-16.16 (2016)", "full": "K. W. Franke and others. Simplified Standard Penetration Test Performance-Based Assessment of Liquefaction and Effects. Report UT-16.16, Utah Department of Transportation, May 2016."},
+    "UDOT2120": {"short": "UDOT UT-21.20 (2021)", "full": "Simplified Cone Penetration Test Performance-Based Assessment of Liquefaction and Effects: Phase 1. Report UT-21.20, Utah Department of Transportation, August 2021."},
+    "WADOT668": {"short": "WSDOT WA-RD 668.1 (2008)", "full": "S. L. Kramer. Evaluation of Liquefaction Hazards in Washington State. WA-RD 668.1, Washington State Department of Transportation, 2008."},
+    "CTLS": {"short": "Caltrans Lateral Spreading (2026)", "full": "California Department of Transportation. Geotechnical Manual, Lateral Spreading, January 2026."},
+    "LADBS151": {"short": "LADBS P/BC 2020-151", "full": "Los Angeles Department of Building and Safety. Information Bulletin P/BC 2020-151, liquefaction reports."},
+    "LQPUB": {"short": "Published papers", "full": "Iwasaki et al. (1982), van Ballegooy et al. (2014) and Boulanger and Idriss (2014). General engineering knowledge; the papers themselves were not among the texts read."}
   },
   "entries": [
     {
@@ -107,7 +113,7 @@
       "id": "seismic-us",
       "topic": "US codes",
       "title": "Site class, PGAM and liquefaction",
-      "tools": ["liquefaction"],
+      "tools": ["liquefaction", "liquefaction-effects"],
       "summary": "ASCE 7-22 uses nine site classes from Vs30. In Seismic Design Category D, E, F liquefaction is checked for the MCE peak ground acceleration PGAM, from a site study or from the code maps (USGS service).",
       "formulas": ["Vs30 in m/s: A > 1500, B 900-1500, BC 640-900, C 440-640, CD 300-440, D 210-300, DE 150-210, E ≤ 150; F by soil type"],
       "limits": ["The IBC gives no required FS against liquefaction. UFC: 1.0 for Risk Category I and II, 1.1 for III and IV.", "Also assess settlement, lateral spreading, loss of strength, downdrag and flotation.", "If Vs30 is estimated, not measured, ASCE 7-22 asks for the worst of a range of site classes."],
@@ -617,6 +623,60 @@
       "tex": ["FS \\ge 1.5", "FS \\ge 1.3", "FS \\ge 1.1"],
       "limits": ["The 1.5 and 1.3 values come from guidance for dams and anchored walls. They are common for other slopes.", "A higher FS is right where soil data are poor or a failure would hurt people or buildings."],
       "sources": [["UFC10", "§7-8, Table 7-2"], ["UFC20", "§2-4.3.2, §4-5.1.5"], ["GEC4", "§5.8.3, §5.10.3.1"], ["CTSLOPE", "required FS"]]
+    },
+    {
+      "id": "liq-settlement",
+      "topic": "Liquefaction",
+      "title": "Settlement after liquefaction",
+      "tools": ["liquefaction-effects"],
+      "summary": "After shaking the water drains and the sand gets denser. Each saturated sand layer gets a volume strain from its factor of safety and its density. The strains times the thickness add up to the settlement.",
+      "formulas": ["s = Σ εv·Δz", "Ishihara & Yoshimine: εv = 1.5·exp(−0.369·√(N1)60cs)·min(0.08, γmax)", "γmax = 0.035·(2 − FS)·(1 − Fα)/(FS − Fα) ≤ γlim, and 0 for FS ≥ 2", "γlim = 1.859·(1.1 − √((N1)60cs/46))³ ≥ 0", "Fα = 0.032 + 4.7·Dr − 6.0·Dr²", "CPT: Dr = 0.478·qc1Ncs^0.264 − 1.063", "Cetin (%): εv = 1.879·ln[(780.416·ln CSR − N + 2442.465)/(636.613·N + 306.732)] + 5.583", "Depth factor: s = θ·[Σ(εv·Δz·DF)/Σ(Δz·DF)]·ΣΔz, DF = 1 − z/18 m"],
+      "tex": ["s = \\sum \\varepsilon_v\\,\\Delta z", "\\text{Ishihara and Yoshimine: } \\varepsilon_v = 1.5\\,e^{-0.369\\sqrt{(N_1)_{60cs}}}\\,\\min(0.08,\\,\\gamma_{max})", "\\gamma_{max} = 0.035\\,(2 - FS)\\,\\dfrac{1 - F_\\alpha}{FS - F_\\alpha} \\le \\gamma_{lim}, \\quad 0 \\text{ for } FS \\ge 2", "\\gamma_{lim} = 1.859\\left(1.1 - \\sqrt{\\dfrac{(N_1)_{60cs}}{46}}\\right)^3 \\ge 0", "F_\\alpha = 0.032 + 4.7\\,D_r - 6.0\\,D_r^2", "\\text{CPT: } D_r = 0.478\\,(q_{c1Ncs})^{0.264} - 1.063", "\\text{Cetin (%): } \\varepsilon_v = 1.879\\,\\ln\\left[\\dfrac{780.416\\ln CSR - N + 2442.465}{636.613\\,N + 306.732}\\right] + 5.583", "s = \\theta\\,\\dfrac{\\sum \\varepsilon_v\\,\\Delta z\\,DF}{\\sum \\Delta z\\,DF}\\sum \\Delta z, \\quad DF = 1 - \\dfrac{z}{18\\ \\text{m}}"],
+      "limits": ["Level ground in the free field. Settlement from building load, shear and lost soil (ejecta) comes on top.", "Dry sand above the water table is not included.", "θ = 0.9 for Ishihara and Yoshimine, 1.15 for Cetin. CSR in the Cetin method is first corrected to a standard magnitude, stress and one direction of shaking.", "CPT data also use Zhang et al. (2002), the same as the triggering table."],
+      "sources": [["UDOT1616", "Equations 67-75 and 80-89"], ["WADOT668", "Chapter 7"], ["LQPUB", "Dr from the CPT"]]
+    },
+    {
+      "id": "liq-spread-strain",
+      "topic": "Liquefaction",
+      "title": "Lateral spreading from shear strain (Zhang et al. 2004)",
+      "tools": ["liquefaction-effects"],
+      "summary": "The largest shear strain of each layer is added up over depth. The sum is the lateral displacement index LDI. The shape of the ground then turns LDI into a movement.",
+      "formulas": ["LDI = Σ γmax·Δz", "Gentle slope: LD = (S + 0.2)·LDI, S in %", "Free face: LD = 6·(L/H)^(−0.8)·LDI", "SPT: Dr = 14·√(N1)60 (%)", "CPT: Dr = −85 + 76·log(qc1N) (%)"],
+      "tex": ["LDI = \\sum \\gamma_{max}\\,\\Delta z", "\\text{Gentle slope: } LD = (S + 0.2)\\,LDI, \\quad S \\text{ in %}", "\\text{Free face: } LD = 6\\left(\\dfrac{L}{H}\\right)^{-0.8} LDI", "\\text{SPT: } D_r = 14\\sqrt{(N_1)_{60}}\\ (\\%)", "\\text{CPT: } D_r = -85 + 76\\log q_{c1N}\\ (\\%)"],
+      "limits": ["Data: slopes from 0.2 to 3.5% and L/H from 4 to 40.", "The clean-sand value (cs) is used for Dr, so fines are counted.", "LDI adds the largest strain of every layer at the same time, so it is often on the high side. Soil far below the toe of the free face moves less.", "Idriss and Boulanger (2008) use another strain curve. Their LDI is shown to compare."],
+      "sources": [["UDOT2120", "Equations 37 and 53-55"], ["WADOT668", "§6.4"]]
+    },
+    {
+      "id": "liq-spread-cases",
+      "topic": "Liquefaction",
+      "title": "Lateral spreading from case histories (Youd; Kramer and Baska)",
+      "tools": ["liquefaction-effects"],
+      "summary": "These equations were fitted to measured movements. They use the magnitude, the distance to the fault, the shape of the ground and the loose layers that liquefy.",
+      "formulas": ["Youd, slope: log D = −16.213 + 1.532·M − 1.406·log R* − 0.012·R + 0.338·log S + 0.540·log T15 + 3.413·log(100 − F15) − 0.795·log(D50 + 0.1)", "Youd, free face: −16.713 and 0.592·log W replace −16.213 and 0.338·log S", "R* = R + 10^(0.89·M − 5.64), W = 100·H/L", "Kramer & Baska, slope: √D = (−7.207 + 0.067·T* + 1.231·M − 1.151·log R* − 0.01·R + 0.544·S)/(1 + 0.0223·(0.067/T*)²)", "Slope: T* = 2.586·Σ t·exp(−0.05·N − 0.04·z)", "Kramer & Baska, free face: √D = (−7.518 + 0.086·T* + 1.231·M − 1.151·log R* − 0.01·R + 1.007·log W)/(1 + 0.0135·(0.086/T*)²)", "Free face: T* = 5.474·Σ t·exp(−0.08·N − 0.10·z)", "Hamada, rough check: D = 0.75·√H·∛θ"],
+      "tex": ["\\begin{aligned}\\text{Youd, slope: } \\log D = &-16.213 + 1.532\\,M - 1.406\\log R^* - 0.012\\,R + 0.338\\log S \\\\ &+ 0.540\\log T_{15} + 3.413\\log(100 - F_{15}) - 0.795\\log(D_{50} + 0.1)\\end{aligned}", "\\text{Youd, free face: } -16.713 \\text{ and } 0.592\\log W \\text{ replace } -16.213 \\text{ and } 0.338\\log S", "R^* = R + 10^{0.89 M - 5.64}, \\quad W = 100\\,\\dfrac{H}{L}", "\\text{Kramer and Baska, slope: } \\sqrt{D} = \\dfrac{-7.207 + 0.067\\,T^* + 1.231\\,M - 1.151\\log R^* - 0.01\\,R + 0.544\\,S}{1 + 0.0223\\,\\left(\\dfrac{0.067}{T^*}\\right)^2}", "\\text{Slope: } T^* = 2.586\\sum t\\,e^{-0.05N - 0.04z}", "\\text{Kramer and Baska, free face: } \\sqrt{D} = \\dfrac{-7.518 + 0.086\\,T^* + 1.231\\,M - 1.151\\log R^* - 0.01\\,R + 1.007\\log W}{1 + 0.0135\\,\\left(\\dfrac{0.086}{T^*}\\right)^2}", "\\text{Free face: } T^* = 5.474\\sum t\\,e^{-0.08N - 0.10z}", "\\text{Hamada, rough check: } D = 0.75\\,\\sqrt{H}\\,\\sqrt[3]{\\theta}"],
+      "limits": ["D in m, R in km, z, t and T15 in m, D50 in mm, S, W, F15 and θ in %.", "T15 counts saturated sand with (N1)60 ≤ 15 and FS ≤ 1 in the top 20 m. F15 is its fines content.", "Data: M 6 to 8, T15 1 to 15 m, W up to 20%, S up to 6%. Results above 6 m are not backed by data.", "With a free face and a slope, the larger of the two equations is used.", "Steeper ground can fail as a flow slide: use slope stability with the strength of liquefied soil."],
+      "sources": [["UDOT1616", "Equations 46 and 47"], ["WADOT668", "§6.4, Tables 6.1 and 6.2, Equations 6.3-6.5"], ["CTLS", "Equations 12-14"]]
+    },
+    {
+      "id": "liq-index",
+      "topic": "Liquefaction",
+      "title": "Damage indexes LPI and LSN",
+      "tools": ["liquefaction-effects"],
+      "summary": "One number for the whole boring that shows how likely damage at the ground surface is. Shallow layers count more than deep ones.",
+      "formulas": ["LPI = ∫ (10 − 0.5·z)·(1 − FS) dz, from 0 to 20 m, for FS < 1", "LPI risk: up to 5 low, up to 15 high, above 15 very high", "LSN = 1000·∫ (εv/z) dz", "LSN: below 10 little, 10 to 20 minor, 20 to 40 moderate to severe, above 40 major damage"],
+      "tex": ["LPI = \\displaystyle\\int_0^{20\\,\\text{m}} (10 - 0.5\\,z)\\,(1 - FS)\\,dz, \\quad FS < 1", null, "LSN = 1000\\displaystyle\\int \\dfrac{\\varepsilon_v}{z}\\,dz", null],
+      "limits": ["Screening values, not design values. They come from sites in Japan (LPI) and Christchurch, New Zealand (LSN).", "LSN was set up for CPT data. With blow counts it is less exact."],
+      "sources": [["LQPUB", "LPI and LSN"]]
+    },
+    {
+      "id": "liq-limits",
+      "topic": "Liquefaction",
+      "title": "Limits for foundations on ground that liquefies",
+      "tools": ["liquefaction-effects"],
+      "summary": "ASCE 7-22 lets shallow foundations stay on liquefiable ground only when the movements are small. Above the limits, use deep foundations or improve the ground.",
+      "formulas": ["Lateral spreading, shallow foundations: 18 in (Risk Category I, II), 12 in (III), 4 in (IV)", "Differential settlement δv/L, single story with concrete or masonry walls: 0.0075, 0.005, 0.002", "Other single story: 0.015, 0.010, 0.002", "Multistory with concrete or masonry walls: 0.005, 0.003, 0.002", "Other multistory: 0.010, 0.006, 0.002"],
+      "limits": ["The three numbers are for Risk Category I-II, III and IV.", "Only the single-story values with concrete or masonry walls were confirmed. Check the others in Table 12.13-3 before you use them.", "Difference between footings: 2/3 of the total settlement with one boring, 1/2 with more borings (Los Angeles practice).", "If the ground can fail as a flow slide, it must be stabilized first."],
+      "sources": [["ASCE722", "§12.13.9, Tables 12.13-2 and 12.13-3"], ["LADBS151", "differential settlement"], ["IBC24", "§1803.5.12"]]
     }
   ]
 }

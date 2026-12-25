@@ -1,5 +1,5 @@
 /*
- * Design tools: Retaining Wall, Pile Foundation, Settlement, Supported Wall, Anchors and Struts, Slope Stability, Cantilever Excavation, Knowledge Base.
+ * Design tools: Retaining Wall, Pile Foundation, Settlement, Supported Wall, Anchors and Struts, Slope Stability, Cantilever Excavation, Liquefaction Settlement, Knowledge Base.
  * One result window shows checks, figures and tables on the page; Excel is an optional download.
  */
 (function () {
@@ -10,7 +10,7 @@
 
     // kind: [metric label, imperial label, metric -> imperial]
     const UNITS = {
-        length: ['m', 'ft', 3.280839895], settlement: ['mm', 'in', 1 / 25.4], gamma: ['kN/m³', 'pcf', 6.365880354],
+        length: ['m', 'ft', 3.280839895], distance: ['km', 'mi', 0.6213711922], settlement: ['mm', 'in', 1 / 25.4], gamma: ['kN/m³', 'pcf', 6.365880354],
         stress: ['kPa', 'ksf', 1 / 47.88025898], force: ['kN', 'kip', 1 / 4.4482216153], moment: ['kN·m', 'kip·ft', 0.7375621493],
         modulus: ['GPa', 'ksi', 145.0377377], soil_modulus: ['MPa', 'ksf', 20.88543423], cv: ['m²/yr', 'ft²/yr', 10.76391042], steel: ['MPa', 'ksi', 0.1450377377], inertia_run: ['cm⁴/m', 'in⁴/ft', 0.3048 / 41.62314256], nh: ['kN/m³', 'pci', 0.0036839606],
         lengths: ['m', 'ft', 3.280839895], forces: ['kN', 'kip', 1 / 4.4482216153], section: ['cm³', 'in³', 1 / 16.387064], section_m: ['cm³/m', 'in³/ft', 0.0186000744], steel_area: ['cm²', 'in²', 0.15500031], steel_area_run: ['cm²/m', 'in²/ft', 0.0472440945],
@@ -583,6 +583,40 @@
     }
 
     /* ------------------------------------------------------------------ forms built from a description */
+    // Level ground, a slope or a free face, with the ground that liquefies and a building
+    function spreadDiagram(value, unit) {
+        const W = 560, H = 330, shape = value('shape'), free = shape === 'free', sloped = shape !== 'level' && parseFloat(value('slope')) > 0, floor = H - 22;
+        const label = (x, y, t, anchor = 'middle') => `<text x="${x}" y="${y}" text-anchor="${anchor}">${esc(t)}</text>`;
+        const text = (k, sym) => (value(k) !== '' ? `${sym} = ${value(k)} ${unit(k)}`.trim() : sym);
+        const dim = (k, d, body) => `<g class="dt-dim" data-dim="${k}"><path class="dt-hit" d="${d}"/><path d="${d}"/>${body}</g>`;
+        const tick = (x, y) => `<path d="M${x - 4} ${y + 4}L${x + 4} ${y - 4}"/>`;
+        const toe = 96, crest = 128, left = free ? crest : 10, right = W - 8, bed = 214, rise = sloped ? 46 : 0;
+        const top = (x) => +(136 - rise * (x - left) / (right - left)).toFixed(1); // the ground surface
+        const band = (x, d) => +(top(x) + d).toFixed(1), out = [];
+        out.push(`<path class="dt-ground" d="M${free ? `10 ${bed}H${toe}L` : ''}${left} ${top(left)}L${right} ${top(right)}V${floor}H10Z"/>`);
+        out.push(`<path class="dt-surface" d="M${free ? `10 ${bed}H${toe}L` : ''}${left} ${top(left)}L${right} ${top(right)}"/>`);
+        const edge = free ? 113 : left; // where the band meets the face of the bank
+        out.push(`<path class="dt-backfill" d="M${edge} ${band(left, 40)}L${right} ${band(right, 40)}V${band(right, 78)}L${free ? toe : left} ${band(left, 78)}Z"/>`);
+        out.push(label(252, band(252, 64), 'Soil that liquefies'));
+        const b1 = 366, b2 = 486, roof = 34, base = top((b1 + b2) / 2);
+        out.push(`<rect class="dt-concrete" x="${b1}" y="${roof}" width="${b2 - b1}" height="${(base - roof).toFixed(1)}"/>`);
+        [b1 + 10, b2 - 10].forEach((x) => out.push(`<rect class="dt-concrete" x="${x - 14}" y="${base.toFixed(1)}" width="28" height="9"/>`));
+        out.push(dim('span', `M${b1 + 10} ${roof - 10}H${b2 - 10}`, `${tick(b1 + 10, roof - 10)}${tick(b2 - 10, roof - 10)}${label((b1 + b2) / 2, roof - 16, text('span', 's'))}`));
+        out.push(label((b1 + b2) / 2, roof + 34, 'Building'));
+        if (shape !== 'level') {
+            const y = top(250) - 18;
+            out.push(`<g class="dt-water"><path d="M320 ${y}H236M246 ${y - 6}L236 ${y}L246 ${y + 6}"/>${label(278, y - 10, 'Movement')}</g>`);
+            if (free || sloped) out.push(sloped ? dim('slope', `M150 ${top(150)}H226V${top(226)}`, label(188, top(150) + 18, `S = ${value('slope')} %`)) : '');
+            if (value('fault_distance') !== '') out.push(`<g class="dt-dim" data-dim="fault_distance">${label(right - 6, floor - 10, `Fault at ${text('fault_distance', 'R')}`, 'end')}</g>`);
+            if (value('ldi_depth') !== '') out.push(dim('ldi_depth', `M340 ${top(340)}V${floor - 24}`, `${tick(340, top(340))}${tick(340, floor - 24)}${label(334, floor - 26, text('ldi_depth', 'Depth counted'), 'end')}`));
+        }
+        if (free) {
+            out.push(dim('face_height', `M50 ${top(left)}V${bed}`, `${tick(50, top(left))}${tick(50, bed)}<path class="dt-guide" d="M42 ${top(left)}H${left}"/>${label(12, top(left) - 12, text('face_height', 'H'), 'start')}`));
+            out.push(dim('face_distance', `M${toe} ${floor - 48}H${b1}`, `${tick(toe, floor - 48)}${tick(b1, floor - 48)}<path class="dt-guide" d="M${toe} ${bed}V${floor - 42}M${b1} ${top(b1)}V${floor - 42}"/>${label(170, floor - 54, text('face_distance', 'L'), 'start')}`));
+        }
+        return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Section through the site with the soil that liquefies">${out.join('')}</svg>`;
+    }
+
     const FORMS = {
         'retaining-wall': {
             page: 'retaining-wall-page', title: 'Retaining Wall', note: 'Concrete cantilever wall: overturning, sliding and bearing, with optional water and earthquake.',
@@ -627,6 +661,26 @@
                 rows: [['SM', 'D', 4, 18.5, 18, '', '', '', '', '', ''], ['CL', 'U', 8, 18, '', 20, 0.25, 0.04, 0.85, 2, 3], ['SP', 'D', 18, 19.5, 30, '', '', '', '', '', '']],
                 hint: 'D (sand) needs N60 or Es; Es is estimated from N60 when it is blank. U (clay) needs Cc, Cr, e0 and OCR from consolidation tests; cv gives the time rate and Eu the immediate part. Layers above the base only add weight.',
             },
+        },
+        'liquefaction-effects': {
+            page: 'liquefaction-effects-section', title: '', heading: 'Settlement and Lateral Spreading', name: 'Liquefaction Settlement and Lateral Spreading',
+            note: 'How much the ground settles and moves sideways when it liquefies. Several methods are compared. Uses the drilling data, water levels, PGA, magnitude and units entered above.',
+            follow: 'unit-system', extra: () => window.collectLiquefactionRequest(),
+            diagram: spreadDiagram, sketchHint: 'Schematic, not to scale. Click a label to go to its field; the field you are in is highlighted here.', action: 'Run Settlement and Spreading',
+            sections: [
+                ['Site', [
+                    ['shape', 'Ground shape', null, 'level', [['level', 'Level, no free face'], ['slope', 'Gentle slope'], ['free', 'Free face (river)']]],
+                    ['slope', 'Ground slope S (%)', 'none', 1, null, { shape: ['slope', 'free'] }],
+                    ['face_height', 'Height of the free face H', 'length', 3.048, null, { shape: ['free'] }], ['face_distance', 'Distance from the toe to the site L', 'length', 30.48, null, { shape: ['free'] }],
+                    ['fault_distance', 'Distance to the fault R', 'distance', 16.09344, null, { shape: ['slope', 'free'] }],
+                    ['d50', 'Mean grain size D50 of the sand (mm)', 'none', 0.2, null, { shape: ['slope', 'free'] }],
+                    ['ldi_depth', 'Depth counted for shear strain (blank = all)', 'length', '', null, { shape: ['slope', 'free'] }]]],
+                ['Structure and limits', [
+                    ['risk', 'Risk Category', null, 'II', [['II', 'I or II'], ['III', 'III'], ['IV', 'IV']]],
+                    ['stories', 'Structure', null, 'multi', [['single', 'Single story'], ['multi', 'Multistory']]], ['walls', 'Concrete or masonry walls', null, 'no', [['no', 'No'], ['yes', 'Yes']]],
+                    ['span', 'Distance between footings s', 'length', 9.144], ['allowed', 'Allowed total settlement (blank = skip)', 'settlement', ''],
+                    ['use', 'Result used in the checks', null, 'largest', [['largest', 'Largest'], ['average', 'Average']]]]],
+            ],
         },
         'excavation-movement': {
             page: 'excavation-movement-page', title: '', name: 'Excavation Movement and Adjacent Building', note: 'Wall movement, ground settlement behind the wall, and possible damage to a neighboring building.',
@@ -813,15 +867,16 @@
         const under = form.under || []; // cards that go below the diagram, by column
         const cards = form.sections.filter(([t]) => !under.flat().includes(t)).map(card).join('');
         const below = under.map((names) => `<div>${names.map((n) => card(form.sections.find(([t]) => t === n))).join('')}</div>`).join('');
-        page.innerHTML = `${form.title ? `<div class="header"><h2>${esc(form.title)}</h2></div>` : ''}<p class="dt-note">${esc(form.note)}</p>
-            <div class="card dt-card dt-units"><strong>Unit system</strong>
+        const unitCard = form.follow ? '' : `<div class="card dt-card dt-units"><strong>Unit system</strong>
                 <label><input type="radio" name="dt-${tool}-units" value="metric" checked> Metric (m, kN, kPa)</label>
                 <label><input type="radio" name="dt-${tool}-units" value="imperial"> Imperial (ft, kip, ksf)</label>
-                ${form.copy ? `<button type="button" class="dt-small" data-act="copy">${esc(form.copy[0])}</button><span class="dt-hint" role="status"></span>` : ''}</div>
+                ${form.copy ? `<button type="button" class="dt-small" data-act="copy">${esc(form.copy[0])}</button><span class="dt-hint" role="status"></span>` : ''}</div>`;
+        page.innerHTML = `${form.heading ? `<h3 class="dt-heading">${esc(form.heading)}</h3>` : ''}${form.title ? `<div class="header"><h2>${esc(form.title)}</h2></div>` : ''}<p class="dt-note">${esc(form.note)}</p>
+            ${unitCard}
             ${form.diagram ? `<div class="dt-split${below ? ' dt-fill' : ''}"><div class="dt-inputs">${cards}</div><div class="dt-right"><div class="card dt-card dt-sketch"><div class="section-header">Input diagram</div><div class="dt-sketch-box"></div>
-                <p class="dt-hint">Drawn to scale from your inputs. Click a label to go to its field; the field you are in is highlighted here.</p></div>${below && `<div class="dt-inputs dt-under">${below}</div>`}</div></div>` : `<div class="dt-grid">${cards}</div>`}
+                <p class="dt-hint">${esc(form.sketchHint || 'Drawn to scale from your inputs. Click a label to go to its field; the field you are in is highlighted here.')}</p></div>${below && `<div class="dt-inputs dt-under">${below}</div>`}</div></div>` : `<div class="dt-grid">${cards}</div>`}
             ${layerCard}
-            <div class="dt-run"><button type="button" class="btn-run" data-act="run">Run Analysis and Preview</button><p class="dt-hint">Figures and results appear on this page. Excel is optional.</p></div>`;
+            <div class="dt-run"><button type="button" class="btn-run" data-act="run">${esc(form.action || 'Run Analysis and Preview')}</button><p class="dt-hint">Figures and results appear on this page. Excel is optional.</p></div>`;
 
         const refresh = () => page.querySelectorAll('[data-show]').forEach((el) => {
             const rule = JSON.parse(el.dataset.show);
@@ -849,16 +904,22 @@
                 if (field) { field.scrollIntoView({ block: 'center' }); field.focus({ preventScroll: true }); field.select(); }
             });
         }
+        const setUnits = (next) => {
+            if (next === units) return;
+            page.querySelectorAll('input[data-kind]').forEach((el) => {
+                const f = UNITS[el.dataset.kind][2];
+                if (f !== 1 && el.value !== '') el.value = el.value.split(/[,;]/).map((v) => (v.trim() === '' || Number.isNaN(Number(v)) ? v.trim() : tidy(next === 'imperial' ? v * f : v / f))).join(', ');
+            });
+            page.querySelectorAll('[data-unit]').forEach((el) => { el.textContent = UNITS[el.dataset.unit][next === 'imperial' ? 1 : 0]; });
+            units = next;
+        };
+        const followed = () => document.querySelector(`input[name="${form.follow}"]:checked`)?.value || units;
+        if (form.follow) { // the units of the page the form is part of
+            setUnits(followed());
+            document.querySelectorAll(`input[name="${form.follow}"]`).forEach((el) => el.addEventListener('change', () => { setUnits(followed()); draw(); }));
+        }
         page.addEventListener('change', (e) => {
-            if (e.target.name === `dt-${tool}-units`) {
-                const next = e.target.value;
-                page.querySelectorAll('input[data-kind]').forEach((el) => {
-                    const f = UNITS[el.dataset.kind][2];
-                    if (next !== units && f !== 1 && el.value !== '') el.value = el.value.split(/[,;]/).map((v) => (v.trim() === '' || Number.isNaN(Number(v)) ? v.trim() : tidy(next === 'imperial' ? v * f : v / f))).join(', ');
-                });
-                page.querySelectorAll('[data-unit]').forEach((el) => { el.textContent = UNITS[el.dataset.unit][next === 'imperial' ? 1 : 0]; });
-                units = next;
-            }
+            if (e.target.name === `dt-${tool}-units`) setUnits(e.target.value);
             refresh();
             shade();
             draw();
@@ -874,7 +935,11 @@
             }
             if (act === 'remove' || act === 'add') { shade(); draw(); }
             if (act === 'copy') e.target.nextElementSibling.textContent = form.copy[1](page);
-            if (act === 'run') run(tool, form.title || form.name, collect());
+            if (act === 'run') {
+                if (form.follow) { setUnits(followed()); draw(); }
+                const shared = form.extra ? form.extra() : {};
+                if (shared) run(tool, form.title || form.name, { ...shared, ...collect() });
+            }
         });
         const layerData = () => [...page.querySelectorAll('.dt-layers tbody tr')].map((tr) => Object.fromEntries([...tr.querySelectorAll('[data-key]')].map((el) => [el.dataset.key, el.disabled ? '' : el.value])));
         const collect = () => {

@@ -433,7 +433,8 @@ def run_export_excel(data):
                                     sigma_v_total=float(row['sigma_v']) * 95.7605 if str(unit_system).lower() == 'imperial' else float(row['sigma_v']),
                                     sigma_v_eff=float(row['sigma_ve']) * 95.7605 if str(unit_system).lower() == 'imperial' else float(row['sigma_ve']),
                                     FC=float(row['fc']),
-                                    PI=PI_val
+                                    PI=PI_val,
+                                    gwt_drill=bh_gwt_drill * (0.3048 if str(unit_system).lower() == 'imperial' else 1.0)
                                 )
                                 res['depth'] = float(row['depth'])
                                 res['spt_n'] = float(row['spt_n'])
@@ -935,7 +936,8 @@ def run_export_excel(data):
                     sigma_v_total=float(row['sigma_v']),
                     sigma_v_eff=float(row['sigma_ve']),
                     FC=float(row['fc']),
-                    PI=PI_val
+                    PI=PI_val,
+                    gwt_drill=gwt_drill_si
                 )
                 # 
                 if method == 'NCEER2001':
