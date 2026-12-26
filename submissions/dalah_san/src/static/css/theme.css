@@ -165,7 +165,6 @@ html[data-theme="light"] #welcome-page .feature-card { background: linear-gradie
 html[data-theme="light"] #welcome-page .feature-card:nth-child(even) { background: linear-gradient(135deg, #ebe6f3 0%, #e3efea 100%) !important; }
 /* Yellow stars; the golden edge keeps them visible on white */
 html[data-theme="light"] :is(#sidebar .module-star-icon, #welcome-page .feature-star-icon) svg { color: #ffc91f !important; stroke: #e0a000; stroke-width: 1.3; }
-html[data-theme="light"] :is(#sidebar .module-star-icon, #welcome-page .feature-star-icon) svg .star-outline-only { fill: currentColor; stroke: #e0a000; stroke-width: 1.3; }
 
 /* Entries that stop an analysis, and the line with the seismic values in use */
 .input-problem { outline: 2px solid #e5484d !important; outline-offset: 1px; }
