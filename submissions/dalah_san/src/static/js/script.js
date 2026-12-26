@@ -2657,6 +2657,28 @@ function selectDrillingSource(sourceKey) {
     }
 }
 
+// Background of every map. Neither source needs an API key (CARTO has asked for one since September 2026).
+// OpenStreetMap first; USGS topographic tiles (United States only) if OpenStreetMap cannot be reached.
+const BASE_MAPS = [
+    ['https://tile.openstreetmap.org/{z}/{x}/{y}.png', 19, '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'],
+    ['https://basemap.nationalmap.gov/arcgis/rest/services/USGSTopo/MapServer/tile/{z}/{y}/{x}', 16, 'Map: <a href="https://www.usgs.gov/">USGS</a> The National Map'],
+];
+
+function addBaseMap(target, i = 0) {
+    const [url, maxNativeZoom, attribution] = BASE_MAPS[i];
+    const layer = L.tileLayer(url, { attribution, maxNativeZoom, maxZoom: 20, minZoom: 1, className: 'base-map-tiles' });
+    let failed = 0, loaded = false;
+    layer.on('tileload', () => { loaded = true; });
+    layer.on('tileerror', () => {
+        failed += 1;
+        if (!loaded && failed === 4 && i + 1 < BASE_MAPS.length) {
+            target.removeLayer(layer);
+            addBaseMap(target, i + 1);
+        }
+    });
+    layer.addTo(target);
+}
+
 function initGeosettaTabMap(force = false) {
     if (typeof L === 'undefined') return;
     const container = document.getElementById('geosetta-map-container');
@@ -2682,12 +2704,7 @@ function initGeosettaTabMap(force = false) {
         preferCanvas: true
     }).setView([39.5, -95.5], 4);  // Continental US: center Kansas, zoom 4
 
-    L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
-        attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors © <a href="https://carto.com/attributions">CARTO</a>',
-        maxZoom: 20,
-        minZoom: 1,
-        subdomains: ['a', 'b', 'c', 'd']
-    }).addTo(geosettaTabMap);
+    addBaseMap(geosettaTabMap);
 
     geosettaTabMarkers = L.layerGroup().addTo(geosettaTabMap);
 
@@ -7978,12 +7995,7 @@ function initDiggsMap(force = false) {
             preferCanvas: true
         }).setView([30.43, -91.17], 10);
 
-        L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
-            attribution: '© OpenStreetMap contributors © CARTO',
-            maxZoom: 20,
-            minZoom: 1,
-            subdomains: ['a', 'b', 'c', 'd']
-        }).addTo(diggsMap);
+        addBaseMap(diggsMap);
 
         setTimeout(() => {
             if (diggsMap) diggsMap.invalidateSize();
@@ -8093,10 +8105,7 @@ function initDiggsMapExcavation(force) {
             zoomAnimation: true, markerZoomAnimation: false, fadeAnimation: true,
             zoomControl: true, attributionControl: true, preferCanvas: true
         }).setView([30.43, -91.17], 10);
-        L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
-            attribution: '© OpenStreetMap contributors © CARTO',
-            maxZoom: 20, minZoom: 1, subdomains: ['a', 'b', 'c', 'd']
-        }).addTo(diggsMapExcavation);
+        addBaseMap(diggsMapExcavation);
         setTimeout(function() { if (diggsMapExcavation) diggsMapExcavation.invalidateSize(); }, 120);
     } catch (e) {
         console.error('DIGGS excavation map init failed:', e);
@@ -8290,10 +8299,7 @@ function initDiggsMapDiaphragm(force) {
             zoomAnimation: true, markerZoomAnimation: false, fadeAnimation: true,
             zoomControl: true, attributionControl: true, preferCanvas: true
         }).setView([30.43, -91.17], 10);
-        L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
-            attribution: '© OpenStreetMap contributors © CARTO',
-            maxZoom: 20, minZoom: 1, subdomains: ['a', 'b', 'c', 'd']
-        }).addTo(diggsMapDiaphragm);
+        addBaseMap(diggsMapDiaphragm);
         setTimeout(function() { if (diggsMapDiaphragm) diggsMapDiaphragm.invalidateSize(); }, 120);
     } catch (e) {
         console.error('DIGGS diaphragm map init failed:', e);
@@ -8504,10 +8510,7 @@ function initDiggsMapShallow(force) {
             zoomAnimation: true, markerZoomAnimation: false, fadeAnimation: true,
             zoomControl: true, attributionControl: true, preferCanvas: true
         }).setView([30.43, -91.17], 10);
-        L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
-            attribution: '© OpenStreetMap contributors © CARTO',
-            maxZoom: 20, minZoom: 1, subdomains: ['a', 'b', 'c', 'd']
-        }).addTo(diggsMapShallow);
+        addBaseMap(diggsMapShallow);
         setTimeout(function() { if (diggsMapShallow) diggsMapShallow.invalidateSize(); }, 120);
     } catch (e) {
         console.error('DIGGS shallow map init failed:', e);
@@ -8763,116 +8766,7 @@ function initMap(force = false) {
             maxBoundsViscosity: 1.0   // 
         }).setView([defaultLat, defaultLon], 4);  // （64）
         
-        //  CDN - CartoDB Positron（， API key）
-        //  OpenStreetMap 
-        let tileLayer = L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
-            attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors © <a href="https://carto.com/attributions">CARTO</a>',
-            maxZoom: 20,
-            minZoom: 1,
-            subdomains: ['a', 'b', 'c', 'd'],  // 
-            //  - 
-            updateWhenZooming: true,   // ，
-            updateWhenIdle: false,     // ，
-            keepBuffer: 2,             // 
-            updateInterval: 200,       // （）
-            tileSize: 256,             // 
-            zoomOffset: 0,             // 
-            errorTileUrl: '',          // （）
-            timeout: 3000,             // 3（）
-            crossOrigin: true,         // 
-            maxNativeZoom: 18,         // 
-            detectRetina: false,       // DPI
-            retries: 3,                 // 
-            retryDelay: 200            // （）
-        });
-        
-        // （，）
-        const backupTileServers = [
-            {
-                url: 'https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png',
-                attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors © <a href="https://carto.com/attributions">CARTO</a>',
-                subdomains: ['a', 'b', 'c', 'd']
-            },
-            {
-                url: 'https://{s}.tile.openstreetmap.fr/hot/{z}/{x}/{y}.png',
-                attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors, Tiles style by <a href="https://www.hot.openstreetmap.org/" target="_blank">HOT</a>',
-                subdomains: ['a', 'b', 'c']
-            },
-            {
-                url: 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
-                attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
-                subdomains: ['a', 'b', 'c']
-            }
-        ];
-        
-        // 
-        let errorCount = 0;
-        let currentServerIndex = -1;  // -1 （CartoDB）
-        
-        tileLayer.on('tileerror', function(error, tile) {
-            errorCount++;
-            console.warn(':', error, tile);
-            
-            // （10），
-            if (errorCount > 10 && currentServerIndex < backupTileServers.length - 1) {
-                currentServerIndex++;
-                console.log(':', backupTileServers[currentServerIndex].url);
-                
-                // 
-                if (map.hasLayer(tileLayer)) {
-                    map.removeLayer(tileLayer);
-                }
-                
-                // 
-                const backupTileLayer = L.tileLayer(backupTileServers[currentServerIndex].url, {
-                    attribution: backupTileServers[currentServerIndex].attribution,
-                    maxZoom: 20,
-                    minZoom: 1,
-                    subdomains: backupTileServers[currentServerIndex].subdomains,
-                    updateWhenZooming: true,
-                    updateWhenIdle: false,
-                    keepBuffer: 2,
-                    updateInterval: 200,
-                    tileSize: 256,
-                    zoomOffset: 0,
-                    errorTileUrl: '',
-                    timeout: 3000,
-                    crossOrigin: true,
-                    maxNativeZoom: 18,
-                    detectRetina: false,
-                    retries: 3,
-                    retryDelay: 200
-                });
-                
-                // 
-                backupTileLayer.on('tileerror', function(err, t) {
-                    if (currentServerIndex < backupTileServers.length - 1) {
-                        currentServerIndex++;
-                        console.log(':', backupTileServers[currentServerIndex].url);
-                        map.removeLayer(backupTileLayer);
-                        // （）
-                    }
-                });
-                
-                backupTileLayer.addTo(map);
-                errorCount = 0;
-                
-                //  tileLayer 
-                tileLayer = backupTileLayer;
-            }
-        });
-        
-        // （）
-        tileLayer.on('tileload', function(e) {
-            // ，
-            if (errorCount > 0) {
-                errorCount = Math.max(0, errorCount - 1);
-            }
-        });
-        
-        // ，
-        
-        tileLayer.addTo(map);
+        addBaseMap(map);
         
         // 
         setTimeout(() => {

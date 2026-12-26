@@ -2829,3 +2829,6 @@ hr {
     *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
     #particle-container { display: none; }
 }
+
+/* Quiet map colors, so that markers stand out */
+.leaflet-tile-pane .base-map-tiles { filter: grayscale(0.65) brightness(1.06); }
